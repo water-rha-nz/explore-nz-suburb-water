@@ -805,3 +805,17 @@ These two stages replace the reference builder's Load and Allocate stages. The s
   - this publishes suburb metrics from the LINZ sections and marks the region `partial` (never downgrading a published one; migration 0057 allows the status);
   - editors can open partial regions on the data pages with a "partly loaded" notice; figures fill in as imagery, census and climate finish, and the final `publish_new` marks the region published.
 - *Refresh a region* offers "Publish what's loaded so far" for batches queued before this change, and each batch in the progress panel has a **Publish what's loaded so far** button that queues it for all of its unfinished regions at once (published regions skipped).
+
+## 40. Export corrections
+
+- **Household exports timed out (57014):** `household_rows` probed `pool_candidates` by section with no index. Indexes on `pool_candidates(section_id)` and `sections(region_id, parcel_id)` (migration 0060).
+- **LINZ statistics missing without imagery:** `publish` computed median section and shared-section share only over sections with imagery results. It now uses all residential sections for LINZ statistics and the analysed ones for imagery statistics (pools and pool % only where analysed); 0060 filled in the missing values.
+- **Suburb lists** (`nz_suburb_ref`, `nz_urban_rural`, `nz_suburb_demographics`):
+  - LINZ features that aren't settlements (bays, islands, lakes and similar) are left out unless they hold residential sections;
+  - M_SUBURB is unique within a territory (the LINZ type is added, and the LINZ id if still tied);
+  - PRVDR / PROVIDER is the study's acronym;
+  - urban/rural TYPE is "Non-residential" where a feature has no residential sections.
+- **`nz_water_rates.csv`:** one row per territory in scope (its charges for today, else the latest), keyed by the PRVDR acronym, with VALUE_RATE_PER_DOLLAR, VALUE_BASIS, WEBSITE_URL and POLICY_URL.
+- **`water_charges_by_period.csv`:** every region appears.
+  - When no charge period falls inside its timeline, the closest period is given with a PERIOD_NOTE.
+  - Territories with no charges recorded get a NONE row.
