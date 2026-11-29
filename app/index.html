@@ -3576,13 +3576,19 @@ async function xbRates(regs) {
   const all = await q(sb.from("water_rates").select("prvdr,ta_code,valid_from,charging_type,fixed_pa,volumetric_pa,threshold_lpd,value_rate,value_basis,date_est,note,source_url,website_url,policy_url,verified,providers(name)").in("ta_code", tas).order("ta_code").order("valid_from"));
   const R = xbStore("rates", { from: "", to: "", shape: "long" }), out = [];
   for (const reg of list) { const w = xbPeriod(reg.id, "rates");
-    for (const r of regionCharges(reg, all).filter((r) => (!w.to || r.valid_from <= w.to) && (!w.from || !r.end || r.end >= w.from))) out.push({ reg, r }); }
+    const ch = regionCharges(reg, all), inside = ch.filter((r) => (!w.to || r.valid_from <= w.to) && (!w.from || !r.end || r.end >= w.from));
+    if (inside.length) for (const r of inside) out.push({ reg, r, note: "" });
+    else if (ch.length) { const near = w.to && ch[0].valid_from > w.to ? ch[0] : ch[ch.length - 1]; out.push({ reg, r: near, note: `closest available: no charges recorded for ${w.from || "start"} to ${w.to || "latest"}` }); }
+    else out.push({ reg, r: null, note: "no charges recorded for this territory yet" }); }
   const name = (r) => (r.providers || {}).name || r.prvdr;
-  if (R.shape === "wide") return unitHeaders(csv([["REGION", "TA_CODE", "TERRITORY", "PROVIDER", "NAME", "STUDY_LINKED_PROVIDER", "START", "END", "CHARGING_TYPE", "FIXED_PA", "VOLUMETRIC_PA", "THRESHOLD_Lpd", "VALUE_RATE_PER_DOLLAR", "VALUE_BASIS", "DATE_EST", "VERIFIED", "WEBSITE_URL", "POLICY_URL", "NOTE"],
-    ...out.map(({ reg, r }) => [reg.name, reg.ta_code || "", reg.ta_name, r.prvdr, name(r), r.differs ? r.linked : "", r.valid_from, r.end, r.charging_type || "", r.fixed_pa ?? "", r.volumetric_pa ?? "", r.threshold_lpd ?? "", r.value_rate ?? "", r.value_basis || "", r.date_est || "", r.verified ? "yes" : "no", r.website_url || "", r.policy_url || r.source_url || "", r.note || ""])]));
+  const E = {};   // a region with no charges recorded
+  if (R.shape === "wide") return unitHeaders(csv([["REGION", "TA_CODE", "TERRITORY", "PERIOD_NOTE", "PROVIDER", "NAME", "STUDY_LINKED_PROVIDER", "START", "END", "CHARGING_TYPE", "FIXED_PA", "VOLUMETRIC_PA", "THRESHOLD_Lpd", "VALUE_RATE_PER_DOLLAR", "VALUE_BASIS", "DATE_EST", "VERIFIED", "WEBSITE_URL", "POLICY_URL", "NOTE"],
+    ...out.map(({ reg, r = E, note }) => [reg.name, reg.ta_code || "", reg.ta_name, note, r.prvdr || "", r.prvdr ? name(r) : "", r.differs ? r.linked : "", r.valid_from || "", r.end || "", r.charging_type || "", r.fixed_pa ?? "", r.volumetric_pa ?? "", r.threshold_lpd ?? "", r.value_rate ?? "", r.value_basis || "", r.date_est || "", r.prvdr ? (r.verified ? "yes" : "no") : "", r.website_url || "", r.policy_url || r.source_url || "", r.note || ""])]));
   const comps = [["FIXED", "fixed_pa", () => "NZD/yr"], ["VOLUMETRIC", "volumetric_pa", () => "NZD/m³"], ["THRESHOLD", "threshold_lpd", () => "L/day"], ["VALUE_BASED", "value_rate", (r) => `NZD per NZD of ${r.value_basis || "property value"}`]];
-  return csv([["REGION", "TA_CODE", "TERRITORY", "PROVIDER", "NAME", "STUDY_LINKED_PROVIDER", "COMPONENT", "VALUE", "UNIT", "START", "END", "CHARGING_TYPE", "VERIFIED", "WEBSITE_URL", "POLICY_URL"],
-    ...out.flatMap(({ reg, r }) => comps.filter(([, k]) => r[k] != null).map(([c, k, u]) => [reg.name, reg.ta_code || "", reg.ta_name, r.prvdr, name(r), r.differs ? r.linked : "", c, r[k], u(r), r.valid_from, r.end, r.charging_type || "", r.verified ? "yes" : "no", r.website_url || "", r.policy_url || r.source_url || ""]))]);
+  return csv([["REGION", "TA_CODE", "TERRITORY", "PERIOD_NOTE", "PROVIDER", "NAME", "STUDY_LINKED_PROVIDER", "COMPONENT", "VALUE", "UNIT", "START", "END", "CHARGING_TYPE", "VERIFIED", "WEBSITE_URL", "POLICY_URL"],
+    ...out.flatMap(({ reg, r, note }) => { const cs = r ? comps.filter(([, k]) => r[k] != null) : [];
+      if (!cs.length) return [[reg.name, reg.ta_code || "", reg.ta_name, note || (r ? "charging type known, no amounts recorded" : ""), r ? r.prvdr : "", r ? name(r) : "", r && r.differs ? r.linked : "", "NONE", "", "", r ? r.valid_from : "", r ? r.end : "", r ? r.charging_type || "" : "", r ? (r.verified ? "yes" : "no") : "", r ? r.website_url || "" : "", r ? r.policy_url || r.source_url || "" : ""]];
+      return cs.map(([c, k, u]) => [reg.name, reg.ta_code || "", reg.ta_name, note, r.prvdr, name(r), r.differs ? r.linked : "", c, r[k], u(r), r.valid_from, r.end, r.charging_type || "", r.verified ? "yes" : "no", r.website_url || "", r.policy_url || r.source_url || ""]); })]);
 }
 
 // climate: stored days per cell (keyset paged) over its regions' periods; per suburb, each region's own period
@@ -3667,6 +3673,46 @@ const unitHeaders = (text) => { if (store.get("rates-legacy", "0") === "1") retu
 { const e = EXPORTS["nz_water_rates.csv"], mk = e.make;
   e.make = async (...a) => unitHeaders(await mk(...a));
   e.desc = "PROVIDER, CHARGING_TYPE, FIXED_NZD_PA (water + wastewater, NZD/yr), VOLUMETRIC_NZD_PER_M3 (NZD per m³ of water), THRESHOLD_L_PER_DAY, DATE_EST, NOTE (original headers FIXED_PA, VOLUMETRIC_PA, THRESHOLD_Lpd as an option)"; }
+
+
+// ---------------------------------------------------------------- export corrections (suburb lists, PRVDR key, water rates, periods)
+// Suburb lists leave out LINZ features that aren't settlements (bays, islands, lakes, ...) unless they hold residential sections,
+// and make M_SUBURB unique within a territory (LINZ can list a suburb and a bay or locality under one name): the LINZ type is
+// added, and the LINZ id too if names and types still collide. PRVDR is the study's acronym (data key), else the provider code.
+const NON_SETTLEMENT = /^(coastal bay|inland bay|bay|island|lake|river|harbour|inlet|estuary|beach|forest|reserve)$/i;
+function exportSubs() {
+  const rows = SUBS().filter(({ s }) => (+s.sections > 0) || !NON_SETTLEMENT.test(String(s.type || "").trim()));
+  const terr = (r) => r.s.ta || r.g.label, nk = (r) => terr(r) + "|" + String(mName(r.s)).toLowerCase(), tk = (r) => nk(r) + "|" + String(r.s.type || "").toLowerCase();
+  const byName = {}, byType = {};
+  for (const r of rows) { byName[nk(r)] = (byName[nk(r)] || 0) + 1; byType[tk(r)] = (byType[tk(r)] || 0) + 1; }
+  return rows.map((r) => { let name = mName(r.s);
+    if (byName[nk(r)] > 1) name = byType[tk(r)] > 1 ? `${name} (${r.s.type || "LINZ"} ${r.s.linz_id})` : `${name} (${r.s.type || "LINZ"})`;
+    return { ...r, name }; });
+}
+function prvdrKey(k, g) {
+  const tc = ((D.index || []).find((r) => r.id === k) || {}).ta_code;
+  return (tc && typeof configuredAcronym === "function" && configuredAcronym(tc)) || g.provider || "";
+}
+EXPORTS["nz_suburb_ref.csv"].make = () => csv([["M_SUBURB", "TYPE", "M_TERRITORY", "M_SUBURB_HH_COUNT"],
+  ...exportSubs().map(({ s, name }) => [name, s.type, s.ta, s.hh_count_proxy ?? 0])]);
+EXPORTS["nz_urban_rural.csv"].make = () => csv([["SUBURB", "TYPE", "PROVIDER", "NOTE"],
+  ...exportSubs().map(({ s, k, g, name }) => [name, s.urban_rural || (+s.sections > 0 ? "" : "Non-residential"), prvdrKey(k, g),
+    +s.sections > 0 ? `LINZ ${String(s.type || "").toLowerCase()}; ${s.titles} titles; ${fmt(s.density_per_km2)} per km²; median section ${fmt(s.LotSize)} m²` : `LINZ ${String(s.type || "").toLowerCase()}; no residential sections`])], "\t");
+EXPORTS["nz_suburb_demographics.csv"].make = () => { const cols = METRICS.map((m) => m.id);
+  return csv([["M_SUBURB", "M_TERRITORY", "PRVDR", ...cols], ...exportSubs().filter(({ s }) => resident(s)).map(({ s, k, g, name }) => [name, s.ta, prvdrKey(k, g), ...METRICS.map((m) => { const v = m.get(s); return v == null ? "" : +(+v).toFixed(m.d); })])]); };
+// water rates: one row per territory in scope (its charges, whichever provider bills it), keyed by the study's PRVDR acronym; the
+// period that applies today (else the latest); value-based charges in their own columns
+EXPORTS["nz_water_rates.csv"].make = async () => {
+  const regs = scopeRegions().map((k) => ({ k, g: D.regions[k], ta: ((D.index || []).find((r) => r.id === k) || {}).ta_code })).filter((r) => r.g);
+  const tas = [...new Set(regs.map((r) => r.ta).filter(Boolean))];
+  const all = tas.length ? await q(sb.from("water_rates").select("prvdr,ta_code,valid_from,charging_type,fixed_pa,volumetric_pa,threshold_lpd,value_rate,value_basis,date_est,note,website_url,policy_url,source_url").in("ta_code", tas).order("valid_from")) : [];
+  const today = new Date().toISOString().slice(0, 10), out = new Map();
+  for (const r of regs) { const rows = all.filter((w) => w.ta_code === r.ta); const cur = rows.filter((w) => w.valid_from <= today).slice(-1)[0] || rows.slice(-1)[0];
+    const key = prvdrKey(r.k, r.g) + "|" + r.ta; if (out.has(key)) continue;
+    out.set(key, cur ? [prvdrKey(r.k, r.g), cur.charging_type || "", cur.fixed_pa ?? "", cur.volumetric_pa ?? "", cur.threshold_lpd ?? "", cur.value_rate ?? "", cur.value_basis || "", cur.date_est || "", cur.website_url || "", cur.policy_url || cur.source_url || "", (cur.note || "").replace(/\s+/g, " ")]
+                     : [prvdrKey(r.k, r.g), "", "", "", "", "", "", "", "", "", `No charges recorded for ${r.g.label} yet`]); }
+  return unitHeaders(csv([["PROVIDER", "CHARGING_TYPE", "FIXED_PA", "VOLUMETRIC_PA", "THRESHOLD_Lpd", "VALUE_RATE_PER_DOLLAR", "VALUE_BASIS", "DATE_EST", "WEBSITE_URL", "POLICY_URL", "NOTE"], ...out.values()]));
+};
 
 
 // ---------------------------------------------------------------- Explore: summary tables per provider and per suburb
