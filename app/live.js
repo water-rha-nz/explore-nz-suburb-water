@@ -8,7 +8,14 @@ const multi = (g) => (g.type === "Polygon" ? [g.coordinates] : g.coordinates);
 const q = async (p) => { const { data, error } = await p; if (error) throw new Error(error.message); return data; };
 const today = () => new Date().toISOString().slice(0, 10);
 // a region is always shown with its number of LINZ suburbs in brackets: the loaded suburbs, else the index's suburb list
-function subCount(id) { const g = (D && D.regions || {})[id]; if (g && g.suburbs) return g.suburbs.length; const r = (D && D.index || []).find((x) => x.id === id); return r && Array.isArray(r.suburb_names) ? r.suburb_names.length : null; }
+// one definition everywhere: LINZ suburbs and localities of the region, not counting bays, islands, lakes and other features that
+// aren't settlements (region_suburb_counts, computed in the database for every region at sign-in); a loaded region missing from
+// it is counted the same way from its suburbs
+const NOT_SETTLEMENT = /^(coastal bay|inland bay|bay|island|lake|river|harbour|inlet|estuary|beach|forest|reserve)$/i;
+function subCount(id) {
+  if (D && D.subn && D.subn[id] != null) return +D.subn[id];
+  const g = (D && D.regions || {})[id]; return g && g.suburbs ? g.suburbs.filter((s) => !NOT_SETTLEMENT.test(String(s.type || "").trim())).length : null;
+}
 function regLabel(id, name) { const nm = name || ((D && D.regions || {})[id] || {}).label || ((D && D.index || []).find((x) => x.id === id) || {}).name || id, n = subCount(id); return n == null ? nm : `${nm} (${n})`; }
 
 // ---------------------------------------------------------------- auth gate
@@ -101,11 +108,12 @@ async function loadRegion(r, progress) {
 // sign-in loads only an index of the regions (one row each); a region's suburbs, census and climate load when needed
 async function loadAll() {
   const regions = await q(sb.from("regions").select("id,name,territorial_authorities,suburb_names,imagery_captures,status,created_at,ta_code,scope,batch_id,prvdr,timeline").order("id"));
-  const rates = await q(sb.from("water_rates").select("prvdr,charging_type,fixed_pa,volumetric_pa,threshold_lpd,threshold_rule,threshold_meaning,water_only,date_est,note,source_url,providers(name)"));
+  const rates = await q(sb.from("water_rates").select("prvdr,ta_code,valid_from,charging_type,fixed_pa,volumetric_pa,threshold_lpd,threshold_rule,threshold_meaning,water_only,date_est,note,source_url,providers(name)"));
   const d = { generated: today(), regions: {}, nz_regions: STATIC.nz_regions, limits: STATIC.limits, index_regions: STATIC.index_regions,
-    water_rates: rates.map((r) => ({ PROVIDER: r.prvdr, name: (r.providers || {}).name || r.prvdr, CHARGING_TYPE: r.charging_type, FIXED_PA: r.fixed_pa, VOLUMETRIC_PA: r.volumetric_pa,
+    water_rates: rates.map((r) => ({ PROVIDER: r.prvdr, TA_CODE: r.ta_code, VALID_FROM: r.valid_from, name: (r.providers || {}).name || r.prvdr, CHARGING_TYPE: r.charging_type, FIXED_PA: r.fixed_pa, VOLUMETRIC_PA: r.volumetric_pa,
       THRESHOLD_Lpd: r.threshold_lpd, THRESHOLD_RULE: r.threshold_rule === "above" ? "per-m³ charge applies above the threshold" : r.threshold_rule === "below" ? "per-m³ rate applies up to the threshold" : "", THRESHOLD_MEANING: r.threshold_meaning || "", WATER_ONLY: r.water_only ? "yes" : "not confirmed", DATE_EST: r.date_est, NOTE: r.note, source: r.source_url, year: "2026/27" })) };
   // region markers are a convenience: a failure here must not stop sign-in
+  d.subn = await q(sb.rpc("region_suburb_counts")).catch(() => ({}));
   d.cen = await q(sb.rpc("region_centroids")).catch((e) => { console.warn("region centroids unavailable:", e.message); return {}; }); d.index = regions; d.empty = {};
   // M_SUBURB names saved by editors
   const ms = await q(sb.from("m_suburbs").select("id,region_id,m_suburb,m_suburb_links(linz_id)"));
@@ -322,13 +330,13 @@ function detailedOverviewHTML() {
   const clim = (x) => { const c = Object.values(x.climate_cells || {}); if (!c.length) return "–"; const m = c.flatMap((y) => y.months || []).filter(Boolean).sort(), n = `${c.length} cell${c.length === 1 ? "" : "s"}`; return m.length ? `${n}, ${m[0].slice(0, 4)}–${m[m.length - 1].slice(0, 4)}` : `${n}, no months yet`; };
   const row = (k, x) => { const sub = x.suburbs.filter(resident), pools = sub.reduce((t, s) => t + (+s.pools || 0), 0);
     const tc = ((D.index || []).find((r) => r.id === k) || {}).ta_code, acr = tc && typeof configuredAcronym === "function" && BATCH.sel.has(tc) ? configuredAcronym(tc) : "";
-    return { k, name: x.label, ta: x.ta || "–", prvdr: acr || "–", prvdr_code: x.provider || "", provider_name: (acr && typeof legalEntity === "function" ? legalEntity(acr, tc) : "") || "–", suburbs: x.suburbs.length, housing: sub.length, sections: sub.reduce((t, s) => t + (s.sections || 0), 0), sa2: x.sa2.length,
+    return { k, name: x.label, ta: x.ta || "–", prvdr: acr || "–", prvdr_code: x.provider || "", provider_name: (acr && typeof legalEntity === "function" ? legalEntity(acr, tc) : "") || "–", suburbs: subCount(k) ?? x.suburbs.length, housing: sub.length, sections: sub.reduce((t, s) => t + (s.sections || 0), 0), sa2: x.sa2.length,
       imagery: x.capture_id || "–", pools, garden: sub.some((s) => s.GardSize != null), census: yrs(x), climate: clim(x), status: x.status || "–" }; };
   const rows = regs.map(([k, x]) => row(k, x)), tot = (f) => rows.reduce((t, r) => t + r[f], 0);
   const cell = (v) => typeof v === "number" ? fmt(v) : esc(v);
   return `<h2>Data overview</h2>${regionPicker()}<p class="lead">${st ? `Study <b>${esc(st.name)}</b>: ${rows.length} loaded region${rows.length === 1 ? "" : "s"}.` : `${rows.length} loaded region${rows.length === 1 ? "" : "s"}.`} Click a region on the map or in the table to explore it in the later stages. To prepare more, use <b>2 · Configure</b>; jobs and download rates are on <b>3 · Load</b>.</p>
   <div class="kpis">
-    <div class="kpi"><span>Regions</span><b>${fmt(rows.length)}</b></div><div class="kpi"><span>LINZ suburbs (with housing)</span><b>${fmt(tot("suburbs"))}</b><span>${fmt(tot("housing"))}</span></div>
+    <div class="kpi"><span>Regions</span><b>${fmt(rows.length)}</b></div><div class="kpi"><span>Suburbs (with housing)</span><b>${fmt(tot("suburbs"))}</b><span>${fmt(tot("housing"))}</span></div>
     <div class="kpi"><span>Residential sections</span><b>${fmt(tot("sections"))}</b></div><div class="kpi"><span>SA2 areas</span><b>${fmt(tot("sa2"))}</b></div>
     <div class="kpi"><span>Pools detected</span><b>${fmt(tot("pools"))}</b></div><div class="kpi"><span>Water providers</span><b>${fmt(new Set(rows.map((r) => r.prvdr)).size)}</b></div></div>
   <div style="margin-top:12px">${dataMapHTML()}</div>
@@ -337,7 +345,7 @@ function detailedOverviewHTML() {
       <table><tbody>
         <tr><td>Territorial authority</td><td>${esc(g.ta || "–")}</td></tr>
         <tr><td>Water provider (PRVDR)</td><td>${esc(g.provider || "–")}</td></tr>
-        <tr><td>LINZ suburbs (with housing)</td><td>${g.suburbs.length} (${g.suburbs.filter(resident).length})</td></tr>
+        <tr><td>Suburbs (with housing)</td><td>${subCount((regs.find(([, x]) => x === g) || [])[0]) ?? g.suburbs.length} (${g.suburbs.filter(resident).length})</td></tr>
         <tr><td>Residential sections</td><td>${fmt(g.suburbs.filter(resident).reduce((a, s) => a + s.sections, 0))}</td></tr>
         <tr><td>SA2 areas</td><td>${g.sa2.length}</td></tr>
         <tr><td>Imagery capture</td><td class="l" style="white-space:normal">${esc(g.imagery)}</td></tr>

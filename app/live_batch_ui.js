@@ -181,7 +181,8 @@ function prvdrSource(c) {
   if (f && f.code) return f.src;
   return BATCH.cfgPrvdr[c] ? "saved configuration" : "TA default";
 }
-const rateFor = (p) => (D.water_rates || []).find((w) => w.PROVIDER === p);
+const rateFor = (p, c) => { const today = new Date().toISOString().slice(0, 10), rs = (D.water_rates || []).filter((w) => c ? w.TA_CODE === c : w.PROVIDER === p).sort((a, b) => String(a.VALID_FROM).localeCompare(String(b.VALID_FROM)));
+  return rs.filter((w) => !w.VALID_FROM || w.VALID_FROM <= today).slice(-1)[0] || rs.slice(-1)[0] || (c ? rateFor(p) : null); };
 
 // ---------------------------------------------------------------- timelines per TA / provider: weather period and census years
 const CENSUS_YEARS = ["2013", "2018", "2023"], CLIMATE_FROM = "2013-01-01";
@@ -246,6 +247,7 @@ async function loadBatchData() {
 function mapBox(geoms) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const g of geoms) for (const p of g) for (const r of p) for (const [x, y] of r) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (!isFinite(x0) || !isFinite(y1)) return [1080000, -6230000, 1050000, 1500000];   // nothing to show yet: New Zealand (NZTM)
   const pad = Math.max(x1 - x0, y1 - y0) * 0.03; return [x0 - pad, -(y1 + pad), x1 - x0 + 2 * pad, y1 - y0 + 2 * pad];
 }
 const PATHS = new WeakMap();
@@ -330,8 +332,8 @@ function configureHTML() {
   const rows = BATCH.tas.filter((t) => !filt || norm([t.name, (t.prvdrs || []).join(" "), t.rc].join(" ")).includes(norm(filt))).map((t) =>
     `<tr><td><input type="checkbox" data-tsel="${t.code}" ${BATCH.sel.has(t.code) ? "checked" : ""} aria-label="Select ${esc(t.name)}"></td><td class="l">${esc(t.name)}</td><td class="l">${esc((t.prvdrs || []).join(", "))}</td><td class="l small">${esc(t.rc || "")}</td><td>${t.sa2}</td></tr>`).join("");
   const opts = (cur) => BATCH.providers.map((p) => `<option value="${p.prvdr}" ${p.prvdr === cur ? "selected" : ""}>${esc(p.prvdr)} · ${esc(p.name)}</option>`).join("");
-  const selRows = sel.map((c) => { const t = taOf(c), s = sc[c], p = prvdrFor(c), w = rateFor(p);
-    const rate = w ? `${esc(w.CHARGING_TYPE || "–")} · fixed ${w.FIXED_PA == null ? '<span class="muted">not verified</span>' : "$" + fmt(w.FIXED_PA, 2) + "/yr"} · ${w.VOLUMETRIC_PA == null ? "no volumetric charge" : "$" + fmt(w.VOLUMETRIC_PA, 2) + "/m³"} · checked ${esc(w.DATE_EST || "–")}${w.source ? ` · <a href="${esc(w.source)}" target="_blank" rel="noopener">source</a>` : ""}` : '<span class="muted">no rates on record</span>';
+  const selRows = sel.map((c) => { const t = taOf(c), s = sc[c], p = prvdrFor(c), w = rateFor(p, c);
+    const rate = w ? `${esc(w.CHARGING_TYPE || "–")} · ${w.VALID_FROM ? `from ${esc(w.VALID_FROM)} · ` : ""}fixed ${w.FIXED_PA == null ? '<span class="muted">none recorded</span>' : "$" + fmt(w.FIXED_PA, 2) + "/yr"} · ${w.VOLUMETRIC_PA == null ? "no volumetric charge" : "$" + fmt(w.VOLUMETRIC_PA, 2) + "/m³"} · checked ${esc(w.DATE_EST || "–")}${w.source ? ` · <a href="${esc(w.source)}" target="_blank" rel="noopener">source</a>` : ""}` : '<span class="muted">no rates on record</span>';
     return `<tr><td class="l"><b>${esc(t.name)}</b><br><span class="small muted">${s ? `${s.studies || s.keep.length} ${s.studies ? "study " : ""}suburbs (${esc(s.basis)})` : t.parts > 1 ? "needs a suburb list" : "whole TA"}</span></td>
       <td class="l">${(() => { const f = filePrvdr(c), acr = !BATCH.prvdr[c] && f && f.code ? f.acronyms.filter((a) => norm(a) !== norm(p)) : [];
         const src = BATCH.prvdr[c] ? "chosen" : f && f.code ? "file" : BATCH.cfgPrvdr[c] ? "saved" : "default";
@@ -359,7 +361,7 @@ function configureHTML() {
     </div></div>
   <h2>Selected TAs (${sel.length}): PRVDR and charging rates</h2><p class="small muted">PRVDR comes from your lists (nz_suburb_provider.csv, then nz_suburb_map.csv's PROVIDER) or the TA's saved provider; your own acronym is shown in bold. Change it at any time.</p>
   <div class="card scroll">${sel.length ? `<div class="row small" style="gap:8px;margin-bottom:8px;align-items:center"><span class="muted">Set every TA's timeline to</span>${tlEditor("_all")}<button class="btn" type="button" id="tl-apply-all" style="padding:1px 8px">Apply to all</button></div>
-    <table><thead><tr><th class="l">TA and scope</th><th class="l">PRVDR</th><th class="l">Charging (2026/27)</th><th class="l">Timeline <span class="muted" style="font-weight:normal">weather from → to · census</span></th><th></th></tr></thead><tbody>${selRows}</tbody></table>` : '<p class="muted">Select TAs on the map or in the table below.</p>'}
+    <table><thead><tr><th class="l">TA and scope</th><th class="l">PRVDR</th><th class="l" title="The territory's drinking-water charge for the current period (all periods: Billing on Explore)">Water charge (current)</th><th class="l">Timeline <span class="muted" style="font-weight:normal">weather from → to · census</span></th><th></th></tr></thead><tbody>${selRows}</tbody></table>` : '<p class="muted">Select TAs on the map or in the table below.</p>'}
     ${sel.length ? `<div class="row" style="margin-top:8px"><button class="btn primary" type="button" data-btab="allocate">Next: 2.2 Allocate →</button><button class="btn" id="batch-clear" type="button">Clear selection</button></div>` : ""}</div>
   <h2>All regions with charging rates (${BATCH.tas.length} TAs)</h2>
   <div class="row" style="margin-bottom:8px"><label class="small">Filter <input type="text" id="bta-filter" value="${esc(filt)}" placeholder="TA, PRVDR or region"></label>
