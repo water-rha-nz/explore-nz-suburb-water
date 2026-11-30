@@ -51,10 +51,10 @@ function syncPill() {
   if (!SYNC.key || (!loading && !SYNC.total && !failed.length)) { p.hidden = true; return; }
   p.hidden = false;
   if (loading) { const cur = [...SYNC.current].map((id) => indexOf(id).name || id);
-    p.innerHTML = `<span class="tag warn" title="Regions of this study load in the background; pages update as they arrive">⟳ Loading study data ${SYNC.done + 1 > SYNC.total ? SYNC.total : SYNC.done + 1} of ${SYNC.total}${cur.length ? `: ${esc(cur.join(", "))}` : ""}…</span>`; return; }
+    p.innerHTML = `<span class="tag warn" title="Regions of this study load in the background; pages update as they arrive">⟳ Loading ${SYNC.done + 1 > SYNC.total ? SYNC.total : SYNC.done + 1}/${SYNC.total}${cur.length ? `: ${esc(cur.join(", "))}` : ""}…</span>`; return; }
   if (failed.length) { p.innerHTML = `<span class="tag bad" title="${esc(failed.map((id) => `${indexOf(id).name || id}: ${SYNC.failed[id]}`).join("\n"))}">${failed.length} region${failed.length === 1 ? "" : "s"} not loaded</span> <button class="btn" type="button" id="sync-retry" style="padding:0 6px">Retry</button>`; return; }
   const n = studyRegions().length;
-  p.innerHTML = `<span class="tag ok">✓ Study data loaded (${n} region${n === 1 ? "" : "s"})</span>`;
+  p.innerHTML = `<span class="tag ok">✓ ${n} region${n === 1 ? "" : "s"} loaded</span>`;
   SYNC.hideT = setTimeout(() => { const q = $("#sync-pill"); if (q && !SYNC.active && !SYNC.queue.length) q.hidden = true; }, 4000);
 }
 document.addEventListener("click", (e) => { if (e.target && e.target.id === "sync-retry") { for (const id of Object.keys(SYNC.failed)) { if (D.failed) delete D.failed[id]; } SYNC.failed = {}; SYNC.total = SYNC.done; studySync(); } });

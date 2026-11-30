@@ -532,7 +532,7 @@ function suburbInfo(id, set) {
 function sourcesHTML() {
   const caps = [...new Map(studyRegions().map(([, g]) => g).filter((g) => g.imagery_prefix).map((g) => [g.capture_id, g])).values()];
   const rates = [...new Map(studyRegions().map(([, g]) => g).map((g) => (D.water_rates || []).find((w) => w.PROVIDER === g.provider)).filter((w) => w && w.source).map((w) => [w.PROVIDER, w])).values()];
-  return `<h2>Sources</h2><div class="card small"><ol style="margin:0;padding-left:22px">${Object.keys(SRC).map((k) => `<li id="src-${k}" value="${SRC_N[k]}">${srcLink(k)}</li>`).join("")}
+  return `<h2 id="ex-sources">Sources</h2><div class="card small"><ol style="margin:0;padding-left:22px">${Object.keys(SRC).map((k) => `<li id="src-${k}" value="${SRC_N[k]}">${srcLink(k)}</li>`).join("")}
     ${caps.map((g) => `<li style="list-style:none">↳ Imagery capture <a href="https://nz-imagery.s3-ap-southeast-2.amazonaws.com/${esc(g.imagery_prefix)}/rgbnir/collection.json" target="_blank" rel="noopener">${esc(g.capture_id)}</a> (STAC collection)</li>`).join("")}
     ${rates.map((w) => `<li id="src-rate-${esc(w.PROVIDER)}" style="list-style:none">R · Water charges, ${esc(w.name)} (${esc(w.PROVIDER)}): <a href="${esc(w.source)}" target="_blank" rel="noopener">provider source</a>, checked ${esc(w.DATE_EST || "–")}</li>`).join("")}</ol>
     <p class="muted" style="margin:6px 0 0">LINZ and Stats NZ data are licensed for reuse under CC BY 4.0; Open-Meteo data under CC BY 4.0. See ATTRIBUTION.md in the repository.</p></div>`;

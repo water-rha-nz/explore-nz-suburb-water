@@ -249,7 +249,10 @@ for (const id of ["imagery", "validate", "context", "explore", "export"]) { cons
     if (D.failed && D.failed[region]) return `<h1>0 · ${esc((STAGES.find((x) => x[0] === id) || [])[1] || id)}</h1><p class="lead">${esc(indexOf(region).name || region)} couldn't be loaded: ${esc(D.failed[region])}</p><p><button class="btn primary" type="button" id="region-retry">Try again</button></p>`;
     ensureRegion(region).then(() => render()).catch((e) => { D.failed = D.failed || {}; D.failed[region] = e.message; render(); });
     return `<section role="status" style="max-width:520px;margin:48px auto;text-align:center"><div style="width:32px;height:32px;margin:0 auto 12px;border-radius:50%;border:4px solid var(--line);border-top-color:var(--accent);animation:nzsw-spin .9s linear infinite"></div><style>@keyframes nzsw-spin{to{transform:rotate(360deg)}}</style><p class="lead">Loading ${esc(indexOf(region).name || region)}…</p><p class="small muted" id="region-load-step">${esc(LOADMSG[region] || "starting")}</p></section>`; }; }
-{ const fx = V.explore; if (fx) V.explore = (...a) => { const inner = fx(...a); return D.regions[region] ? detailedOverviewHTML() + '<hr style="margin:24px 0;border:0;border-top:1px solid var(--line)">' + inner : inner; }; }
+{ const fx = V.explore; if (fx) V.explore = (...a) => { const inner = fx(...a); if (!D.regions[region]) return inner;
+    const m = /^(<h1>[\s\S]*?<\/h1>)(<p class="lead">[\s\S]*?<\/p>)?/.exec(inner), head = m ? m[0] : "", rest = m ? inner.slice(m[0].length) : inner;
+    return head + exploreNavHTML() + '<div id="ex-overview">' + detailedOverviewHTML() + '</div><hr style="margin:24px 0;border:0;border-top:1px solid var(--line)">'
+      + `<h2 id="ex-region">Region detail</h2>${typeof regionBarHTML === "function" ? regionBarHTML() : ""}` + rest; }; }
 // landing map: TA outlines (cached) and each region's suburb outlines, simplified and without data; click a region to load it
 const LAND = { outl: {}, busy: false };
 async function drawLanding() {
@@ -283,7 +286,7 @@ V.region = () => {
   setTimeout(() => drawLanding().catch(() => {}), 0);
   const rows = studyIndex(), st = typeof studyOf === "function" ? studyOf() : null, loaded = rows.filter((r) => D.regions[r.id]), last = JSON.parse(store.get("loaded-regions", "[]")).filter((id) => !D.regions[id] && rows.some((r) => r.id === id));
   const tag = (r) => D.regions[r.id] ? '<span class="tag ok">loaded</span>' : D.empty[r.id] ? '<span class="tag">no data yet</span>' : LOADING[r.id] ? '<span class="tag warn">loading…</span>' : "";
-  return `<h1>1 · Overview</h1><p class="lead">${st ? `Study <b>${esc(st.name)}</b>: ` : ""}${rows.length} region${rows.length === 1 ? "" : "s"} in the database${rows.length ? `, ${rows.filter((r) => r.status === "published").length} published` : ""}. Nothing is loaded until you choose: load the regions you want, then explore them on <b>3 · Load</b> or <b>Explore</b> (data map, comparisons and sources).</p>
+  return `<h1>1 · Overview</h1><p class="lead">${st ? `Study <b>${esc(st.name)}</b>: ` : ""}${rows.length} region${rows.length === 1 ? "" : "s"} in the database${rows.length ? `, ${rows.filter((r) => r.status === "published").length} published` : ""}. ${st ? "Its regions load in the background (progress in the header) and stay loaded while the study is selected." : "Choose a study in the header to load its regions in the background, or load single regions below."} Explore them on <b>Context</b> and <b>Explore</b> (data map, comparisons, billing and sources).</p>
     ${rows.length ? `<div class="row" style="gap:8px;margin:8px 0">${rows.some((r) => !D.regions[r.id] && !D.empty[r.id]) ? `<button class="btn primary" type="button" id="ov-load-all">Load ${st ? "this study's" : "all"} regions (${rows.filter((r) => !D.regions[r.id] && !D.empty[r.id]).length})</button>` : ""}
       ${last.length ? `<button class="btn" type="button" id="ov-load-last">Load last session's regions (${last.length})</button>` : ""}
       ${loaded.length ? `<button class="btn" type="button" data-goto-stage="explore">Explore loaded regions (${loaded.length}) →</button>` : ""}</div>

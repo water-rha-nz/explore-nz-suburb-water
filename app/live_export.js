@@ -38,7 +38,7 @@ function exportBuilderHTML() {
   return `<div class="card" style="margin-bottom:12px"><h3>Export builder</h3>
     <p class="small">Choose regions, statistics and formats. The data is fetched from the database when you export, so regions don't need to be loaded first.</p>
     <h4 style="margin:8px 0 2px">Regions <span class="small muted">(${XB.regions.size} chosen)</span> <button class="btn" type="button" data-xb-regions="study" style="padding:0 6px">Study</button> <button class="btn" type="button" data-xb-regions="all" style="padding:0 6px">All</button> <button class="btn" type="button" data-xb-regions="none" style="padding:0 6px">None</button></h4>
-    <div style="max-height:110px;overflow:auto">${idx.map((r) => cb("data-xb-region", r.id, XB.regions.has(r.id), `${esc(r.name || r.id)}${r.status === "published" ? "" : ` <span class="muted">(${esc(r.status || "not ready")})</span>`}`)).join("") || '<span class="small muted">No regions in the database yet.</span>'}</div>
+    <div style="max-height:110px;overflow:auto">${idx.map((r) => cb("data-xb-region", r.id, XB.regions.has(r.id), `${esc(regLabel(r.id, r.name || r.id))}${r.status === "published" ? "" : ` <span class="muted">(${esc(r.status || "not ready")})</span>`}`)).join("") || '<span class="small muted">No regions in the database yet.</span>'}</div>
     <h4 style="margin:8px 0 2px">Statistics <span class="small muted">(${XB.metrics.size} of ${METRICS.length}: columns of nz_suburb_demographics.csv and the data dictionary)</span> <button class="btn" type="button" data-xb-metrics="all" style="padding:0 6px">All</button> <button class="btn" type="button" data-xb-metrics="none" style="padding:0 6px">None</button></h4>
     <div style="max-height:150px;overflow:auto">${Object.entries(groups).map(([g, ms]) => `<div><b class="small">${esc(g)}</b> ${ms.map((m) => cb("data-xb-metric", m.id, XB.metrics.has(m.id), esc(m.label), m.id)).join("")}</div>`).join("")}</div>
     <h4 style="margin:8px 0 2px">Formats</h4>
@@ -250,13 +250,29 @@ function prvdrKey(k, g) {
   const tc = ((D.index || []).find((r) => r.id === k) || {}).ta_code;
   return (tc && typeof configuredAcronym === "function" && configuredAcronym(tc)) || g.provider || "";
 }
+// PRVDR follows each suburb's own territory (M_TERRITORY), not its region's: a region can include suburbs of a neighbouring
+// territory. The suburb's territory code comes from its name (territory list, else the region index); its PRVDR is the study's
+// acronym for that territory, else that territory's own provider, else blank rather than the region's provider.
+async function ensureTas() { if (!BATCH.tas) { try { BATCH.tas = await q(sb.rpc("ta_outlines", { p_tol: 200 })); } catch (e) { BATCH.tas = []; } } }
+const normTa = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+function taCodeOfName(name) {
+  const n = normTa(name); if (!n) return null;
+  const t = (BATCH.tas || []).find((x) => normTa(x.name) === n || normTa(x.name_ascii) === n); if (t) return t.code;
+  const r = (D.index || []).find((x) => (x.territorial_authorities || []).some((y) => normTa(y) === n)); return r ? r.ta_code : null;
+}
+function suburbPrvdr(s, k, g) {
+  const regTa = ((D.index || []).find((r) => r.id === k) || {}).ta_code, code = taCodeOfName(s.ta) || regTa;
+  if (!code || code === regTa) return prvdrKey(k, g);
+  const t = (BATCH.tas || []).find((x) => x.code === code) || {};
+  return (typeof configuredAcronym === "function" && configuredAcronym(code)) || (t.prvdrs || [])[0] || "";
+}
 EXPORTS["nz_suburb_ref.csv"].make = () => csv([["M_SUBURB", "TYPE", "M_TERRITORY", "M_SUBURB_HH_COUNT"],
   ...exportSubs().map(({ s, name }) => [name, s.type, s.ta, s.hh_count_proxy ?? 0])]);
-EXPORTS["nz_urban_rural.csv"].make = () => csv([["SUBURB", "TYPE", "PROVIDER", "NOTE"],
-  ...exportSubs().map(({ s, k, g, name }) => [name, s.urban_rural || (+s.sections > 0 ? "" : "Non-residential"), prvdrKey(k, g),
-    +s.sections > 0 ? `LINZ ${String(s.type || "").toLowerCase()}; ${s.titles} titles; ${fmt(s.density_per_km2)} per km²; median section ${fmt(s.LotSize)} m²` : `LINZ ${String(s.type || "").toLowerCase()}; no residential sections`])], "\t");
-EXPORTS["nz_suburb_demographics.csv"].make = () => { const cols = METRICS.map((m) => m.id);
-  return csv([["M_SUBURB", "M_TERRITORY", "PRVDR", ...cols], ...exportSubs().filter(({ s }) => resident(s)).map(({ s, k, g, name }) => [name, s.ta, prvdrKey(k, g), ...METRICS.map((m) => { const v = m.get(s); return v == null ? "" : +(+v).toFixed(m.d); })])]); };
+EXPORTS["nz_urban_rural.csv"].make = async () => { await ensureTas(); return csv([["SUBURB", "TYPE", "PROVIDER", "NOTE"],
+  ...exportSubs().map(({ s, k, g, name }) => [name, s.urban_rural || (+s.sections > 0 ? "" : "Non-residential"), suburbPrvdr(s, k, g),
+    +s.sections > 0 ? `LINZ ${String(s.type || "").toLowerCase()}; ${s.titles} titles; ${fmt(s.density_per_km2)} per km²; median section ${fmt(s.LotSize)} m²` : `LINZ ${String(s.type || "").toLowerCase()}; no residential sections`])], "\t"); };
+EXPORTS["nz_suburb_demographics.csv"].make = async () => { await ensureTas(); const cols = METRICS.map((m) => m.id);
+  return csv([["M_SUBURB", "M_TERRITORY", "PRVDR", ...cols], ...exportSubs().filter(({ s }) => resident(s)).map(({ s, k, g, name }) => [name, s.ta, suburbPrvdr(s, k, g), ...METRICS.map((m) => { const v = m.get(s); return v == null ? "" : +(+v).toFixed(m.d); })])]); };
 // water rates: one row per territory in scope (its charges, whichever provider bills it), keyed by the study's PRVDR acronym; the
 // period that applies today (else the latest); value-based charges in their own columns
 EXPORTS["nz_water_rates.csv"].make = async () => {

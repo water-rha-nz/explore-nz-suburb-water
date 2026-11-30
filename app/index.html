@@ -887,7 +887,10 @@ for (const id of ["imagery", "validate", "context", "explore", "export"]) { cons
     if (D.failed && D.failed[region]) return `<h1>0 · ${esc((STAGES.find((x) => x[0] === id) || [])[1] || id)}</h1><p class="lead">${esc(indexOf(region).name || region)} couldn't be loaded: ${esc(D.failed[region])}</p><p><button class="btn primary" type="button" id="region-retry">Try again</button></p>`;
     ensureRegion(region).then(() => render()).catch((e) => { D.failed = D.failed || {}; D.failed[region] = e.message; render(); });
     return `<section role="status" style="max-width:520px;margin:48px auto;text-align:center"><div style="width:32px;height:32px;margin:0 auto 12px;border-radius:50%;border:4px solid var(--line);border-top-color:var(--accent);animation:nzsw-spin .9s linear infinite"></div><style>@keyframes nzsw-spin{to{transform:rotate(360deg)}}</style><p class="lead">Loading ${esc(indexOf(region).name || region)}…</p><p class="small muted" id="region-load-step">${esc(LOADMSG[region] || "starting")}</p></section>`; }; }
-{ const fx = V.explore; if (fx) V.explore = (...a) => { const inner = fx(...a); return D.regions[region] ? detailedOverviewHTML() + '<hr style="margin:24px 0;border:0;border-top:1px solid var(--line)">' + inner : inner; }; }
+{ const fx = V.explore; if (fx) V.explore = (...a) => { const inner = fx(...a); if (!D.regions[region]) return inner;
+    const m = /^(<h1>[\s\S]*?<\/h1>)(<p class="lead">[\s\S]*?<\/p>)?/.exec(inner), head = m ? m[0] : "", rest = m ? inner.slice(m[0].length) : inner;
+    return head + exploreNavHTML() + '<div id="ex-overview">' + detailedOverviewHTML() + '</div><hr style="margin:24px 0;border:0;border-top:1px solid var(--line)">'
+      + `<h2 id="ex-region">Region detail</h2>${typeof regionBarHTML === "function" ? regionBarHTML() : ""}` + rest; }; }
 // landing map: TA outlines (cached) and each region's suburb outlines, simplified and without data; click a region to load it
 const LAND = { outl: {}, busy: false };
 async function drawLanding() {
@@ -921,7 +924,7 @@ V.region = () => {
   setTimeout(() => drawLanding().catch(() => {}), 0);
   const rows = studyIndex(), st = typeof studyOf === "function" ? studyOf() : null, loaded = rows.filter((r) => D.regions[r.id]), last = JSON.parse(store.get("loaded-regions", "[]")).filter((id) => !D.regions[id] && rows.some((r) => r.id === id));
   const tag = (r) => D.regions[r.id] ? '<span class="tag ok">loaded</span>' : D.empty[r.id] ? '<span class="tag">no data yet</span>' : LOADING[r.id] ? '<span class="tag warn">loading…</span>' : "";
-  return `<h1>1 · Overview</h1><p class="lead">${st ? `Study <b>${esc(st.name)}</b>: ` : ""}${rows.length} region${rows.length === 1 ? "" : "s"} in the database${rows.length ? `, ${rows.filter((r) => r.status === "published").length} published` : ""}. Nothing is loaded until you choose: load the regions you want, then explore them on <b>3 · Load</b> or <b>Explore</b> (data map, comparisons and sources).</p>
+  return `<h1>1 · Overview</h1><p class="lead">${st ? `Study <b>${esc(st.name)}</b>: ` : ""}${rows.length} region${rows.length === 1 ? "" : "s"} in the database${rows.length ? `, ${rows.filter((r) => r.status === "published").length} published` : ""}. ${st ? "Its regions load in the background (progress in the header) and stay loaded while the study is selected." : "Choose a study in the header to load its regions in the background, or load single regions below."} Explore them on <b>Context</b> and <b>Explore</b> (data map, comparisons, billing and sources).</p>
     ${rows.length ? `<div class="row" style="gap:8px;margin:8px 0">${rows.some((r) => !D.regions[r.id] && !D.empty[r.id]) ? `<button class="btn primary" type="button" id="ov-load-all">Load ${st ? "this study's" : "all"} regions (${rows.filter((r) => !D.regions[r.id] && !D.empty[r.id]).length})</button>` : ""}
       ${last.length ? `<button class="btn" type="button" id="ov-load-last">Load last session's regions (${last.length})</button>` : ""}
       ${loaded.length ? `<button class="btn" type="button" data-goto-stage="explore">Explore loaded regions (${loaded.length}) →</button>` : ""}</div>
@@ -2076,7 +2079,8 @@ function loadHTML() {
       ${!ready.length ? `<span class="small muted">${sel.length ? "Nothing is ready yet: validate the TAs (2.3) first." : "Select TAs in 2.1 first."}</span>` : ready.length < sel.length ? `<span class="small muted">${sel.length - ready.length} TA(s) aren't ready and won't be queued.</span>` : ""}</div>
     <div id="batch-progress">${progressLive()}</div>` : lock("editor", "Queuing batches")}</div>
   ${can("editor") ? progressHTML() + regionJobsHTML() : ""}
-  <div style="margin-top:20px">${detailedOverviewHTML()}</div>`;
+  <div class="card" style="margin-top:20px"><b>Loaded data</b><p class="small" style="margin:4px 0 8px">The study's loaded regions (data map, regions table, billing and sources) are on <b>Explore</b>; suburb-level census, climate, LINZ and imagery figures on <b>Context</b>.</p>
+    <button class="btn" type="button" data-goto-stage="explore">Open Explore →</button> <button class="btn" type="button" data-goto-stage="context">Open Context →</button></div>`;
 }
 // moved from 1 Region: refresh jobs for a region already in the database, job progress, and download rates / usage
 function regionJobsHTML() {
@@ -3026,7 +3030,7 @@ function suburbInfo(id, set) {
 function sourcesHTML() {
   const caps = [...new Map(studyRegions().map(([, g]) => g).filter((g) => g.imagery_prefix).map((g) => [g.capture_id, g])).values()];
   const rates = [...new Map(studyRegions().map(([, g]) => g).map((g) => (D.water_rates || []).find((w) => w.PROVIDER === g.provider)).filter((w) => w && w.source).map((w) => [w.PROVIDER, w])).values()];
-  return `<h2>Sources</h2><div class="card small"><ol style="margin:0;padding-left:22px">${Object.keys(SRC).map((k) => `<li id="src-${k}" value="${SRC_N[k]}">${srcLink(k)}</li>`).join("")}
+  return `<h2 id="ex-sources">Sources</h2><div class="card small"><ol style="margin:0;padding-left:22px">${Object.keys(SRC).map((k) => `<li id="src-${k}" value="${SRC_N[k]}">${srcLink(k)}</li>`).join("")}
     ${caps.map((g) => `<li style="list-style:none">↳ Imagery capture <a href="https://nz-imagery.s3-ap-southeast-2.amazonaws.com/${esc(g.imagery_prefix)}/rgbnir/collection.json" target="_blank" rel="noopener">${esc(g.capture_id)}</a> (STAC collection)</li>`).join("")}
     ${rates.map((w) => `<li id="src-rate-${esc(w.PROVIDER)}" style="list-style:none">R · Water charges, ${esc(w.name)} (${esc(w.PROVIDER)}): <a href="${esc(w.source)}" target="_blank" rel="noopener">provider source</a>, checked ${esc(w.DATE_EST || "–")}</li>`).join("")}</ol>
     <p class="muted" style="margin:6px 0 0">LINZ and Stats NZ data are licensed for reuse under CC BY 4.0; Open-Meteo data under CC BY 4.0. See ATTRIBUTION.md in the repository.</p></div>`;
@@ -3533,7 +3537,7 @@ function exportBuilderHTML() {
   return `<div class="card" style="margin-bottom:12px"><h3>Export builder</h3>
     <p class="small">Choose regions, statistics and formats. The data is fetched from the database when you export, so regions don't need to be loaded first.</p>
     <h4 style="margin:8px 0 2px">Regions <span class="small muted">(${XB.regions.size} chosen)</span> <button class="btn" type="button" data-xb-regions="study" style="padding:0 6px">Study</button> <button class="btn" type="button" data-xb-regions="all" style="padding:0 6px">All</button> <button class="btn" type="button" data-xb-regions="none" style="padding:0 6px">None</button></h4>
-    <div style="max-height:110px;overflow:auto">${idx.map((r) => cb("data-xb-region", r.id, XB.regions.has(r.id), `${esc(r.name || r.id)}${r.status === "published" ? "" : ` <span class="muted">(${esc(r.status || "not ready")})</span>`}`)).join("") || '<span class="small muted">No regions in the database yet.</span>'}</div>
+    <div style="max-height:110px;overflow:auto">${idx.map((r) => cb("data-xb-region", r.id, XB.regions.has(r.id), `${esc(regLabel(r.id, r.name || r.id))}${r.status === "published" ? "" : ` <span class="muted">(${esc(r.status || "not ready")})</span>`}`)).join("") || '<span class="small muted">No regions in the database yet.</span>'}</div>
     <h4 style="margin:8px 0 2px">Statistics <span class="small muted">(${XB.metrics.size} of ${METRICS.length}: columns of nz_suburb_demographics.csv and the data dictionary)</span> <button class="btn" type="button" data-xb-metrics="all" style="padding:0 6px">All</button> <button class="btn" type="button" data-xb-metrics="none" style="padding:0 6px">None</button></h4>
     <div style="max-height:150px;overflow:auto">${Object.entries(groups).map(([g, ms]) => `<div><b class="small">${esc(g)}</b> ${ms.map((m) => cb("data-xb-metric", m.id, XB.metrics.has(m.id), esc(m.label), m.id)).join("")}</div>`).join("")}</div>
     <h4 style="margin:8px 0 2px">Formats</h4>
@@ -3745,13 +3749,29 @@ function prvdrKey(k, g) {
   const tc = ((D.index || []).find((r) => r.id === k) || {}).ta_code;
   return (tc && typeof configuredAcronym === "function" && configuredAcronym(tc)) || g.provider || "";
 }
+// PRVDR follows each suburb's own territory (M_TERRITORY), not its region's: a region can include suburbs of a neighbouring
+// territory. The suburb's territory code comes from its name (territory list, else the region index); its PRVDR is the study's
+// acronym for that territory, else that territory's own provider, else blank rather than the region's provider.
+async function ensureTas() { if (!BATCH.tas) { try { BATCH.tas = await q(sb.rpc("ta_outlines", { p_tol: 200 })); } catch (e) { BATCH.tas = []; } } }
+const normTa = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+function taCodeOfName(name) {
+  const n = normTa(name); if (!n) return null;
+  const t = (BATCH.tas || []).find((x) => normTa(x.name) === n || normTa(x.name_ascii) === n); if (t) return t.code;
+  const r = (D.index || []).find((x) => (x.territorial_authorities || []).some((y) => normTa(y) === n)); return r ? r.ta_code : null;
+}
+function suburbPrvdr(s, k, g) {
+  const regTa = ((D.index || []).find((r) => r.id === k) || {}).ta_code, code = taCodeOfName(s.ta) || regTa;
+  if (!code || code === regTa) return prvdrKey(k, g);
+  const t = (BATCH.tas || []).find((x) => x.code === code) || {};
+  return (typeof configuredAcronym === "function" && configuredAcronym(code)) || (t.prvdrs || [])[0] || "";
+}
 EXPORTS["nz_suburb_ref.csv"].make = () => csv([["M_SUBURB", "TYPE", "M_TERRITORY", "M_SUBURB_HH_COUNT"],
   ...exportSubs().map(({ s, name }) => [name, s.type, s.ta, s.hh_count_proxy ?? 0])]);
-EXPORTS["nz_urban_rural.csv"].make = () => csv([["SUBURB", "TYPE", "PROVIDER", "NOTE"],
-  ...exportSubs().map(({ s, k, g, name }) => [name, s.urban_rural || (+s.sections > 0 ? "" : "Non-residential"), prvdrKey(k, g),
-    +s.sections > 0 ? `LINZ ${String(s.type || "").toLowerCase()}; ${s.titles} titles; ${fmt(s.density_per_km2)} per km²; median section ${fmt(s.LotSize)} m²` : `LINZ ${String(s.type || "").toLowerCase()}; no residential sections`])], "\t");
-EXPORTS["nz_suburb_demographics.csv"].make = () => { const cols = METRICS.map((m) => m.id);
-  return csv([["M_SUBURB", "M_TERRITORY", "PRVDR", ...cols], ...exportSubs().filter(({ s }) => resident(s)).map(({ s, k, g, name }) => [name, s.ta, prvdrKey(k, g), ...METRICS.map((m) => { const v = m.get(s); return v == null ? "" : +(+v).toFixed(m.d); })])]); };
+EXPORTS["nz_urban_rural.csv"].make = async () => { await ensureTas(); return csv([["SUBURB", "TYPE", "PROVIDER", "NOTE"],
+  ...exportSubs().map(({ s, k, g, name }) => [name, s.urban_rural || (+s.sections > 0 ? "" : "Non-residential"), suburbPrvdr(s, k, g),
+    +s.sections > 0 ? `LINZ ${String(s.type || "").toLowerCase()}; ${s.titles} titles; ${fmt(s.density_per_km2)} per km²; median section ${fmt(s.LotSize)} m²` : `LINZ ${String(s.type || "").toLowerCase()}; no residential sections`])], "\t"); };
+EXPORTS["nz_suburb_demographics.csv"].make = async () => { await ensureTas(); const cols = METRICS.map((m) => m.id);
+  return csv([["M_SUBURB", "M_TERRITORY", "PRVDR", ...cols], ...exportSubs().filter(({ s }) => resident(s)).map(({ s, k, g, name }) => [name, s.ta, suburbPrvdr(s, k, g), ...METRICS.map((m) => { const v = m.get(s); return v == null ? "" : +(+v).toFixed(m.d); })])]); };
 // water rates: one row per territory in scope (its charges, whichever provider bills it), keyed by the study's PRVDR acronym; the
 // period that applies today (else the latest); value-based charges in their own columns
 EXPORTS["nz_water_rates.csv"].make = async () => {
@@ -3885,7 +3905,7 @@ const THR_RULE = { above: "per-m³ charge applies above it", below: "per-m³ rat
 function thresholdCell(r) {
   if (r.threshold_lpd == null && !r.threshold_rule) return "–";
   const amt = r.threshold_lpd == null ? "allowance (volume not stated)" : `${fmt(r.threshold_lpd)} L/day`;
-  return `<span title="${esc(r.threshold_meaning || "")}">${amt}${r.threshold_rule ? `<br><span class="muted">${esc(THR_RULE[r.threshold_rule] || r.threshold_rule)}</span>` : ""}${r.threshold_meaning ? " ⓘ" : ""}</span>`;
+  return `<span title="${esc(r.threshold_meaning || "")}">${amt}${r.threshold_rule ? `<br><span class="muted">${esc(THR_RULE[r.threshold_rule] || r.threshold_rule)}</span>` : ""}${r.threshold_meaning ? " " + infoI(r.threshold_meaning) : ""}</span>`;
 }
 // Billing as an interactive table (docs/SPEC.md section 42): full history, or the latest period inside the study's timelines per
 // provider and territory; columns can be sorted, moved, filtered and highlighted; Copy puts the shown rows on the clipboard as
@@ -3992,7 +4012,7 @@ let billingTable = function () {
       <button class="btn" type="button" id="bg-reset" title="Clear filters, sorting, highlights and column order">Reset</button>
       <span class="muted" id="bg-count"></span></div>
     <table id="bg-table"><thead><tr>${head}</tr><tr>${filt}</tr></thead><tbody>${body}</tbody></table>
-    <p class="small muted">Charges are for drinking water only and belong to the territory: each region shows what its territorial authority's provider charges there, whichever provider the study links to it (a different link is flagged). <b>Full history</b> lists every period (the highlighted row applies today; each runs to the day before the next). <b>Latest in study</b> keeps, per provider and territory, the newest period that starts inside its regions' study timelines (3 · Load or 2 · Configure). Click a heading to sort, ◀ ▶ to move a column, type under a heading to filter (numbers take &gt;, &lt;), and tick a column to highlight it. <b>Copy table</b> copies the rows shown the way Excel does (a formatted table for Word, Outlook or Docs, and cells for Excel or Sheets) with the naming columns (${esc(BG_COLS[BG.view].filter((c) => c.naming).map((c) => c.label).join(", "))}) plus the highlighted columns, or every column when none is highlighted. Thresholds: hover ⓘ for what the threshold is; property-value charges are per $1 million of capital or land value.</p>`;
+    <p class="small muted">Charges are for drinking water only and belong to the territory: each region shows what its territorial authority's provider charges there, whichever provider the study links to it (a different link is flagged). <b>Full history</b> lists every period (the highlighted row applies today; each runs to the day before the next). <b>Latest in study</b> keeps, per provider and territory, the newest period that starts inside its regions' study timelines (3 · Load or 2 · Configure). Click a heading to sort, ◀ ▶ to move a column, type under a heading to filter (numbers take &gt;, &lt;), and tick a column to highlight it. <b>Copy table</b> copies the rows shown the way Excel does (a formatted table for Word, Outlook or Docs, and cells for Excel or Sheets) with the naming columns (${esc(BG_COLS[BG.view].filter((c) => c.naming).map((c) => c.label).join(", "))}) plus the highlighted columns, or every column when none is highlighted. Thresholds: hover ${infoI()} for what the threshold is; property-value charges are per $1 million of capital or land value.</p>`;
 };
 // filters hide rows in place (the input keeps focus); the count follows
 function bgFilter() {
@@ -4058,7 +4078,7 @@ document.addEventListener("input", (e) => { const t = e.target; if (t && t.datas
     const j = html.indexOf("</table></div>", i); if (j < 0) return html;
     setTimeout(() => loadBilling(), 0);   // billing rows are per region / territory
     const at = j + "</table></div>".length;
-    return html.slice(0, at) + `<h2>Billing</h2><div class="card scroll" id="bill-body">${billingTable()}</div>` + html.slice(at);
+    return html.slice(0, at) + `<h2 id="ex-billing">Billing</h2><div class="card scroll" id="bill-body">${billingTable()}</div>` + html.slice(at);
   }; }
 
 // ---------------------------------------------------------------- billing estimator (providers that publish a full tariff)
@@ -4147,9 +4167,9 @@ document.addEventListener("change", (e) => { if (e.target && e.target.id === "it
 // chart of the selected column(s): a Lorenz curve for one, a scatter for two, one point per suburb coloured by region.
 "use strict";
 const CX = { cols: new Set(jget("cx-cols", [])), sel: jget("cx-sel", []), off: new Set(jget("cx-off", [])), sort: jget("cx-sort", null), q: "", page: 0,
-  pane: "nav", about: null, chart: store.get("cx-chart", "lorenz"), housing: store.get("cx-housing", "1") === "1", open: new Set(jget("cx-open", ["src", "sub"])) };
+  pane: "nav", about: null, extra: new Set(jget("cx-extra", [])), chart: store.get("cx-chart", "lorenz"), housing: store.get("cx-housing", "1") === "1", open: new Set(jget("cx-open", ["src", "sub"])) };
 const cxSave = () => { store.set("cx-cols", JSON.stringify([...CX.cols])); store.set("cx-sel", JSON.stringify(CX.sel)); store.set("cx-off", JSON.stringify([...CX.off]));
-  store.set("cx-sort", JSON.stringify(CX.sort)); store.set("cx-chart", CX.chart); store.set("cx-housing", CX.housing ? "1" : "0"); store.set("cx-open", JSON.stringify([...CX.open])); };
+  store.set("cx-sort", JSON.stringify(CX.sort)); store.set("cx-chart", CX.chart); store.set("cx-housing", CX.housing ? "1" : "0"); store.set("cx-open", JSON.stringify([...CX.open])); store.set("cx-extra", JSON.stringify([...CX.extra])); };
 // region colours: a validated categorical palette (light / dark), assigned in the study's fixed region order; a 9th region and
 // beyond share a neutral "other" grey (identity never relies on colour alone: legend, tooltip and table carry the name)
 const CX_PAL = { light: ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"], dark: ["#3987e5", "#d95926", "#199e70", "#c98500", "#d55181", "#0ca30c", "#9085e9", "#e66767"] };
@@ -4222,7 +4242,24 @@ const CX_NAME = [
 ];
 
 // ---- sub-sample: the study's loaded regions, grouped by territorial authority; unticked regions are left out
-function cxRegions() { return studyRegions().map(([k, g], i) => ({ k, g, i, col: cxColour(i) })); }
+// the study's regions, then regions added from the database tree (once loaded); colours follow this fixed order
+function cxRegions() {
+  const base = studyRegions(), have = new Set(base.map(([k]) => k));
+  const extra = [...CX.extra].filter((id) => D.regions[id] && !have.has(id)).map((id) => [id, D.regions[id]]);
+  return [...base, ...extra].map(([k, g], i) => ({ k, g, i, col: cxColour(i), added: !have.has(k) }));
+}
+// every region in the database, by territorial authority, to add to (or remove from) this view; added regions load in the background
+function cxAddTreeHTML(det) {
+  const st = studyOf_ && studyOf_(), inStudy = new Set(studyRegions().map(([k]) => k)), byTA = new Map();
+  for (const r of D.index || []) { if (st && (st.ta_codes || []).includes(r.ta_code)) continue; if (!st && inStudy.has(r.id)) continue;
+    const t = (r.territorial_authorities || [])[0] || "Other"; if (!byTA.has(t)) byTA.set(t, []); byTA.get(t).push(r); }
+  if (!byTA.size) return "";
+  const btn = (r) => { const on = CX.extra.has(r.id), ok = !!D.regions[r.id], busy = on && !ok && !D.empty[r.id];
+    return `<div style="display:flex;justify-content:space-between;gap:6px;align-items:center;margin:2px 0"><span>${esc(regLabel(r.id, r.name))}${D.empty[r.id] ? ' <span class="muted">(no data yet)</span>' : busy ? ' <span class="muted">(loading…)</span>' : ""}</span>
+      <button type="button" class="btn" style="padding:0 6px;font-size:.75rem" data-cx-add="${esc(r.id)}" ${D.empty[r.id] ? "disabled" : ""}>${on ? "Remove" : "+ Add"}</button></div>`; };
+  return det("add", `<b>Add regions</b> <span class="muted">${CX.extra.size ? `${CX.extra.size} added` : "from the database"}</span>`,
+    [...byTA].sort((a, b) => a[0].localeCompare(b[0])).map(([ta, rs]) => det("a:" + ta, `${esc(ta)} <span class="muted">(${rs.length})</span>`, rs.map(btn).join(""))).join(""));
+}
 function cxRows() {
   const out = [];
   for (const { k, g, col } of cxRegions()) { if (CX.off.has(k)) continue;
@@ -4246,10 +4283,11 @@ function cxTreeHTML() {
   const st = studyOf_ && studyOf_();
   return `${det("src", "<b>Data sources</b>", src)}
     ${det("sub", `<b>Sub-samples</b> <span class="muted">${esc(st ? st.name : "loaded regions")}</span>`, sub + `<label style="display:flex;gap:6px;margin:6px 0 0"><input type="checkbox" id="cx-housing" ${CX.housing ? "checked" : ""}> Only suburbs with housing</label>`)}
-    <p class="small muted" style="margin-top:8px">Tick data to add columns; untick regions to leave them out. Click ⓘ on a column for where it comes from.</p>`;
+    ${cxAddTreeHTML(det)}
+    <p class="small muted" style="margin-top:8px">Tick data to add columns; untick regions to leave them out. Click ${infoI()} on a column for where it comes from.</p>`;
 }
 function cxAboutHTML() {
-  const c = CX_BY[CX.about]; if (!c) return `<p class="small muted">Click ⓘ on a column heading to see where its data comes from.</p>`;
+  const c = CX_BY[CX.about]; if (!c) return `<p class="small muted">Click ${infoI()} on a column heading to see where its data comes from.</p>`;
   const regs = cxRegions().filter((r) => !CX.off.has(r.k));
   const pulled = regs.map((r) => { const g = r.g, cells = Object.values(g.climate_cells || {}), months = cells.flatMap((x) => x.months || []).sort();
     const when = c.group === "climate" ? (months.length ? `months ${months[0]} to ${months[months.length - 1]}` : "no climate yet")
@@ -4283,7 +4321,7 @@ function cxTableHTML() {
   const arrow = (id) => CX.sort && CX.sort.id === id ? (CX.sort.dir > 0 ? " ▲" : " ▼") : "";
   const th = (id, label, extra = "", style = "") => `<th class="l" style="position:sticky;top:0;background:var(--panel);z-index:1;white-space:nowrap;${style}"><span data-cx-sort="${id}" style="cursor:pointer" title="Sort">${esc(label)}${arrow(id)}</span>${extra}</th>`;
   const head = CX_NAME.map((c) => th(c.id, c.label)).join("") + cols.map((c) => { const on = CX.sel.includes(c.id);
-    return th(c.id, c.label, ` <button type="button" data-cx-about="${c.id}" title="About this data" style="border:0;background:none;cursor:pointer;color:var(--accent);padding:0 2px">ⓘ</button><label title="Chart this column (up to two)" style="margin-left:2px"><input type="checkbox" data-cx-sel="${c.id}" ${on ? "checked" : ""}></label>`, on ? "box-shadow:inset 0 -3px 0 var(--accent)" : ""); }).join("");
+    return th(c.id, c.label, ` <button type="button" data-cx-about="${c.id}" title="About this data" style="border:0;background:none;cursor:pointer;color:var(--accent);padding:0 2px">${infoI()}</button><label title="Chart this column (up to two)" style="margin-left:2px"><input type="checkbox" data-cx-sel="${c.id}" ${on ? "checked" : ""}></label>`, on ? "box-shadow:inset 0 -3px 0 var(--accent)" : ""); }).join("");
   const body = show.map((x) => `<tr>${CX_NAME.map((c) => `<td class="l">${c.html(x)}</td>`).join("")}${cols.map((c) => { const v = c.get(x.s); return `<td${CX.sel.includes(c.id) ? ' style="background:var(--accent-soft)"' : ""}>${v == null || !isFinite(v) ? "–" : fmt(v, c.d)}</td>`; }).join("")}</tr>`).join("");
   return `<div class="row small" style="gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 6px">
       <input type="search" id="cx-q" placeholder="Find a suburb, territory or region…" value="${esc(CX.q)}" style="min-width:240px">
@@ -4300,8 +4338,8 @@ function cxChartHTML() {
   const tabs = `<div class="row small" style="gap:6px;margin-bottom:4px"><span class="muted">Chart</span><button class="btn ${CX.chart === "lorenz" ? "primary" : ""}" type="button" data-cx-chart="lorenz">Lorenz curve</button><button class="btn ${CX.chart === "scatter" ? "primary" : ""}" type="button" data-cx-chart="scatter">Scatter</button></div>`;
   if (!sel.length) return tabs + `<div class="card"><p class="small muted">No column selected. Tick the box in a column heading to chart it: one column draws a Lorenz curve, two columns a scatter (first on x, second on y).</p></div>`;
   const rows = cxFiltered(), regs = cxRegions().filter((r) => !CX.off.has(r.k));
-  const legend = `<div class="legend small" style="margin-top:4px">${regs.map((r) => `<span style="margin-right:10px;white-space:nowrap"><i style="background:${r.col};border-radius:50%"></i>${esc(regLabel(r.k, r.g.label))}</span>`).join("")}</div>`;
-  const W = 640, H = 360, L = 56, R = 12, T = 12, B = 40;
+  const legend = `<div class="legend small" style="margin-top:4px">${regs.map((r) => `<span style="margin-right:10px;white-space:nowrap"><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${r.col};margin-right:5px;vertical-align:-1px"></span>${esc(regLabel(r.k, r.g.label))}</span>`).join("")}</div>`;
+  const W = 640, H = 360, L = 56, R = 26, T = 12, B = 40;
   const pt = (x, y, x0, x1, y0, y1) => [L + (W - L - R) * (x - x0) / ((x1 - x0) || 1), T + (H - T - B) * (1 - (y - y0) / ((y1 - y0) || 1))];
   const ticks = (a, b, n = 4) => Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n);
   let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(CX.chart === "scatter" && sel.length > 1 ? `Scatter of ${sel[1].label} against ${sel[0].label}` : `Lorenz curve of ${sel[0].label}`)}" id="cx-svg" style="width:100%;height:auto">`;
@@ -4339,13 +4377,14 @@ function cxChartHTML() {
 }
 
 // ---- the tab
+const cxCountText = () => { const r = cxRegions(), a = r.filter((x) => x.added).length; return `(${fmt(r.reduce((t, x) => t + x.g.suburbs.length, 0))} suburbs in ${r.length} region${r.length === 1 ? "" : "s"}${a ? `, ${a} added` : ""})`; };
 const _vContextOld = V.context;
 V.context = (...a) => {
   const regs = cxRegions(), st = studyOf_ && studyOf_();
   if (!regs.length) return `<h1>6 · Context</h1><p class="lead">${st ? `No region of the study <b>${esc(st.name)}</b> is loaded yet.` : "No region is loaded yet."} Load regions on <b>1 · Overview</b> to explore their census, climate, LINZ and imagery data here.</p>`;
   let single = "";
   try { if (D.regions[region] && _vContextOld) single = _vContextOld(...a).replace(/^<h1>[^<]*<\/h1><p class="lead">[\s\S]*?<\/p>/, ""); } catch (e) { single = ""; }
-  return `<h1>6 · Context</h1><p class="lead">Census, climate, LINZ and imagery figures for every suburb in ${st ? `the study <b>${esc(st.name)}</b>` : "the loaded regions"} (${fmt(regs.reduce((t, r) => t + r.g.suburbs.length, 0))} suburbs in ${regs.length} region${regs.length === 1 ? "" : "s"}). Choose data and sub-samples on the left; tick a column to chart it.</p>
+  return `<h1>6 · Context</h1><p class="lead">Census, climate, LINZ and imagery figures for every suburb in ${st ? `the study <b>${esc(st.name)}</b>` : "the loaded regions"} <span id="cx-count">${cxCountText()}</span>. Choose data and sub-samples on the left; tick a column to chart it.</p>
     <div style="display:grid;grid-template-columns:minmax(220px,270px) minmax(0,1fr);gap:12px;align-items:start">
       <aside class="card" style="position:sticky;top:8px;max-height:calc(100vh - 24px);overflow:auto">
         <div class="row" style="gap:4px;margin-bottom:6px" role="tablist"><button class="btn ${CX.pane === "nav" ? "primary" : ""}" type="button" role="tab" aria-selected="${CX.pane === "nav"}" data-cx-pane="nav">Navigate</button><button class="btn ${CX.pane === "about" ? "primary" : ""}" type="button" role="tab" aria-selected="${CX.pane === "about"}" data-cx-pane="about">About${CX.about ? "" : ""}</button></div>
@@ -4360,12 +4399,16 @@ function cxRedraw(parts = ["left", "chart", "tbl"]) {
   if (parts.includes("left")) { const el = $("#cx-left"); if (el) el.innerHTML = CX.pane === "about" ? cxAboutHTML() : cxTreeHTML(); document.querySelectorAll("[data-cx-pane]").forEach((b) => { const on = b.dataset.cxPane === CX.pane; b.classList.toggle("primary", on); b.setAttribute("aria-selected", on); }); }
   if (parts.includes("chart")) { const el = $("#cx-chart"); if (el) el.innerHTML = cxChartHTML(); }
   if (parts.includes("tbl")) { const el = $("#cx-tbl"); if (el) el.innerHTML = cxTableHTML(); }
+  { const el = $("#cx-count"); if (el) el.textContent = cxCountText(); }
   document.querySelectorAll("[data-mixed]").forEach((i) => { i.indeterminate = true; });
 }
 document.addEventListener("click", (e) => {
   const t = e.target; if (!t || !t.closest || stage !== "context") return;
   const c = (sel) => t.closest(sel);
   let b;
+  if ((b = c("[data-cx-add]"))) { const id = b.dataset.cxAdd;
+    if (CX.extra.has(id)) { CX.extra.delete(id); CX.off.delete(id); } else { CX.extra.add(id); ensureRegion(id).then(() => cxRedraw()).catch((err) => toastMsg("Not loaded: " + err.message)); }
+    cxSave(); return cxRedraw(); }
   if ((b = c("[data-cx-pane]"))) { CX.pane = b.dataset.cxPane; return cxRedraw(["left"]); }
   if ((b = c("[data-cx-about]"))) { e.preventDefault(); CX.about = b.dataset.cxAbout; CX.pane = "about"; return cxRedraw(["left"]); }
   if ((b = c("[data-cx-sort]"))) { const id = b.dataset.cxSort; CX.sort = CX.sort && CX.sort.id === id ? (CX.sort.dir > 0 ? { id, dir: -1 } : null) : { id, dir: 1 }; CX.page = 0; cxSave(); return cxRedraw(["tbl"]); }
@@ -4450,10 +4493,10 @@ function syncPill() {
   if (!SYNC.key || (!loading && !SYNC.total && !failed.length)) { p.hidden = true; return; }
   p.hidden = false;
   if (loading) { const cur = [...SYNC.current].map((id) => indexOf(id).name || id);
-    p.innerHTML = `<span class="tag warn" title="Regions of this study load in the background; pages update as they arrive">⟳ Loading study data ${SYNC.done + 1 > SYNC.total ? SYNC.total : SYNC.done + 1} of ${SYNC.total}${cur.length ? `: ${esc(cur.join(", "))}` : ""}…</span>`; return; }
+    p.innerHTML = `<span class="tag warn" title="Regions of this study load in the background; pages update as they arrive">⟳ Loading ${SYNC.done + 1 > SYNC.total ? SYNC.total : SYNC.done + 1}/${SYNC.total}${cur.length ? `: ${esc(cur.join(", "))}` : ""}…</span>`; return; }
   if (failed.length) { p.innerHTML = `<span class="tag bad" title="${esc(failed.map((id) => `${indexOf(id).name || id}: ${SYNC.failed[id]}`).join("\n"))}">${failed.length} region${failed.length === 1 ? "" : "s"} not loaded</span> <button class="btn" type="button" id="sync-retry" style="padding:0 6px">Retry</button>`; return; }
   const n = studyRegions().length;
-  p.innerHTML = `<span class="tag ok">✓ Study data loaded (${n} region${n === 1 ? "" : "s"})</span>`;
+  p.innerHTML = `<span class="tag ok">✓ ${n} region${n === 1 ? "" : "s"} loaded</span>`;
   SYNC.hideT = setTimeout(() => { const q = $("#sync-pill"); if (q && !SYNC.active && !SYNC.queue.length) q.hidden = true; }, 4000);
 }
 document.addEventListener("click", (e) => { if (e.target && e.target.id === "sync-retry") { for (const id of Object.keys(SYNC.failed)) { if (D.failed) delete D.failed[id]; } SYNC.failed = {}; SYNC.total = SYNC.done; studySync(); } });
@@ -4470,6 +4513,59 @@ renderHeader = function () {
     o.textContent = `${regLabel(id, indexOf(id).name || id)}${D.regions[id] ? "" : D.empty[id] ? " (no data yet)" : SYNC.current.has(id) ? " (loading…)" : SYNC.failed[id] ? " (not loaded)" : " (queued)"}`; }
   studySync();
 };
+
+// ---------------------------------------------------------------- UX pass (docs/SPEC.md section 45)
+// The header has no region picker: pages that look at one region (Imagery, Validate, Explore's region detail, Context's
+// single-region detail) carry their own region switcher. Explore opens with its title and a section menu. Region menus show
+// suburb counts. The info icon is drawn with CSS (the ⓘ character is missing from some fonts).
+"use strict";
+(() => { const st = document.createElement("style"); st.textContent = `
+  .info-i{display:inline-flex;align-items:center;justify-content:center;width:1.05em;height:1.05em;border-radius:50%;border:1.5px solid currentColor;font:700 .7em/1 Georgia,serif;font-style:italic;vertical-align:.1em;color:var(--accent)}
+  #who{display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap}
+  #study{max-width:190px}
+  header .bar .btn{padding:4px 9px}
+  #sync-pill .tag{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block;vertical-align:middle}
+  .rbar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0 12px}
+  .rbar .btn[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink,#fff);border-color:var(--accent)}
+  .exnav{position:sticky;top:var(--hdr-h,96px);z-index:5;display:flex;gap:4px;flex-wrap:wrap;background:var(--bg);padding:6px 0;margin:0 0 8px;border-bottom:1px solid var(--line)}
+  .exnav a{font-size:.85rem;padding:3px 10px;border-radius:999px;text-decoration:none;border:1px solid var(--line);background:var(--panel)}`; document.head.appendChild(st); })();
+const infoI = (title = "About this data") => `<span class="info-i" aria-label="${esc(title)}" title="${esc(title)}">i</span>`;
+
+// regions a single-region page can switch between: the study's (loaded first; loading ones shown disabled), else all loaded
+function regionBarHTML() {
+  const st = studyOf_ && studyOf_(), ids = st ? studyIndex().map((r) => r.id) : Object.keys(D.regions || {});
+  if (ids.length < 2 && D.regions[region]) return "";
+  return `<div class="rbar small" role="group" aria-label="Region shown on this page"><span class="muted">Region</span>${ids.map((id) => { const ok = !!D.regions[id], on = id === region;
+    const state = ok ? "" : D.empty[id] ? " · no data yet" : (typeof SYNC === "object" && SYNC.current.has(id)) ? " · loading…" : " · queued";
+    return `<button type="button" class="btn" data-rbar="${esc(id)}" aria-pressed="${on}" ${ok ? "" : "disabled"} title="${ok ? "Show this region" : "Not loaded yet"}">${esc(regLabel(id))}${state}</button>`; }).join("")}</div>`;
+}
+document.addEventListener("click", (e) => { const b = e.target && e.target.closest && e.target.closest("[data-rbar]"); if (!b || b.disabled) return;
+  region = b.dataset.rbar; store.set("region", region); const y = scrollY; render(); scrollTo(0, y); });
+for (const id of ["imagery", "validate"]) { const f = V[id]; if (f) V[id] = (...a) => f(...a).replace(/(<\/h1>)/, `$1${regionBarHTML()}`); }
+{ const f = V.context; if (f) V.context = (...a) => f(...a).replace(/(<summary><b>Single-region detail:[\s\S]*?<\/summary>)/, `$1${regionBarHTML()}`); }
+
+// Explore: a section menu under the title (sticky while scrolling)
+function exploreNavHTML() {
+  const items = [["ex-overview", "Data map & regions"], ["ex-billing", "Billing"], ["tbl-top", "Summary tables"], ["ex-sources", "Sources"], ["ex-region", "Region detail"]];
+  return `<nav class="exnav" aria-label="Explore sections">${items.map(([id, l]) => `<a href="#${id}">${esc(l)}</a>`).join("")}</nav>`;
+}
+document.addEventListener("click", (e) => { const a = e.target && e.target.closest && e.target.closest(".exnav a"); if (!a) return; e.preventDefault();
+  const el = document.getElementById(a.getAttribute("href").slice(1)); if (el) { const h = (document.querySelector("header") || {}).offsetHeight || 0; scrollTo({ top: el.getBoundingClientRect().top + scrollY - h - 48, behavior: "smooth" }); } });
+
+// header: no region picker (pages carry their own); the header height feeds the sticky section menu
+const _rhUx = renderHeader;
+renderHeader = function () {
+  _rhUx();
+  const sel = $("#region"), lab = sel && sel.closest && sel.closest("label"); if (lab) lab.style.display = "none";
+  const h = document.querySelector("header"); if (h) document.documentElement.style.setProperty("--hdr-h", h.offsetHeight + "px");
+};
+// region menus anywhere on a page (Validate and Export scopes, ...) show suburb counts
+function labelRegionOptions(root) {
+  if (!D || !D.index) return;
+  for (const o of root.querySelectorAll("select:not(#region) option")) { const r = D.index.find((x) => x.id === o.value);
+    if (r && !/\(\d+\)\s*$/.test(o.textContent) && o.textContent.trim() === String(r.name).trim()) o.textContent = regLabel(r.id, r.name); }
+}
+new MutationObserver(() => { const m = $("#main"); if (m) labelRegionOptions(m); }).observe(document.body, { childList: true, subtree: true });
 
 </script>
 </body>
