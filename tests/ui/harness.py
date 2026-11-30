@@ -48,6 +48,10 @@ with sync_playwright() as p:
         b.click(); pg.wait_for_timeout(2200)
         pg.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}.png"), full_page=True)
         print("shot", st, pg.evaluate("document.body.scrollHeight"))
+        if st == "context" and pg.query_selector("[data-cx-row]"):   # suburb detail: click the first suburb row
+            pg.click("[data-cx-row]"); pg.wait_for_timeout(800)
+            pg.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_detail.png"), full_page=True)
+            pg.click("[data-cx-close]"); pg.wait_for_timeout(300)
         if st == "context" and pg.query_selector("[data-cx-add]"):   # add a region from the database tree, tick data, chart it
             pg.evaluate("document.querySelectorAll('#cx-left details').forEach((d) => d.open = true)")
             pg.click("[data-cx-add]"); pg.wait_for_timeout(1500)

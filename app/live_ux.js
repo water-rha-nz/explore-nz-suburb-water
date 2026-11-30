@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------- UX pass (docs/SPEC.md section 45)
-// The header has no region picker: pages that look at one region (Imagery, Validate, Explore's region detail, Context's
-// single-region detail) carry their own region switcher. Explore opens with its title and a section menu. Region menus show
+// The header has no region picker: pages that look at one region (Imagery, Validate, Explore's region
+// detail) carry their own region switcher. Explore opens with its title and a section menu. Region menus show
 // suburb counts. The info icon is drawn with CSS (the ⓘ character is missing from some fonts).
 "use strict";
 (() => { const st = document.createElement("style"); st.textContent = `
@@ -26,7 +26,6 @@ function regionBarHTML() {
 document.addEventListener("click", (e) => { const b = e.target && e.target.closest && e.target.closest("[data-rbar]"); if (!b || b.disabled) return;
   region = b.dataset.rbar; store.set("region", region); const y = scrollY; render(); scrollTo(0, y); });
 for (const id of ["imagery", "validate"]) { const f = V[id]; if (f) V[id] = (...a) => f(...a).replace(/(<\/h1>)/, `$1${regionBarHTML()}`); }
-{ const f = V.context; if (f) V.context = (...a) => f(...a).replace(/(<summary><b>Single-region detail:[\s\S]*?<\/summary>)/, `$1${regionBarHTML()}`); }
 
 // Explore: a section menu under the title (sticky while scrolling)
 function exploreNavHTML() {

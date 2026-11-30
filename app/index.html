@@ -4332,7 +4332,7 @@ function cxTableHTML() {
   const th = (id, label, extra = "", style = "") => `<th class="l" style="position:sticky;top:0;background:var(--panel);z-index:1;white-space:nowrap;${style}"><span data-cx-sort="${id}" style="cursor:pointer" title="Sort">${esc(label)}${arrow(id)}</span>${extra}</th>`;
   const head = CX_NAME.map((c) => th(c.id, c.label)).join("") + cols.map((c) => { const on = CX.sel.includes(c.id);
     return th(c.id, c.label, ` <button type="button" data-cx-about="${c.id}" title="About this data" style="border:0;background:none;cursor:pointer;color:var(--accent);padding:0 2px">${infoI()}</button><label title="Chart this column (up to two)" style="margin-left:2px"><input type="checkbox" data-cx-sel="${c.id}" ${on ? "checked" : ""}></label>`, on ? "box-shadow:inset 0 -3px 0 var(--accent)" : ""); }).join("");
-  const body = show.map((x) => `<tr>${CX_NAME.map((c) => `<td class="l">${c.html(x)}</td>`).join("")}${cols.map((c) => { const v = c.get(x.s); return `<td${CX.sel.includes(c.id) ? ' style="background:var(--accent-soft)"' : ""}>${v == null || !isFinite(v) ? "–" : fmt(v, c.d)}</td>`; }).join("")}</tr>`).join("");
+  const body = show.map((x) => `<tr data-cx-row="${esc(x.k + "|" + x.s.linz_id)}" style="cursor:pointer${CX.det === x.k + "|" + x.s.linz_id ? ";outline:2px solid var(--accent);outline-offset:-2px" : ""}" title="Show this suburb's climate detail">${CX_NAME.map((c) => `<td class="l">${c.html(x)}</td>`).join("")}${cols.map((c) => { const v = c.get(x.s); return `<td${CX.sel.includes(c.id) ? ' style="background:var(--accent-soft)"' : ""}>${v == null || !isFinite(v) ? "–" : fmt(v, c.d)}</td>`; }).join("")}</tr>`).join("");
   return `<div class="row small" style="gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 6px">
       <input type="search" id="cx-q" placeholder="Find a suburb, territory or region…" value="${esc(CX.q)}" style="min-width:240px">
       <span class="muted">${fmt(rows.length)} suburbs${cols.length ? ` · ${cols.length} data column${cols.length === 1 ? "" : "s"}` : ""}</span>
@@ -4386,22 +4386,43 @@ function cxChartHTML() {
   return tabs + `<div class="card" style="position:relative">${svg}</svg><div id="cx-tip" class="small" style="position:absolute;display:none;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px 8px;white-space:pre;box-shadow:0 2px 8px rgba(0,0,0,.15);z-index:5"></div>${legend}<p class="small muted" style="margin:4px 0 0">${esc(note)}</p></div>`;
 }
 
+// ---- suburb detail: climate for any suburb of the sample (click its row); replaces the old single-region section
+function cxDetailHTML() {
+  const x = CX.det && cxRows().find((r) => r.k + "|" + r.s.linz_id === CX.det);
+  if (!x) return `<p class="small muted">Click a suburb in the table to see its climate in detail: monthly averages, daily rain and temperature since July 2024, and February / June values by year.</p>`;
+  const s = x.s, cell = (x.g.climate_cells || {})[s.grid], sharing = x.g.suburbs.filter((o) => o.grid && o.grid === s.grid).length;
+  const head = `<div class="row" style="justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px"><h3 style="margin:0">${esc(mName(s))} <span class="muted small">${esc(s.ta || x.g.ta || "")} · ${esc(regLabel(x.k, x.g.label))}</span></h3>
+    <span class="small muted">${s.grid ? `Climate grid cell ${esc(s.grid)} · shared by ${sharing} suburb${sharing === 1 ? "" : "s"} in this region` : "No climate cell"} · <button class="btn" type="button" data-cx-close style="padding:0 6px">Close</button></span></div>`;
+  if (!cell || !cell.months || !cell.months.length) return `<div class="card">${head}<p class="small muted">No climate stored for this suburb yet.</p></div>`;
+  const mn = "JFMAMJJASOND".split(""), last = cell.months[cell.months.length - 1].slice(0, 4), first = cell.months[0].slice(0, 4);
+  const clim = Array.from({ length: 12 }, (_, m) => { const idx = cell.months.map((d, i) => [d, i]).filter(([d]) => +d.slice(5, 7) === m + 1).map(([, i]) => i);
+    const av = (a) => idx.reduce((t, i) => t + (a[i] || 0), 0) / Math.max(1, idx.length); return { rain: av(cell.rain), et0: av(cell.et0) }; });
+  const dd = cell.daily || { rain: [], tmax: [], start: "" }, st0 = new Date((dd.start || "2024-07-01") + "T00:00:00"), ticks = [];
+  for (let i = 0; i < dd.rain.length; i++) { const d = new Date(st0.getTime() + i * 864e5); if (d.getDate() === 1 && d.getMonth() % 3 === 0) ticks.push([i, d.toLocaleDateString("en-NZ", { month: "short", year: "2-digit" })]); }
+  const seas = (s.climate_seasonal || []).slice(-12);
+  return `<div class="card">${head}
+    <div class="grid g2" style="margin-top:8px">
+      <div><h4 style="margin:4px 0">Monthly averages ${esc(first)}–${esc(last)}</h4>${bars(clim.map((c, i) => ({ v: c.rain, label: mn[i] + " rain mm", short: mn[i] })), { label: "Monthly rain with ET0 line", line: clim.map((c) => ({ v: c.et0 })), h: 190 })}
+        <div class="legend small"><i style="background:var(--rain)"></i>rain mm <i style="background:var(--et0)"></i>reference evapotranspiration (ET₀) mm</div></div>
+      <div>${dd.rain.length ? `<h4 style="margin:4px 0">Daily rain since ${esc(dd.start)}</h4>${line(dd.rain, { label: "Daily rain", color: "var(--rain)", bars: true, ticks, h: 150 })}
+        <h4 style="margin:6px 0 4px">Daily maximum temperature °C</h4>${line(dd.tmax, { label: "Daily max temperature", color: "var(--temp)", ticks, h: 120 })}` : '<p class="small muted">No daily values stored.</p>'}</div></div>
+    ${seas.length ? `<h4 style="margin:10px 0 4px">February (summer) and June (winter) by year</h4><div class="scroll"><table class="small"><thead><tr><th class="l">Year</th><th>Feb rain mm</th><th>Feb ET₀ mm</th><th>Feb deficit mm</th><th>Feb °C</th><th>Jun rain mm</th><th>Jun ET₀ mm</th><th>Jun °C</th></tr></thead><tbody>
+      ${seas.map((r) => `<tr><td class="l">${r.year}</td><td>${fmt(r.rain_mm_summer_feb)}</td><td>${fmt(r.et0_mm_summer_feb)}</td><td>${fmt(r.deficit_mm_summer_feb)}</td><td>${fmt(r.tmean_c_summer_feb, 1)}</td><td>${fmt(r.rain_mm_winter_jun)}</td><td>${fmt(r.et0_mm_winter_jun)}</td><td>${fmt(r.tmean_c_winter_jun, 1)}</td></tr>`).join("")}</tbody></table></div>
+      <p class="small muted" style="margin:4px 0 0">Deficit = ET₀ − rain for the month: positive means outdoor watering pressure. Source: Open-Meteo (ERA5), per grid cell.</p>` : ""}</div>`;
+}
+document.addEventListener("click", (e) => { if (e.target && e.target.closest && e.target.closest("[data-cx-close]")) { CX.det = null; cxRedraw(["tbl"]); } });
 // ---- the tab
 const cxCountText = () => { const r = cxRegions(), a = r.filter((x) => x.added).length; return `(${fmt(r.reduce((t, x) => t + (subCount(x.k) ?? x.g.suburbs.length), 0))} suburbs in ${r.length} region${r.length === 1 ? "" : "s"}${a ? `, ${a} added` : ""})`; };
-const _vContextOld = V.context;
 V.context = (...a) => {
   const regs = cxRegions(), st = studyOf_ && studyOf_();
   if (!regs.length) return `<h1>6 · Context</h1><p class="lead">${st ? `No region of the study <b>${esc(st.name)}</b> is loaded yet.` : "No region is loaded yet."} Load regions on <b>1 · Overview</b> to explore their census, climate, LINZ and imagery data here.</p>`;
-  let single = "";
-  try { if (D.regions[region] && _vContextOld) single = _vContextOld(...a).replace(/^<h1>[^<]*<\/h1><p class="lead">[\s\S]*?<\/p>/, ""); } catch (e) { single = ""; }
   return `<h1>6 · Context</h1><p class="lead">Census, climate, LINZ and imagery figures for every suburb in ${st ? `the study <b>${esc(st.name)}</b>` : "the loaded regions"} <span id="cx-count">${cxCountText()}</span>. Choose data and sub-samples on the left; tick a column to chart it.</p>
     <div style="display:grid;grid-template-columns:minmax(220px,270px) minmax(0,1fr);gap:12px;align-items:start">
       <aside class="card" style="position:sticky;top:8px;max-height:calc(100vh - 24px);overflow:auto">
         <div class="row" style="gap:4px;margin-bottom:6px" role="tablist"><button class="btn ${CX.pane === "nav" ? "primary" : ""}" type="button" role="tab" aria-selected="${CX.pane === "nav"}" data-cx-pane="nav">Navigate</button><button class="btn ${CX.pane === "about" ? "primary" : ""}" type="button" role="tab" aria-selected="${CX.pane === "about"}" data-cx-pane="about">About${CX.about ? "" : ""}</button></div>
         <div id="cx-left">${CX.pane === "about" ? cxAboutHTML() : cxTreeHTML()}</div></aside>
-      <div style="min-width:0"><div id="cx-chart">${cxChartHTML()}</div><div id="cx-tbl" style="margin-top:12px">${cxTableHTML()}</div></div>
-    </div>
-    ${single ? `<details style="margin-top:16px"><summary><b>Single-region detail: ${esc(regLabel(region, D.regions[region].label))}</b> (census by year and climate charts for one suburb)</summary>${single}</details>` : ""}`;
+      <div style="min-width:0"><div id="cx-chart">${cxChartHTML()}</div><div id="cx-tbl" style="margin-top:12px">${cxTableHTML()}</div><div id="cx-detail" style="margin-top:12px">${cxDetailHTML()}</div></div>
+    </div>`;
 };
 // partial redraws keep the page (and the search box) where it is
 function cxRedraw(parts = ["left", "chart", "tbl"]) {
@@ -4409,6 +4430,7 @@ function cxRedraw(parts = ["left", "chart", "tbl"]) {
   if (parts.includes("left")) { const el = $("#cx-left"); if (el) el.innerHTML = CX.pane === "about" ? cxAboutHTML() : cxTreeHTML(); document.querySelectorAll("[data-cx-pane]").forEach((b) => { const on = b.dataset.cxPane === CX.pane; b.classList.toggle("primary", on); b.setAttribute("aria-selected", on); }); }
   if (parts.includes("chart")) { const el = $("#cx-chart"); if (el) el.innerHTML = cxChartHTML(); }
   if (parts.includes("tbl")) { const el = $("#cx-tbl"); if (el) el.innerHTML = cxTableHTML(); }
+  if (parts.includes("tbl") || parts.includes("detail")) { const el = $("#cx-detail"); if (el) el.innerHTML = cxDetailHTML(); }
   { const el = $("#cx-count"); if (el) el.textContent = cxCountText(); }
   document.querySelectorAll("[data-mixed]").forEach((i) => { i.indeterminate = true; });
 }
@@ -4416,6 +4438,8 @@ document.addEventListener("click", (e) => {
   const t = e.target; if (!t || !t.closest || stage !== "context") return;
   const c = (sel) => t.closest(sel);
   let b;
+  if ((b = c("[data-cx-row]")) && !t.closest("a,button,input,label")) { CX.det = CX.det === b.dataset.cxRow ? null : b.dataset.cxRow; cxRedraw(["tbl"]);
+    const d = $("#cx-detail"); if (d && CX.det) d.scrollIntoView({ behavior: "smooth", block: "nearest" }); return; }
   if ((b = c("[data-cx-add]"))) { const id = b.dataset.cxAdd;
     if (CX.extra.has(id)) { CX.extra.delete(id); CX.off.delete(id); } else { CX.extra.add(id); ensureRegion(id).then(() => cxRedraw()).catch((err) => toastMsg("Not loaded: " + err.message)); }
     cxSave(); return cxRedraw(); }
@@ -4525,8 +4549,8 @@ renderHeader = function () {
 };
 
 // ---------------------------------------------------------------- UX pass (docs/SPEC.md section 45)
-// The header has no region picker: pages that look at one region (Imagery, Validate, Explore's region detail, Context's
-// single-region detail) carry their own region switcher. Explore opens with its title and a section menu. Region menus show
+// The header has no region picker: pages that look at one region (Imagery, Validate, Explore's region
+// detail) carry their own region switcher. Explore opens with its title and a section menu. Region menus show
 // suburb counts. The info icon is drawn with CSS (the ⓘ character is missing from some fonts).
 "use strict";
 (() => { const st = document.createElement("style"); st.textContent = `
@@ -4552,7 +4576,6 @@ function regionBarHTML() {
 document.addEventListener("click", (e) => { const b = e.target && e.target.closest && e.target.closest("[data-rbar]"); if (!b || b.disabled) return;
   region = b.dataset.rbar; store.set("region", region); const y = scrollY; render(); scrollTo(0, y); });
 for (const id of ["imagery", "validate"]) { const f = V[id]; if (f) V[id] = (...a) => f(...a).replace(/(<\/h1>)/, `$1${regionBarHTML()}`); }
-{ const f = V.context; if (f) V.context = (...a) => f(...a).replace(/(<summary><b>Single-region detail:[\s\S]*?<\/summary>)/, `$1${regionBarHTML()}`); }
 
 // Explore: a section menu under the title (sticky while scrolling)
 function exploreNavHTML() {
