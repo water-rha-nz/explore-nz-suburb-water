@@ -1,6 +1,6 @@
 """UI review harness: serves the built app (app/index.html) with a fake Supabase client and demo data, then screenshots every
 tab. Usage: python tests/ui/harness.py OUTDIR [--study] [--width 1440]. Needs Python Playwright with Chromium installed."""
-import csv, http.server, json, os, socketserver, sys, threading
+import csv, re, http.server, json, os, socketserver, sys, threading
 from playwright.sync_api import sync_playwright
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = sys.argv[1]; STUDY = "--study" in sys.argv; STUDY_TA = sys.argv[sys.argv.index("--study-ta") + 1].split(",") if "--study-ta" in sys.argv else None; W = int(sys.argv[sys.argv.index("--width") + 1]) if "--width" in sys.argv else 1440
@@ -19,7 +19,8 @@ for r in csv.DictReader(open(os.path.join(ROOT, "data", "water_rates_research.cs
                       policy_url=r["POLICY_URL"], verified=r["VERIFIED"] == "yes", tariff=None, providers={"name": r["PRVDR"]}))
 FX = {"regions": demo["regions"], "delay_ms": 400, "tables": {"regions": regions, "water_rates": rates, "profiles": [{"id": "u-test", "email": "tester@example.org", "display_name": "Tester", "role": "admin", "status": "active", "created_at": "2026-01-01"}],
       "batch_configs": [{"id": 1, "name": "Pilot study", "ta_codes": STUDY_TA or list(TA.values()), "timelines": {}, "prvdr_by_ta": {}, "scope_by_ta": {}}], "m_suburbs": [], "batches": [], "jobs": [], "job_runs": [], "providers": []},
-      "rpc": {"region_centroids": {}, "charge_gaps": [], "ta_outlines": []}}
+      "rpc": {"region_centroids": {}, "charge_gaps": [], "ta_outlines": [{"code": TA[k], "name": g.get("ta"), "name_ascii": g.get("ta"), "prvdrs": [g.get("provider")], "rc": "", "sa2": len(g.get("sa2", [])), "parts": 1, "geom": {"type": "MultiPolygon", "coordinates": [p for s in g["suburbs"] for p in s["geom"]]}} for k, g in demo["regions"].items()],
+      "region_suburb_counts": {k: sum(1 for x in g["suburbs"] if not re.match(r"^(coastal bay|inland bay|bay|island|lake|river|harbour|inlet|estuary|beach|forest|reserve)$", str(x.get("type") or "").strip(), re.I)) for k, g in demo["regions"].items()}}}
 class H(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *a, **k): super().__init__(*a, directory=os.path.join(ROOT, "app"), **k)
     def log_message(self, *a): pass
@@ -40,7 +41,8 @@ with sync_playwright() as p:
     pg.add_init_script(f"localStorage.setItem('study', '{'1' if STUDY else ''}');")
     pg.goto(f"http://127.0.0.1:{port}/index.html"); pg.wait_for_timeout(4000)
     errors.append("load state: " + pg.evaluate("JSON.stringify({failed: typeof SYNC === 'object' ? SYNC.failed : null, loaded: Object.keys((D || {}).regions || {}), dfailed: (D || {}).failed || null})"))
-    for i, st in enumerate(STAGES):
+    stages = pg.evaluate("[...document.querySelectorAll('#stages [data-stage]')].map((b) => b.dataset.stage)") or STAGES
+    for i, st in enumerate(stages):
         b = pg.query_selector(f'#stages [data-stage="{st}"]')
         if not b: errors.append(f"no tab button for {st}"); continue
         b.click(); pg.wait_for_timeout(2200)

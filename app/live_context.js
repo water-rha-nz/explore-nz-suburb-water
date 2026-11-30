@@ -115,7 +115,7 @@ function cxTreeHTML() {
     return det("g:" + g, `<b>${esc(gl)}</b> <span class="muted">${on ? `${on} on` : ""}</span>`, subs.map((sb) => { const sc = cs.filter((c) => c.sub === sb), son = sc.filter((c) => CX.cols.has(c.id)).length;
       return det(`s:${g}:${sb}`, `${esc(sb)} <button type="button" class="btn" style="padding:0 5px;font-size:.75rem" data-cx-all="${g}|${sb}">${son === sc.length ? "none" : "all"}</button>`, sc.map(leaf).join("")); }).join("")); }).join("");
   const sub = [...byTA].map(([ta, rs]) => { const n = rs.filter((r) => !CX.off.has(r.k)).length;
-    return det("t:" + ta, `<label style="display:inline"><input type="checkbox" data-cx-ta="${esc(ta)}" ${n === rs.length ? "checked" : ""} ${n && n < rs.length ? 'data-mixed="1"' : ""}> <b>${esc(ta)}</b></label> <span class="muted">(${rs.reduce((a, r) => a + r.g.suburbs.length, 0)})</span>`,
+    return det("t:" + ta, `<label style="display:inline"><input type="checkbox" data-cx-ta="${esc(ta)}" ${n === rs.length ? "checked" : ""} ${n && n < rs.length ? 'data-mixed="1"' : ""}> <b>${esc(ta)}</b></label> <span class="muted">(${rs.reduce((a, r) => a + (subCount(r.k) ?? r.g.suburbs.length), 0)})</span>`,
       rs.map((r) => `<label style="display:flex;gap:6px;align-items:center;margin:2px 0"><input type="checkbox" data-cx-reg="${esc(r.k)}" ${CX.off.has(r.k) ? "" : "checked"}><span style="width:9px;height:9px;border-radius:50%;background:${r.col};flex:none"></span>${esc(regLabel(r.k, r.g.label))}</label>`).join("")); }).join("");
   const st = studyOf_ && studyOf_();
   return `${det("src", "<b>Data sources</b>", src)}
@@ -214,7 +214,7 @@ function cxChartHTML() {
 }
 
 // ---- the tab
-const cxCountText = () => { const r = cxRegions(), a = r.filter((x) => x.added).length; return `(${fmt(r.reduce((t, x) => t + x.g.suburbs.length, 0))} suburbs in ${r.length} region${r.length === 1 ? "" : "s"}${a ? `, ${a} added` : ""})`; };
+const cxCountText = () => { const r = cxRegions(), a = r.filter((x) => x.added).length; return `(${fmt(r.reduce((t, x) => t + (subCount(x.k) ?? x.g.suburbs.length), 0))} suburbs in ${r.length} region${r.length === 1 ? "" : "s"}${a ? `, ${a} added` : ""})`; };
 const _vContextOld = V.context;
 V.context = (...a) => {
   const regs = cxRegions(), st = studyOf_ && studyOf_();
