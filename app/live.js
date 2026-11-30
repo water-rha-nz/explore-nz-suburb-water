@@ -97,10 +97,10 @@ async function loadRegion(r, progress) {
 // sign-in loads only an index of the regions (one row each); a region's suburbs, census and climate load when needed
 async function loadAll() {
   const regions = await q(sb.from("regions").select("id,name,territorial_authorities,suburb_names,imagery_captures,status,created_at,ta_code,scope,batch_id,prvdr,timeline").order("id"));
-  const rates = await q(sb.from("water_rates").select("prvdr,charging_type,fixed_pa,volumetric_pa,threshold_lpd,date_est,note,source_url,providers(name)"));
+  const rates = await q(sb.from("water_rates").select("prvdr,charging_type,fixed_pa,volumetric_pa,threshold_lpd,threshold_rule,threshold_meaning,water_only,date_est,note,source_url,providers(name)"));
   const d = { generated: today(), regions: {}, nz_regions: STATIC.nz_regions, limits: STATIC.limits, index_regions: STATIC.index_regions,
     water_rates: rates.map((r) => ({ PROVIDER: r.prvdr, name: (r.providers || {}).name || r.prvdr, CHARGING_TYPE: r.charging_type, FIXED_PA: r.fixed_pa, VOLUMETRIC_PA: r.volumetric_pa,
-      THRESHOLD_Lpd: r.threshold_lpd, DATE_EST: r.date_est, NOTE: r.note, source: r.source_url, year: "2026/27" })) };
+      THRESHOLD_Lpd: r.threshold_lpd, THRESHOLD_RULE: r.threshold_rule === "above" ? "per-m³ charge applies above the threshold" : r.threshold_rule === "below" ? "per-m³ rate applies up to the threshold" : "", THRESHOLD_MEANING: r.threshold_meaning || "", WATER_ONLY: r.water_only ? "yes" : "not confirmed", DATE_EST: r.date_est, NOTE: r.note, source: r.source_url, year: "2026/27" })) };
   // region markers are a convenience: a failure here must not stop sign-in
   d.cen = await q(sb.rpc("region_centroids")).catch((e) => { console.warn("region centroids unavailable:", e.message); return {}; }); d.index = regions; d.empty = {};
   // M_SUBURB names saved by editors
