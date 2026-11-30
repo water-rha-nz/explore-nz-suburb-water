@@ -3985,7 +3985,7 @@ let billingTable = function () {
       <button class="btn" type="button" id="bg-reset" title="Clear filters, sorting, highlights and column order">Reset</button>
       <span class="muted" id="bg-count"></span></div>
     <table id="bg-table"><thead><tr>${head}</tr><tr>${filt}</tr></thead><tbody>${body}</tbody></table>
-    <p class="small muted">Charges are for drinking water only and belong to the territory: each region shows what its territorial authority's provider charges there, whichever provider the study links to it (a different link is flagged). <b>Full history</b> lists every period (the highlighted row applies today; each runs to the day before the next). <b>Latest in study</b> keeps, per provider and territory, the newest period that starts inside its regions' study timelines (3 · Load or 2 · Configure). Click a heading to sort, ◀ ▶ to move a column, type under a heading to filter (numbers take &gt;, &lt;), and tick a column to highlight it. <b>Copy table</b> copies the rows shown as tab-separated text (paste into a spreadsheet) with the naming columns (${esc(BG_COLS[BG.view].filter((c) => c.naming).map((c) => c.label).join(", "))}) plus the highlighted columns, or every column when none is highlighted. Thresholds: hover ⓘ for what the threshold is; property-value charges are per $1 million of capital or land value.</p>`;
+    <p class="small muted">Charges are for drinking water only and belong to the territory: each region shows what its territorial authority's provider charges there, whichever provider the study links to it (a different link is flagged). <b>Full history</b> lists every period (the highlighted row applies today; each runs to the day before the next). <b>Latest in study</b> keeps, per provider and territory, the newest period that starts inside its regions' study timelines (3 · Load or 2 · Configure). Click a heading to sort, ◀ ▶ to move a column, type under a heading to filter (numbers take &gt;, &lt;), and tick a column to highlight it. <b>Copy table</b> copies the rows shown the way Excel does (a formatted table for Word, Outlook or Docs, and cells for Excel or Sheets) with the naming columns (${esc(BG_COLS[BG.view].filter((c) => c.naming).map((c) => c.label).join(", "))}) plus the highlighted columns, or every column when none is highlighted. Thresholds: hover ⓘ for what the threshold is; property-value charges are per $1 million of capital or land value.</p>`;
 };
 // filters hide rows in place (the input keeps focus); the count follows
 function bgFilter() {
@@ -3994,15 +3994,40 @@ function bgFilter() {
   const c = $("#bg-count"); if (c) c.textContent = `${n} of ${rows.length} rows`;
 }
 function bgRedraw() { const el = $("#bill-body"); if (el) { el.innerHTML = billingTable(); bgFilter(); } }
+// Copy like Excel: the clipboard gets both an HTML table (pastes as a formatted table into Word, Outlook, Docs, and as cells into
+// Excel / Sheets) and tab-separated text with Excel's quoting (a cell holding a tab, line break or quote is wrapped in quotes,
+// quotes doubled; rows end with CRLF). Numbers go as plain numbers; text cells are marked as text so codes keep leading zeros.
+function bgClip(cols, rows) {
+  const val = (c, x) => { const v = c.text(x); return v == null ? "" : String(v); };
+  const isNum = (c, v) => c.num && v !== "" && isFinite(+v);
+  const B = "border:1px solid #808080;padding:2px 6px;vertical-align:top;font-family:Calibri,Arial,sans-serif;font-size:11pt";
+  const tsvCell = (v) => /[\t\r\n"]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+  const tsv = [cols.map((c) => tsvCell(c.label)), ...rows.map((x) => cols.map((c) => tsvCell(val(c, x))))].map((r) => r.join("\t")).join("\r\n") + "\r\n";
+  const h = (v) => String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const td = (c, x) => { const v = val(c, x);
+    if (isNum(c, v)) return `<td class="n" align="right" style="${B}">${h(v)}</td>`;
+    if (/^https?:\/\//.test(v)) return `<td class="t" style="${B}"><a href="${h(v)}">${h(v)}</a></td>`;
+    return `<td class="t" style="${B}">${h(v)}</td>`; };
+  const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8">
+<style>table{border-collapse:collapse}td,th{border:.5pt solid windowtext;padding:2px 6px;font-family:Calibri,Arial,sans-serif;font-size:11pt;vertical-align:top}th{font-weight:700;background:#D9E1F2;text-align:left}.t{mso-number-format:"\@"}.n{mso-number-format:General}</style></head>
+<body><!--StartFragment--><table style="border-collapse:collapse"><tr>${cols.map((c) => `<th style="${B};font-weight:700;background:#D9E1F2;text-align:left">${h(c.label)}</th>`).join("")}</tr>
+${rows.map((x) => `<tr>${cols.map((c) => td(c, x)).join("")}</tr>`).join("\n")}</table><!--EndFragment--></body></html>`;
+  return { tsv, html };
+}
 async function bgCopy() {
   if (!BG.shown) return; const { rows, cols } = BG.shown;
   const pick = BG.hi.size ? cols.filter((c) => c.naming || BG.hi.has(c.id)) : cols;
-  const cell = (v) => String(v ?? "").replace(/[\t\r\n]+/g, " ");
   const vis = rows.filter((x) => cols.every((c) => bgMatch(c, x)));
-  const text = [pick.map((c) => c.label), ...vis.map((x) => pick.map((c) => c.text(x)))].map((r) => r.map(cell).join("\t")).join("\n");
-  try { await navigator.clipboard.writeText(text); }
-  catch (e) { const ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); } finally { ta.remove(); } }
-  toastMsg(`Copied ${vis.length} rows × ${pick.length} columns (${pick.map((c) => c.label).join(", ")})`);
+  const { tsv, html } = bgClip(pick, vis);
+  let ok = false;
+  try { if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
+      await navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([html], { type: "text/html" }), "text/plain": new Blob([tsv], { type: "text/plain" }) })]); ok = true; } } catch (e) { ok = false; }
+  if (!ok) try { await navigator.clipboard.writeText(tsv); ok = true; } catch (e) { ok = false; }
+  if (!ok) { // older browsers: copy a hidden rendered table (gives both HTML and text)
+    const box = document.createElement("div"); box.style.position = "fixed"; box.style.left = "-9999px"; box.innerHTML = html.slice(html.indexOf("<table"), html.indexOf("</table>") + 8);
+    document.body.appendChild(box); const r = document.createRange(); r.selectNodeContents(box); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    try { ok = document.execCommand("copy"); } finally { sel.removeAllRanges(); box.remove(); } }
+  toastMsg(ok ? `Copied ${vis.length} rows × ${pick.length} columns as a table (${pick.map((c) => c.label).join(", ")})` : "Copy failed: the browser blocked clipboard access");
 }
 document.addEventListener("click", (e) => {
   const t = e.target; if (!t || !t.closest || !t.closest("#bill-body")) return;
