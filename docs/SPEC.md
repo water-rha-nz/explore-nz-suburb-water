@@ -774,6 +774,11 @@ These two stages replace the reference builder's Load and Allocate stages. The s
   - Billing stays keyed by territory; its Provider column names whoever bills that territory.
   - After a reload, the selected study is read again from the database (quietly) whenever it isn't the one already loaded, so PRVDR and the other saved choices show as configured. A study already loaded in the session, with its files, is never replaced.
 
+- **Charge periods over each study timeline** (migration 0062). Charges are researched for every financial year (1 July to 30 June) that overlaps a study region's timeline, the same timeline used for climate, not only the current year.
+  - One row per territory and start date; a period ends the day before the next one starts, and the last stays open.
+  - The 2026-11-29 study: Kāpiti 2024/25 to 2026/27; Tauranga 2025/26 and 2026/27; Taupō 2014/15 to 2026/27 (its timeline runs from the climate start; 2013/14 isn't published online, and each water scheme had its own charge until 2020/21, Taupō Township's is used); Marlborough (Blenheim) and Lower Hutt 2026/27.
+  - Mackenzie is still unrecorded: its website refuses automated downloads, so its documents need reading by hand.
+
 ## 37. Components to load (3 · Load)
 
 - A checklist above *Queue batch* chooses what a batch prepares:
