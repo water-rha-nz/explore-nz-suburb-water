@@ -13,6 +13,8 @@ The data is derived from the sources below, each licensed under Creative Commons
 | Open-Meteo | Historical weather (daily rain, temperature, FAO ET0), best-match ERA5 / ERA5-Land | "Weather data by Open-Meteo.com (CC BY 4.0)", based on Copernicus Climate Change Service ERA5 reanalysis. Zippenfenig, P. (2023). Open-Meteo.com Weather API. Zenodo. https://doi.org/10.5281/ZENODO.7970649 |
 | Water service providers | Published water and wastewater charges (Taupō District Council, Tauranga City Council) | Figures as published by each provider; source links are given in the data. |
 
+**Authorship:** this software and its documentation were written by the repository's maintainers with **Claude Opus 5.5** (Anthropic) as co-author, using Claude Code. Please credit both when citing or reusing the code: "explore-nz-suburb-water, by the water-rha-nz maintainers, co-authored with Claude Opus 5.5 (Anthropic)".
+
 **Method reference:** Ghavidelfar, S., Shamseldin, A. Y., & Melville, B. W. (2018). Evaluating spatial and seasonal determinants of residential water demand across different housing types through data integration. *Water International*, 43(7), 926–942. https://doi.org/10.1080/02508060.2018.1490878
 
 **Notes**

@@ -26,7 +26,7 @@ function tblAggregate(rows, m) {
 function providerRows() {
   const by = new Map();
   for (const r of tblSubs()) { const p = r.g.provider || "–"; if (!by.has(p)) by.set(p, []); by.get(p).push(r); }
-  return [...by].sort((a, b) => a[0] < b[0] ? -1 : 1).map(([p, rows]) => ({ p, rows, regions: [...new Set(rows.map((r) => r.g.label))], sections: rows.reduce((a, { s }) => a + (+s.sections || 0), 0) }));
+  return [...by].sort((a, b) => a[0] < b[0] ? -1 : 1).map(([p, rows]) => ({ p, rows, regions: [...new Set(rows.map((r) => regLabel(r.k, r.g.label)))], sections: rows.reduce((a, { s }) => a + (+s.sections || 0), 0) }));
 }
 function tablesHTML() {
   const ms = tblMetrics(), subs = tblSubs(), st = studyOf_ && studyOf_();
@@ -78,7 +78,7 @@ function billRegions() {
   const st = studyOf_ && studyOf_();
   return (D.index || []).filter((r) => !st || (st.ta_codes || []).includes(r.ta_code)).map((r) => {
     const ta = (BATCH.tas || []).find((t) => t.code === r.ta_code) || {};
-    return { id: r.id, name: r.name || r.id, ta_code: r.ta_code, ta_name: ta.name || r.ta_code || "", prvdr: ((D.regions || {})[r.id] || {}).provider || r.prvdr || (ta.prvdrs || [])[0] || "" };
+    return { id: r.id, name: regLabel(r.id, r.name || r.id), ta_code: r.ta_code, ta_name: ta.name || r.ta_code || "", prvdr: ((D.regions || {})[r.id] || {}).provider || r.prvdr || (ta.prvdrs || [])[0] || "" };
   });
 }
 // kept for callers that want providers in scope
