@@ -824,3 +824,9 @@ These two stages replace the reference builder's Load and Allocate stages. The s
 - **`water_charges_by_period.csv`:** every region appears.
   - When no charge period falls inside its timeline, the closest period is given with a PERIOD_NOTE.
   - Territories with no charges recorded get a NONE row.
+
+## 41. Labelling chips; sortable imagery table
+
+- **Starting labelling** loads only the region's items and the labeller's own labels for those items; the imagery reader loads at the same time.
+- **Chips** are read from the item's public tile, with one retry and a 30 s limit per read. Where that fails, or the chip crosses a tile edge, the other tiles of the same capture covering the chip are used (`item_tiles(item)`, migration 0063, runs with the caller's rights). The next two chips are read ahead while the labeller works.
+- **4 · Imagery's per-suburb table** sorts by any column (click a heading; blanks last) and filters by suburb name and by pools (all, with, without).
