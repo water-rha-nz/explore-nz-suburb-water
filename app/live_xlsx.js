@@ -148,7 +148,7 @@ async function studyWorkbook(say) {
     for (const [key, n] of Object.entries((t && t.items) || {})) { const [task, tool] = key.split(":"); tal.push({ region_id: k, task, tool_verdict: tool, label: "(items sampled)", labels: n }); } }
   add("Validation", objRows(tal), "Labelling counts across all labellers (aggregates only).", "labellers");
   const provs = [...new Set(ids.map((k) => D.regions[k].provider).filter(Boolean))];
-  add("Water rates", objRows((D.water_rates || []).filter((w) => provs.includes(w.PROVIDER))), "Water charging per provider, with sources.", "providers' published charges");
+  add("Water rates", objRows((D.water_rates || []).filter((w) => provs.includes(w.PROVIDER))), "Drinking-water charging per provider (wastewater and stormwater left out), with thresholds explained and sources.", "providers' published charges");
   add("Jobs", objRows(await per("Jobs", (k) => q(sb.from("jobs").select("id,type,status,reason,created_at,finished_at").eq("region_id", k).order("id")))), "Preparation history per region (job status and outcome).", "this app");
   if (S.config) add("Study config", [["setting", "value"], ...Object.entries(S.config).map(([k, v]) => [k, v])], "The saved configuration (names and mappings only; no file contents).", "this app");
 

@@ -88,7 +88,7 @@ async function loadBilling() {
   const tas = [...new Set(billRegions().map((r) => r.ta_code).filter(Boolean))].sort(), key = tas.join(",");
   if (BILL.key === key && BILL.rows && BILL.rows.length) return;   // empty results are re-read next time
   BILL.key = key; BILL.rows = null;
-  try { BILL.rows = tas.length ? await q(sb.from("water_rates").select("prvdr,ta_code,valid_from,charging_type,fixed_pa,volumetric_pa,threshold_lpd,value_rate,value_basis,date_est,note,source_url,website_url,policy_url,verified,tariff,providers(name)").in("ta_code", tas).order("ta_code").order("valid_from")) : []; }
+  try { BILL.rows = tas.length ? await q(sb.from("water_rates").select("prvdr,ta_code,valid_from,charging_type,fixed_pa,volumetric_pa,threshold_lpd,threshold_rule,threshold_meaning,water_only,value_rate,value_basis,date_est,note,source_url,website_url,policy_url,verified,tariff,providers(name)").in("ta_code", tas).order("ta_code").order("valid_from")) : []; }
   catch (e) { BILL.rows = []; BILL.err = e.message; }
   // financial years the timelines cover with no charge period recorded (editors): territory codes and years only
   BILL.gaps = null;
@@ -112,6 +112,13 @@ function chargeGapsHTML() {
   return `<div class="note" style="margin-top:8px"><b>Charge years not yet recorded</b> for the timelines (climate dates) of regions in scope; exports fall back to the closest period for these years:
     <ul class="small" style="margin:4px 0 0">${miss.map(([ta, b]) => `<li>${esc(b.name)} (${esc(ta)}): ${b.miss.map(fy).join(", ")} <span class="muted">(${b.all - b.miss.length} of ${b.all} years recorded)</span></li>`).join("")}</ul></div>`;
 }
+// a threshold is shown with the side the per-m³ charge applies to and what the threshold is
+const THR_RULE = { above: "per-m³ charge applies above it", below: "per-m³ rate applies up to it" };
+function thresholdCell(r) {
+  if (r.threshold_lpd == null && !r.threshold_rule) return "–";
+  const amt = r.threshold_lpd == null ? "allowance (volume not stated)" : `${fmt(r.threshold_lpd)} L/day`;
+  return `<span title="${esc(r.threshold_meaning || "")}">${amt}${r.threshold_rule ? `<br><span class="muted">${esc(THR_RULE[r.threshold_rule] || r.threshold_rule)}</span>` : ""}${r.threshold_meaning ? " ⓘ" : ""}</span>`;
+}
 let billingTable = function () {
   if (!BILL.rows) return `<p class="small muted">Loading charges…</p>`;
   if (!BILL.rows.length) return `<p class="small muted">${BILL.err ? "Charges unavailable: " + esc(BILL.err) : "No charges recorded for these regions yet."}</p>`;
@@ -120,13 +127,13 @@ let billingTable = function () {
     if (!ch.length) return `<tr><td class="l"><b>${esc(reg.name)}</b></td><td class="l small">${esc(reg.ta_name)}</td><td class="l small">${esc(reg.prvdr ? providerLegalName(reg.prvdr) : "–")}</td><td colspan="8" class="muted small">No charges recorded for this territory yet.</td></tr>`;
     return ch.map((r, i) => { const cur = r.valid_from <= today && (!r.end || r.end >= today);
       return `<tr${cur ? ' style="background:var(--accent-soft)"' : ""}>${i === 0 ? `<td class="l" rowspan="${ch.length}"><b>${esc(reg.name)}</b></td><td class="l small" rowspan="${ch.length}">${esc(reg.ta_name)}</td><td class="l small" rowspan="${ch.length}"><span title="${esc(r.prvdr)}">${esc((r.providers || {}).name || providerLegalName(r.prvdr))}</span>${r.differs ? `<br><span class="tag warn" title="The study links this region to ${esc(r.linked)}; the charges shown are the territory's, billed by ${esc(r.prvdr)}">study links ${esc(providerLegalName(r.linked))}</span>` : ""}</td>` : ""}
-        <td class="l small">${esc(r.valid_from)} to ${r.end ? esc(r.end) : "now"}${cur ? ' <span class="tag ok">current</span>' : ""}</td><td class="l small">${esc(r.charging_type || "–")}</td>
-        <td>${r.fixed_pa == null ? "–" : "$" + fmt(r.fixed_pa, 2)}</td><td>${r.volumetric_pa == null ? "–" : "$" + fmt(r.volumetric_pa, 2)}</td><td>${r.threshold_lpd == null ? "–" : fmt(r.threshold_lpd)}</td>
+        <td class="l small">${esc(r.valid_from)} to ${r.end ? esc(r.end) : "now"}${cur ? ' <span class="tag ok">current</span>' : ""}</td><td class="l small">${esc(r.charging_type || "–")}${r.water_only ? "" : ' <span class="tag warn" title="The original tool\'s figures, not re-checked: they may include wastewater">may include wastewater</span>'}</td>
+        <td>${r.fixed_pa == null ? "–" : "$" + fmt(r.fixed_pa, 2)}</td><td>${r.volumetric_pa == null ? "–" : "$" + fmt(r.volumetric_pa, 2)}</td><td class="small">${thresholdCell(r)}</td>
         <td class="small" title="${r.value_rate == null ? "" : esc(`${r.value_rate} per $ of ${r.value_basis || "value"}`)}">${r.value_rate == null ? "–" : `$${fmt(r.value_rate * 1e6)} per $1M ${esc(r.value_basis || "value")}`}</td>
         <td class="l small">${r.verified ? '<span class="tag ok">verified</span>' : '<span class="tag warn">not verified</span>'}${r.date_est ? ` ${esc(r.date_est)}` : ""}</td>
         <td class="l small">${r.website_url ? `<a href="${esc(r.website_url)}" target="_blank" rel="noopener">website</a>` : '<span class="muted">website –</span>'} · ${(r.policy_url || r.source_url) ? `<a href="${esc(r.policy_url || r.source_url)}" target="_blank" rel="noopener">pricing policy</a>` : '<span class="muted">policy –</span>'}${r.note ? ` <span class="muted" title="${esc(r.note)}">note</span>` : ""}</td></tr>`; }).join(""); }).join("");
-  return `<table><thead><tr><th class="l">Region</th><th class="l">Territory</th><th class="l">Provider</th><th class="l">Period</th><th class="l">Charging</th><th>Fixed NZD/yr</th><th>Volumetric NZD/m³</th><th>Threshold L/day</th><th title="Water and wastewater charged on property value: dollars per $1 million of value">Value-based</th><th class="l">Checked</th><th class="l">Sources</th></tr></thead><tbody>${body}</tbody></table>
-    <p class="small muted">Charges belong to the territory: each region shows what its territorial authority's provider charges there, whichever provider the study links to the region (a different link is flagged). Each period runs from its start date to the day before the next; the highlighted row applies today. Fixed charges are water plus wastewater per year; volumetric charges are per m³ of water used; value-based charges are shown per $1 million of capital or land value (a $700,000 property pays 0.7 times that). Each charge cites the provider's website and its pricing policy document.</p>`;
+  return `<table><thead><tr><th class="l">Region</th><th class="l">Territory</th><th class="l">Provider</th><th class="l">Period</th><th class="l">Charging</th><th>Water fixed NZD/yr</th><th>Water NZD/m³</th><th title="A water allowance or tier: hover for what it is and which side the per-m³ charge applies to">Threshold</th><th title="Water charged on property value: dollars per $1 million of value">Water on property value</th><th class="l">Checked</th><th class="l">Sources</th></tr></thead><tbody>${body}</tbody></table>
+    <p class="small muted">Charges belong to the territory: each region shows what its territorial authority's provider charges there, whichever provider the study links to the region (a different link is flagged). Each period runs from its start date to the day before the next; the highlighted row applies today. Charges are for drinking water only (wastewater and stormwater are left out). Water fixed is per year; water NZD/m³ is per m³ of water used; a threshold says which side the per-m³ charge applies to (above an allowance included in the fixed charge, or up to a tier) and, on hover, what it is; property-value charges are shown per $1 million of capital or land value (a $700,000 property pays 0.7 times that). Each charge cites the provider's website and its pricing policy document.</p>`;
 };
 { const _dov = detailedOverviewHTML;
   detailedOverviewHTML = (...a) => {
@@ -153,7 +160,7 @@ function tiakiwaiEstimate(R, city, cv, metered, m3, suip) {
   else if (city === "PCC") { water = metered ? r.waterMeterRate * m3 : r.waterSUIPFixed * suip; ww = r.wwPanFixed * suip; sw = r.swResFixed * suip + r.swResCVRate * cv; }
   else if (city === "UHCC") { water = metered ? r.waterMeterFixed + r.waterMeterRateRes * m3 : r.waterNoMeterFixed * suip + r.waterNoMeterCVRate * cv; ww = r.wwPanFixed * suip; sw = r.swResFixed + r.swResCVRate * cv; }
   else return null;
-  return { water, ww, sw, total: water + ww };
+  return { water, ww, sw, total: water };
 }
 const TW_CITY = { "047": "WCC", "046": "HCC", "044": "PCC", "045": "UHCC" };
 const EST = { city: store.get("est-city", "") || "WCC", cv: store.get("est-cv", "800000"), metered: store.get("est-met", "0") === "1", m3: store.get("est-m3", "200"), suip: store.get("est-suip", "1") };
@@ -162,15 +169,15 @@ function estimatorHTML() {
   if (!store.get("est-city", "")) { const r = billRegions().find((x) => TW_CITY[x.ta_code]); if (r) EST.city = TW_CITY[r.ta_code]; }
   const R = t.tariff.rates, e = tiakiwaiEstimate(R, EST.city, EST.cv, EST.metered, EST.m3, EST.suip), names = { WCC: "Wellington City", HCC: "Hutt City", PCC: "Porirua City", UHCC: "Upper Hutt City" };
   const money = (v) => v == null ? "–" : "$" + fmt(v, 2);
-  return `<div class="card" id="est-card" style="margin-top:10px"><h3>Estimate a bill: ${esc(t.prvdr)} 2026/27 (residential)</h3>
+  return `<div class="card" id="est-card" style="margin-top:10px"><h3>Estimate a water bill: ${esc(t.prvdr)} 2026/27 (residential, drinking water only)</h3>
     <div class="row small" style="gap:10px;flex-wrap:wrap">
       <label>City <select id="est-city">${Object.keys(R).map((k) => `<option value="${k}" ${k === EST.city ? "selected" : ""}>${names[k] || k}</option>`).join("")}</select></label>
       <label>Rateable capital value $ <input type="number" id="est-cv" min="0" step="10000" value="${esc(EST.cv)}" style="width:110px"></label>
       <label><input type="checkbox" id="est-met" ${EST.metered ? "checked" : ""}> water meter</label>
       <label>Water used m³/yr <input type="number" id="est-m3" min="0" step="10" value="${esc(EST.m3)}" style="width:80px" ${EST.metered ? "" : "disabled"}></label>
       <label>Households on the property <input type="number" id="est-suip" min="1" step="1" value="${esc(EST.suip)}" style="width:60px"></label></div>
-    ${e ? `<table style="margin-top:6px"><tbody><tr><td>Drinking water</td><td>${money(e.water)}</td></tr><tr><td>Wastewater</td><td>${money(e.ww)}</td></tr><tr><td><b>Water + wastewater</b></td><td><b>${money(e.total)}</b></td></tr><tr><td class="muted">Stormwater (also billed)</td><td class="muted">${money(e.sw)}</td></tr></tbody></table>` : ""}
-    <p class="small muted">Uses the rates published in ${esc(t.prvdr)}'s billing calculator, checked against its <a href="${esc(t.policy_url || t.source_url || "")}" target="_blank" rel="noopener">pricing policy</a>. The formula is rebuilt from those rates and the policy's rules (the provider's own calculator code isn't published with the page), so treat results as indicative; the bill confirms the charge.</p></div>`;
+    ${e ? `<table style="margin-top:6px"><tbody><tr><td><b>Drinking water a year</b></td><td><b>${money(e.water)}</b></td></tr></tbody></table>` : ""}
+    <p class="small muted">Uses the rates published in ${esc(t.prvdr)}'s billing calculator, checked against its <a href="${esc(t.policy_url || t.source_url || "")}" target="_blank" rel="noopener">pricing policy</a>. The formula is rebuilt from those rates and the policy's rules (the provider's own calculator code isn't published with the page), so treat results as indicative; the bill confirms the charge. Wastewater and stormwater are billed too but left out here.</p></div>`;
 }
 { const _bt = billingTable; billingTable = (...a) => _bt(...a) + chargeGapsHTML() + estimatorHTML(); }
 document.addEventListener("input", (e) => {
