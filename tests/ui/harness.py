@@ -48,6 +48,9 @@ with sync_playwright() as p:
         b.click(); pg.wait_for_timeout(2200)
         pg.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}.png"), full_page=True)
         print("shot", st, pg.evaluate("document.body.scrollHeight"))
+        if st == "explore" and pg.query_selector("#ex-logx"):   # comparison scatter with log axes
+            pg.click("#ex-logx"); pg.wait_for_timeout(300); pg.click("#ex-logy"); pg.wait_for_timeout(500)
+            el = pg.query_selector("#ex-compare"); el and el.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_compare_log.png"))
         if st == "context" and pg.query_selector("[data-cx-row]"):   # suburb detail: click the first suburb row
             pg.click("[data-cx-row]"); pg.wait_for_timeout(800)
             pg.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_detail.png"), full_page=True)
