@@ -989,11 +989,20 @@ const KEYTXT = { not_pool: "Not pool", water: "Water, not pool", unknown: "Unkno
 const GEOTIFF_URL = "https://cdn.jsdelivr.net/npm/geotiff@2.1.3/dist-browser/geotiff.js";
 const GEOTIFF_SRI = "sha384-m5adk5PRgt3JjiYbYoG8oXxc3EgRFKc1aCBgKzyxqxnbYpdiAMlHkR0gVDp03Q/H";
 let GTP = null; const COGS = {};
-const loadGeoTIFF = () => GTP || (GTP = new Promise((res, rej) => {
-  if (window.GeoTIFF) return res(window.GeoTIFF);
-  const sc = document.createElement("script"); sc.src = GEOTIFF_URL; sc.integrity = GEOTIFF_SRI; sc.crossOrigin = "anonymous";
-  sc.onload = () => window.GeoTIFF ? res(window.GeoTIFF) : rej(new Error("imagery reader unavailable"));
-  sc.onerror = () => { GTP = null; rej(new Error("imagery reader could not load")); }; document.head.appendChild(sc); }));
+// LINZ RGB+NIR tiles are Zstandard-compressed (TIFF compression 50000), which geotiff.js 2.1.3 doesn't decode itself:
+// fzstd (pinned and integrity-checked) is registered as its decoder
+const FZSTD_URL = "https://cdn.jsdelivr.net/npm/fzstd@0.1.1/umd/index.js";
+const FZSTD_SRI = "sha384-j11FJIL1HatEZOwEloCeZcNzDESMGs1ncTc2Kt0LgG0QpBU7lZHgyGU0Mif1OHeH";
+const loadScript = (src, sri, ok) => new Promise((res, rej) => {
+  if (ok()) return res();
+  const sc = document.createElement("script"); sc.src = src; sc.integrity = sri; sc.crossOrigin = "anonymous";
+  sc.onload = () => ok() ? res() : rej(new Error("imagery reader unavailable"));
+  sc.onerror = () => rej(new Error("imagery reader could not load")); document.head.appendChild(sc); });
+const loadGeoTIFF = () => GTP || (GTP = Promise.all([loadScript(GEOTIFF_URL, GEOTIFF_SRI, () => window.GeoTIFF), loadScript(FZSTD_URL, FZSTD_SRI, () => window.fzstd)]).then(() => {
+  const G = window.GeoTIFF;
+  if (!G.__zstd) { class Zstd extends G.BaseDecoder { decodeBlock(buf) { return window.fzstd.decompress(new Uint8Array(buf)).buffer; } }
+    G.addDecoder(50000, () => Promise.resolve(Zstd)); G.__zstd = true; }
+  return G; }).catch((e) => { GTP = null; throw e; }));
 const cogOpen = (u) => COGS[u] || (COGS[u] = loadGeoTIFF().then((G) => G.fromUrl(u)).then(async (t) => ({ t, bb: (await t.getImage()).getBoundingBox() }))
   .catch((e) => { delete COGS[u]; throw e; }));
 // read the part of tile u inside bb (NZTM [x0,y0,x1,y1]) at the canvas scale of a W x H view of bb; draws into ctx and returns bands
