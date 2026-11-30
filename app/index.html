@@ -2734,8 +2734,10 @@ function presenceLayer(svg, box, px) {
   if (!MAPV.pres.size) return "";
   if (box[2] <= 2500) {
     const it = MAPV.items[box.map((v) => Math.round(v / 250)).join(",")];
-    if (it && (it.pools.length || (it.greens || []).length)) return itemDots(it, px, box[2] <= IMG_ZOOM);
-    return presenceCells(svg, box, px, 100);   // not loaded yet, or single items not visible to this account: 100 m cells
+    if (!it) return presenceCells(svg, box, px, 100);   // not loaded yet: 100 m cells
+    // a layer with no single items here (not visible to this account, or none returned) keeps its 100 m cells
+    const noP = !it.pools.length, noG = !(it.greens || []).length;
+    return (noP || noG ? presenceCells(svg, box, px, 100, { pools: noP, green: noG }) : "") + itemDots(it, px, box[2] <= IMG_ZOOM);
   }
   return presenceCells(svg, box, px, Math.max(100, niceStep(30 * px)));
 }
@@ -2744,10 +2746,11 @@ function itemDots(it, px, rings) {
   if (MAPV.pres.has("green")) for (const p of it.greens || []) { const r = Math.max(Math.sqrt((+p.veg || 0) / Math.PI), 2 * px);
     h += `<circle cx="${p.x}" cy="${-p.y}" r="${r}" fill="${rings ? "none" : PRES.green[1]}" fill-opacity=".45" stroke="${PRES.green[1]}" stroke-width="${(rings ? 2 : 0.6) * px}"><title>Garden ≈ ${fmt(p.veg)} m²</title></circle>`; }
   if (MAPV.pres.has("pools")) for (const p of it.pools || []) { const r = Math.max(Math.sqrt((+p.area || 20) / Math.PI), 4 * px);
+    if (rings) h += `<circle cx="${p.x}" cy="${-p.y}" r="${r + 3 * px}" fill="none" stroke="#fff" stroke-width="${5 * px}" stroke-opacity=".9"/>`;
     h += `<circle cx="${p.x}" cy="${-p.y}" r="${rings ? r + 3 * px : r}" fill="${rings ? "none" : PRES.pools[1]}" stroke="${rings ? PRES.pools[1] : "#fff"}" stroke-width="${(rings ? 2.5 : 1.2) * px}"><title>Detected pool ≈ ${fmt(p.area)} m²</title></circle>`; }
   return h;
 }
-function presenceCells(svg, box, px, step) {
+function presenceCells(svg, box, px, step, only = { pools: true, green: true }) {
   const regs = studyRegions().filter(([, g]) => g.suburbs.some((s) => Array.isArray(s.geom) && inView(bboxOf(s), box, 0)));
   const cells = [];
   for (const [k] of regs) {
@@ -2761,8 +2764,8 @@ function presenceCells(svg, box, px, step) {
   if (!cells.length) return "";
   const mg = Math.max(1, ...cells.map((c) => +c.green || 0)), mp = Math.max(1, ...cells.map((c) => +c.pools || 0));
   let h = "";
-  if (MAPV.pres.has("green")) for (const c of cells) if (+c.green > 0) h += `<circle cx="${c.x}" cy="${-c.y}" r="${Math.max(c._s * 0.5 * Math.sqrt(c.green / mg), 2 * px)}" fill="${PRES.green[1]}" fill-opacity=".5"><title>≈ ${fmt(c.green / 1e4, 2)} ha of garden across ${fmt(c.n)} sections</title></circle>`;
-  if (MAPV.pres.has("pools")) for (const c of cells) if (+c.pools > 0) h += `<circle cx="${c.x}" cy="${-c.y}" r="${Math.max(c._s * 0.4 * Math.sqrt(c.pools / mp), 3 * px)}" fill="${PRES.pools[1]}" stroke="#fff" stroke-width="${1 * px}"><title>${fmt(c.pools)} pool${c.pools === 1 ? "" : "s"} (≈ ${fmt(c.pool_m2)} m²) across ${fmt(c.n)} sections</title></circle>`;
+  if (MAPV.pres.has("green") && only.green) for (const c of cells) if (+c.green > 0) h += `<circle cx="${c.x}" cy="${-c.y}" r="${Math.max(c._s * 0.5 * Math.sqrt(c.green / mg), 2 * px)}" fill="${PRES.green[1]}" fill-opacity=".5"><title>≈ ${fmt(c.green / 1e4, 2)} ha of garden across ${fmt(c.n)} sections</title></circle>`;
+  if (MAPV.pres.has("pools") && only.pools) for (const c of cells) if (+c.pools > 0) h += `<circle cx="${c.x}" cy="${-c.y}" r="${Math.max(c._s * 0.4 * Math.sqrt(c.pools / mp), 3 * px)}" fill="${PRES.pools[1]}" stroke="#fff" stroke-width="${1 * px}"><title>${fmt(c.pools)} pool${c.pools === 1 ? "" : "s"} (≈ ${fmt(c.pool_m2)} m²) across ${fmt(c.n)} sections</title></circle>`;
   MAPV.presStep = step;
   return h;
 }
@@ -2836,9 +2839,13 @@ function dynLayers(svg, box) {
 async function fetchItems(svg, box, key) {
   const cx = box[0] + box[2] / 2, cy = -(box[1] + box[3] / 2);
   const hit = allSubs().find(({ s }) => { const b = bboxOf(s); return cx >= b[0] && cx <= b[0] + b[2] && -cy >= b[1] && -cy <= b[1] + b[3]; }) || allSubs()[0];
+  const regs = [...new Set([...(hit ? [hit.k] : []), ...studyRegions().filter(([, g]) => g.suburbs.some((s) => Array.isArray(s.geom) && inView(bboxOf(s), box, 0))).map(([k]) => k)])].slice(0, 4);
   const x0 = Math.max(box[0], cx - 1500), x1 = Math.min(box[0] + box[2], cx + 1500), y0 = Math.max(-(box[1] + box[3]), cy - 1500), y1 = Math.min(-box[1], cy + 1500);
   try {
-    const r = hit ? await q(sb.rpc("map_items", { p_region: hit.k, p_x0: x0, p_y0: y0, p_x1: x1, p_y1: y1 })) : {};
+    const r = { pools: [], greens: [], chips: [] };
+    for (const k of regs) { const x = await q(sb.rpc("map_items", { p_region: k, p_x0: x0, p_y0: y0, p_x1: x1, p_y1: y1 })) || {};
+      for (const f of ["pools", "greens", "chips"]) r[f].push(...(x[f] || [])); }
+    r.chips = [...new Map(r.chips.map((c) => [c.id, c])).values()];
     const need = ((r && r.chips) || []).map((c) => c.chip_path).filter((p) => !MAPV.urls[p]);
     if (need.length) { const { data } = await sb.storage.from("chips").createSignedUrls(need, 3600); for (const d of data || []) if (d.signedUrl) MAPV.urls[d.path] = d.signedUrl; }
     MAPV.items[key] = { pools: (r && r.pools) || [], greens: (r && r.greens) || [], chips: (r && r.chips) || [] };
