@@ -93,7 +93,7 @@ async function loadBilling() {
   // financial years the timelines cover with no charge period recorded (editors): territory codes and years only
   BILL.gaps = null;
   if (can("editor") && tas.length) try { BILL.gaps = (await q(sb.rpc("charge_gaps"))).filter((g) => tas.includes(g.ta_code)); } catch (e) { BILL.gaps = null; }
-  const el = $("#bill-body"); if (el) el.innerHTML = billingTable();
+  const el = $("#bill-body"); if (el) { el.innerHTML = billingTable(); bgFilter(); }
 }
 const dayBeforeISO = (d) => { const x = new Date(d + "T00:00:00Z"); x.setUTCDate(x.getUTCDate() - 1); return x.toISOString().slice(0, 10); };
 // a region's charges are its territory's (whichever provider bills it); each provider's periods end the day before its next one.
@@ -119,22 +119,146 @@ function thresholdCell(r) {
   const amt = r.threshold_lpd == null ? "allowance (volume not stated)" : `${fmt(r.threshold_lpd)} L/day`;
   return `<span title="${esc(r.threshold_meaning || "")}">${amt}${r.threshold_rule ? `<br><span class="muted">${esc(THR_RULE[r.threshold_rule] || r.threshold_rule)}</span>` : ""}${r.threshold_meaning ? " ⓘ" : ""}</span>`;
 }
+// Billing as an interactive table (docs/SPEC.md section 42): full history, or the latest period inside the study's timelines per
+// provider and territory; columns can be sorted, moved, filtered and highlighted; Copy puts the shown rows on the clipboard as
+// tab-separated text with the naming columns plus the highlighted columns (all columns when none is highlighted).
+const BG = { view: store.get("bg-view", "full"), sort: jget("bg-sort", null), filt: {}, hi: new Set(jget("bg-hi", [])), order: { full: jget("bg-order-full", null), latest: jget("bg-order-latest", null) } };
+const bgSave = () => { store.set("bg-view", BG.view); store.set("bg-sort", JSON.stringify(BG.sort)); store.set("bg-hi", JSON.stringify([...BG.hi])); store.set("bg-order-full", JSON.stringify(BG.order.full)); store.set("bg-order-latest", JSON.stringify(BG.order.latest)); };
+// a region's study window: its own timeline (3 · Load), else the study's timeline for its territory (2 · Configure), else open
+function studyWindow(id) {
+  const r = (D.index || []).find((x) => x.id === id) || {}, own = r.timeline || {}, has = (t) => t && (t.climate_start || t.climate_end);
+  const t = has(own) ? own : (BATCH.tl || {})[r.ta_code] || {};
+  return { from: t.climate_start || "", to: t.climate_end || "" };
+}
+const fyLabel = (d) => { if (!d) return ""; const y = +String(d).slice(0, 4), m = +String(d).slice(5, 7); const s = m >= 7 ? y : y - 1; return `${s}/${String((s + 1) % 100).padStart(2, "0")}`; };
+const money = (v, d = 2) => v == null || v === "" ? "" : "$" + fmt(v, d);
+const link = (u, t) => u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>` : "";
+// columns: id, label, naming (always copied), text(row) for copying / filtering / sorting, html(row) to show, num for numeric sorting
+const BG_COMMON = [
+  { id: "charging", label: "Charging", text: (x) => x.r.charging_type || "", html: (x) => esc(x.r.charging_type || "–") + (x.r.water_only ? "" : ' <span class="tag warn" title="The original tool\'s figures, not yet researched: they may include wastewater">may include wastewater</span>') },
+  { id: "fixed", label: "Water fixed NZD/yr", num: true, text: (x) => x.r.fixed_pa ?? "", html: (x) => money(x.r.fixed_pa) || "–" },
+  { id: "vol", label: "Water NZD/m³", num: true, text: (x) => x.r.volumetric_pa ?? "", html: (x) => money(x.r.volumetric_pa) || "–" },
+  { id: "thr", label: "Threshold L/day", num: true, text: (x) => x.r.threshold_lpd ?? "", html: (x) => thresholdCell(x.r) },
+  { id: "rule", label: "Per-m³ charge applies", text: (x) => x.r.threshold_rule === "above" ? "above the threshold" : x.r.threshold_rule === "below" ? "up to the threshold" : "", html: (x) => esc(x.r.threshold_rule === "above" ? "above the threshold" : x.r.threshold_rule === "below" ? "up to the threshold" : "–") },
+  { id: "meaning", label: "What the threshold is", text: (x) => x.r.threshold_meaning || "", html: (x) => x.r.threshold_meaning ? `<span class="small">${esc(x.r.threshold_meaning)}</span>` : "–" },
+  { id: "value", label: "Water per $1M of value", num: true, text: (x) => x.r.value_rate == null ? "" : +(x.r.value_rate * 1e6).toFixed(2), html: (x) => x.r.value_rate == null ? "–" : `$${fmt(x.r.value_rate * 1e6)}` },
+  { id: "basis", label: "Value basis", text: (x) => x.r.value_basis || "", html: (x) => esc(x.r.value_basis || "–") },
+  { id: "checked", label: "Checked", text: (x) => (x.r.verified ? "verified " : "not verified ") + (x.r.date_est || ""), html: (x) => (x.r.verified ? '<span class="tag ok">verified</span>' : '<span class="tag warn">not verified</span>') + (x.r.date_est ? ` ${esc(x.r.date_est)}` : "") },
+  { id: "web", label: "Website", text: (x) => x.r.website_url || "", html: (x) => link(x.r.website_url, "website") || "–" },
+  { id: "policy", label: "Pricing policy", text: (x) => x.r.policy_url || x.r.source_url || "", html: (x) => link(x.r.policy_url || x.r.source_url, "pricing policy") || "–" },
+  { id: "note", label: "Note", text: (x) => (x.r.note || "").replace(/\s+/g, " "), html: (x) => x.r.note ? `<span class="muted small" title="${esc(x.r.note)}">${esc(x.r.note.length > 90 ? x.r.note.slice(0, 88) + "…" : x.r.note)}</span>` : "" },
+];
+const bgProvName = (x) => (x.r.providers || {}).name || providerLegalName(x.r.prvdr);
+const BG_COLS = {
+  full: [
+    { id: "region", label: "Region", naming: true, text: (x) => x.reg.name, html: (x) => `<b>${esc(x.reg.name)}</b>` },
+    { id: "territory", label: "Territory", naming: true, text: (x) => x.reg.ta_name, html: (x) => esc(x.reg.ta_name) },
+    { id: "provider", label: "Provider", naming: true, text: (x) => bgProvName(x), html: (x) => `<span title="${esc(x.r.prvdr)}">${esc(bgProvName(x))}</span>${x.r.differs ? ` <span class="tag warn" title="The study links this region to ${esc(x.r.linked)}">study: ${esc(x.r.linked)}</span>` : ""}` },
+    { id: "start", label: "From", text: (x) => x.r.valid_from || "", html: (x) => esc(x.r.valid_from || "") + (x.cur ? ' <span class="tag ok">current</span>' : "") },
+    { id: "end", label: "To", text: (x) => x.r.end || "", html: (x) => esc(x.r.end || "now") },
+    ...BG_COMMON],
+  latest: [
+    { id: "provider", label: "Provider", naming: true, text: (x) => bgProvName(x), html: (x) => `<b title="${esc(x.r.prvdr)}">${esc(bgProvName(x))}</b>` },
+    { id: "territory", label: "Territory", naming: true, text: (x) => x.reg.ta_name, html: (x) => esc(x.reg.ta_name) },
+    { id: "regions", label: "Regions", naming: true, text: (x) => x.regions.join("; "), html: (x) => `<span class="small">${esc(x.regions.join(", "))}</span>` },
+    { id: "year", label: "Year", text: (x) => fyLabel(x.r.valid_from), html: (x) => `${esc(fyLabel(x.r.valid_from))}<br><span class="muted small">${esc(x.r.valid_from)} to ${esc(x.r.end || "now")}</span>` },
+    { id: "window", label: "Study timeline", text: (x) => `${x.win.from || "start"} to ${x.win.to || "latest"}`, html: (x) => `<span class="small">${esc(x.win.from || "start")} to ${esc(x.win.to || "latest")}</span>` },
+    ...BG_COMMON],
+};
+// rows: every period per region (full), or per provider and territory the latest period starting on or before the end of the
+// study's timelines for its regions (latest; a territory with no period inside the window keeps its earliest, marked)
+function bgRows() {
+  const today = new Date().toISOString().slice(0, 10), regs = billRegions(), out = [];
+  if (BG.view === "full") {
+    for (const reg of regs) { const ch = regionCharges(reg, BILL.rows);
+      if (!ch.length) out.push({ reg, r: { charging_type: "No charges recorded for this territory yet", water_only: true }, empty: true });
+      for (const r of ch) out.push({ reg, r, cur: r.valid_from <= today && (!r.end || r.end >= today) }); }
+    return out;
+  }
+  const groups = new Map();
+  for (const reg of regs) { const ch = regionCharges(reg, BILL.rows), w = studyWindow(reg.id);
+    if (!ch.length) { const k = "none|" + reg.ta_code; if (!groups.has(k)) groups.set(k, { reg, r: { charging_type: "No charges recorded for this territory yet", water_only: true }, regions: [], win: w, empty: true }); groups.get(k).regions.push(reg.name); continue; }
+    const inWin = ch.filter((r) => (!w.to || r.valid_from <= w.to) && (!w.from || !r.end || r.end >= w.from));
+    const pick = inWin.length ? inWin[inWin.length - 1] : ch[0];
+    const k = pick.prvdr + "|" + reg.ta_code, g = groups.get(k);
+    if (!g) groups.set(k, { reg, r: pick, regions: [reg.name], win: { ...w } });
+    else { g.regions.push(reg.name); if (pick.valid_from > g.r.valid_from) g.r = pick;
+      if (!w.from || (g.win.from && w.from < g.win.from)) g.win.from = w.from; if (!w.to || (g.win.to && w.to > g.win.to)) g.win.to = w.to; } }
+  return [...groups.values()];
+}
+function bgCols() {
+  const all = BG_COLS[BG.view], ord = BG.order[BG.view];
+  if (!ord) return all;
+  const by = new Map(all.map((c) => [c.id, c]));
+  return [...ord.filter((id) => by.has(id)).map((id) => by.get(id)), ...all.filter((c) => !ord.includes(c.id))];
+}
+function bgSorted(rows, cols) {
+  if (!BG.sort) return rows;
+  const c = cols.find((x) => x.id === BG.sort.id); if (!c) return rows;
+  return rows.slice().sort((a, b) => { const x = c.text(a), y = c.text(b);
+    if (c.num) { const nx = x === "" ? null : +x, ny = y === "" ? null : +y; if (nx == null && ny == null) return 0; if (nx == null) return 1; if (ny == null) return -1; return BG.sort.dir * (nx - ny); }
+    return BG.sort.dir * String(x).localeCompare(String(y)); });
+}
+// a filter is text the cell contains; numeric columns also take >N, <N, >=N, <=N
+function bgMatch(c, row) {
+  const f = (BG.filt[c.id] || "").trim(); if (!f) return true;
+  const v = c.text(row), m = c.num && /^(>=|<=|>|<)\s*(-?[\d.]+)$/.exec(f);
+  if (m) { if (v === "") return false; const n = +v, t = +m[2]; return m[1] === ">" ? n > t : m[1] === "<" ? n < t : m[1] === ">=" ? n >= t : n <= t; }
+  return String(v).toLowerCase().includes(f.toLowerCase());
+}
+const BG_HI = "background:rgba(255,196,0,.16)";
 let billingTable = function () {
   if (!BILL.rows) return `<p class="small muted">Loading charges…</p>`;
   if (!BILL.rows.length) return `<p class="small muted">${BILL.err ? "Charges unavailable: " + esc(BILL.err) : "No charges recorded for these regions yet."}</p>`;
-  const today = new Date().toISOString().slice(0, 10), regs = billRegions();
-  const body = regs.map((reg) => { const ch = regionCharges(reg, BILL.rows);
-    if (!ch.length) return `<tr><td class="l"><b>${esc(reg.name)}</b></td><td class="l small">${esc(reg.ta_name)}</td><td class="l small">${esc(reg.prvdr ? providerLegalName(reg.prvdr) : "–")}</td><td colspan="8" class="muted small">No charges recorded for this territory yet.</td></tr>`;
-    return ch.map((r, i) => { const cur = r.valid_from <= today && (!r.end || r.end >= today);
-      return `<tr${cur ? ' style="background:var(--accent-soft)"' : ""}>${i === 0 ? `<td class="l" rowspan="${ch.length}"><b>${esc(reg.name)}</b></td><td class="l small" rowspan="${ch.length}">${esc(reg.ta_name)}</td><td class="l small" rowspan="${ch.length}"><span title="${esc(r.prvdr)}">${esc((r.providers || {}).name || providerLegalName(r.prvdr))}</span>${r.differs ? `<br><span class="tag warn" title="The study links this region to ${esc(r.linked)}; the charges shown are the territory's, billed by ${esc(r.prvdr)}">study links ${esc(providerLegalName(r.linked))}</span>` : ""}</td>` : ""}
-        <td class="l small">${esc(r.valid_from)} to ${r.end ? esc(r.end) : "now"}${cur ? ' <span class="tag ok">current</span>' : ""}</td><td class="l small">${esc(r.charging_type || "–")}${r.water_only ? "" : ' <span class="tag warn" title="The original tool\'s figures, not re-checked: they may include wastewater">may include wastewater</span>'}</td>
-        <td>${r.fixed_pa == null ? "–" : "$" + fmt(r.fixed_pa, 2)}</td><td>${r.volumetric_pa == null ? "–" : "$" + fmt(r.volumetric_pa, 2)}</td><td class="small">${thresholdCell(r)}</td>
-        <td class="small" title="${r.value_rate == null ? "" : esc(`${r.value_rate} per $ of ${r.value_basis || "value"}`)}">${r.value_rate == null ? "–" : `$${fmt(r.value_rate * 1e6)} per $1M ${esc(r.value_basis || "value")}`}</td>
-        <td class="l small">${r.verified ? '<span class="tag ok">verified</span>' : '<span class="tag warn">not verified</span>'}${r.date_est ? ` ${esc(r.date_est)}` : ""}</td>
-        <td class="l small">${r.website_url ? `<a href="${esc(r.website_url)}" target="_blank" rel="noopener">website</a>` : '<span class="muted">website –</span>'} · ${(r.policy_url || r.source_url) ? `<a href="${esc(r.policy_url || r.source_url)}" target="_blank" rel="noopener">pricing policy</a>` : '<span class="muted">policy –</span>'}${r.note ? ` <span class="muted" title="${esc(r.note)}">note</span>` : ""}</td></tr>`; }).join(""); }).join("");
-  return `<table><thead><tr><th class="l">Region</th><th class="l">Territory</th><th class="l">Provider</th><th class="l">Period</th><th class="l">Charging</th><th>Water fixed NZD/yr</th><th>Water NZD/m³</th><th title="A water allowance or tier: hover for what it is and which side the per-m³ charge applies to">Threshold</th><th title="Water charged on property value: dollars per $1 million of value">Water on property value</th><th class="l">Checked</th><th class="l">Sources</th></tr></thead><tbody>${body}</tbody></table>
-    <p class="small muted">Charges belong to the territory: each region shows what its territorial authority's provider charges there, whichever provider the study links to the region (a different link is flagged). Each period runs from its start date to the day before the next; the highlighted row applies today. Charges are for drinking water only (wastewater and stormwater are left out). Water fixed is per year; water NZD/m³ is per m³ of water used; a threshold says which side the per-m³ charge applies to (above an allowance included in the fixed charge, or up to a tier) and, on hover, what it is; property-value charges are shown per $1 million of capital or land value (a $700,000 property pays 0.7 times that). Each charge cites the provider's website and its pricing policy document.</p>`;
+  const cols = bgCols(), rows = bgSorted(bgRows(), cols), hi = (c) => BG.hi.has(c.id);
+  const head = cols.map((c, i) => `<th class="l" style="white-space:nowrap;vertical-align:top;${hi(c) ? BG_HI : ""}">
+      <span data-bg-sort="${c.id}" style="cursor:pointer" title="Sort by ${esc(c.label)}">${esc(c.label)}${BG.sort && BG.sort.id === c.id ? (BG.sort.dir > 0 ? " ▲" : " ▼") : ""}</span><br>
+      <span class="small" style="white-space:nowrap"><label title="Highlight: copied with the naming columns"><input type="checkbox" data-bg-hi="${c.id}" ${hi(c) ? "checked" : ""}></label>
+      <button type="button" class="btn" style="padding:0 4px" data-bg-move="${c.id}" data-dir="-1" title="Move left" ${i === 0 ? "disabled" : ""}>◀</button><button type="button" class="btn" style="padding:0 4px" data-bg-move="${c.id}" data-dir="1" title="Move right" ${i === cols.length - 1 ? "disabled" : ""}>▶</button></span></th>`).join("");
+  const filt = cols.map((c) => `<th style="${hi(c) ? BG_HI : ""}"><input type="search" data-bg-filt="${c.id}" value="${esc(BG.filt[c.id] || "")}" placeholder="${c.num ? "e.g. >500" : "filter"}" style="width:100%;min-width:60px;font-size:.8rem"></th>`).join("");
+  const body = rows.map((x, i) => `<tr data-bg-row="${i}"${x.cur ? ' style="background:var(--accent-soft)"' : ""}>${cols.map((c) => `<td class="l small" style="${hi(c) ? BG_HI : ""}">${c.html(x)}</td>`).join("")}</tr>`).join("");
+  BG.shown = { rows, cols };
+  return `<div class="row small" style="gap:10px;flex-wrap:wrap;align-items:center;margin:4px 0 6px">
+      <span>View <select id="bg-view"><option value="full" ${BG.view === "full" ? "selected" : ""}>Full history (every period, per region)</option><option value="latest" ${BG.view === "latest" ? "selected" : ""}>Latest in study (per provider and territory)</option></select></span>
+      <button class="btn primary" type="button" id="bg-copy" title="Copies the rows shown: the naming columns plus the highlighted columns (all columns when none is highlighted)">Copy table</button>
+      <button class="btn" type="button" id="bg-reset" title="Clear filters, sorting, highlights and column order">Reset</button>
+      <span class="muted" id="bg-count"></span></div>
+    <table id="bg-table"><thead><tr>${head}</tr><tr>${filt}</tr></thead><tbody>${body}</tbody></table>
+    <p class="small muted">Charges are for drinking water only and belong to the territory: each region shows what its territorial authority's provider charges there, whichever provider the study links to it (a different link is flagged). <b>Full history</b> lists every period (the highlighted row applies today; each runs to the day before the next). <b>Latest in study</b> keeps, per provider and territory, the newest period that starts inside its regions' study timelines (3 · Load or 2 · Configure). Click a heading to sort, ◀ ▶ to move a column, type under a heading to filter (numbers take &gt;, &lt;), and tick a column to highlight it. <b>Copy table</b> copies the rows shown as tab-separated text (paste into a spreadsheet) with the naming columns (${esc(BG_COLS[BG.view].filter((c) => c.naming).map((c) => c.label).join(", "))}) plus the highlighted columns, or every column when none is highlighted. Thresholds: hover ⓘ for what the threshold is; property-value charges are per $1 million of capital or land value.</p>`;
 };
+// filters hide rows in place (the input keeps focus); the count follows
+function bgFilter() {
+  const t = $("#bg-table"); if (!t || !BG.shown) return; const { rows, cols } = BG.shown; let n = 0;
+  for (const tr of t.tBodies[0].rows) { const x = rows[+tr.dataset.bgRow], ok = cols.every((c) => bgMatch(c, x)); tr.style.display = ok ? "" : "none"; if (ok) n++; }
+  const c = $("#bg-count"); if (c) c.textContent = `${n} of ${rows.length} rows`;
+}
+function bgRedraw() { const el = $("#bill-body"); if (el) { el.innerHTML = billingTable(); bgFilter(); } }
+async function bgCopy() {
+  if (!BG.shown) return; const { rows, cols } = BG.shown;
+  const pick = BG.hi.size ? cols.filter((c) => c.naming || BG.hi.has(c.id)) : cols;
+  const cell = (v) => String(v ?? "").replace(/[\t\r\n]+/g, " ");
+  const vis = rows.filter((x) => cols.every((c) => bgMatch(c, x)));
+  const text = [pick.map((c) => c.label), ...vis.map((x) => pick.map((c) => c.text(x)))].map((r) => r.map(cell).join("\t")).join("\n");
+  try { await navigator.clipboard.writeText(text); }
+  catch (e) { const ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); } finally { ta.remove(); } }
+  toastMsg(`Copied ${vis.length} rows × ${pick.length} columns (${pick.map((c) => c.label).join(", ")})`);
+}
+document.addEventListener("click", (e) => {
+  const t = e.target; if (!t || !t.closest || !t.closest("#bill-body")) return;
+  const s = t.closest("[data-bg-sort]");
+  if (s) { const id = s.dataset.bgSort; BG.sort = BG.sort && BG.sort.id === id ? (BG.sort.dir > 0 ? { id, dir: -1 } : null) : { id, dir: 1 }; bgSave(); return bgRedraw(); }
+  const m = t.closest("[data-bg-move]");
+  if (m) { const ids = bgCols().map((c) => c.id), i = ids.indexOf(m.dataset.bgMove), j = i + +m.dataset.dir;
+    if (j >= 0 && j < ids.length) { [ids[i], ids[j]] = [ids[j], ids[i]]; BG.order[BG.view] = ids; bgSave(); bgRedraw(); } return; }
+  if (t.id === "bg-copy") return bgCopy();
+  if (t.id === "bg-reset") { BG.sort = null; BG.filt = {}; BG.hi = new Set(); BG.order[BG.view] = null; bgSave(); return bgRedraw(); }
+});
+document.addEventListener("change", (e) => {
+  const t = e.target; if (!t) return;
+  if (t.dataset && t.dataset.bgHi) { if (t.checked) BG.hi.add(t.dataset.bgHi); else BG.hi.delete(t.dataset.bgHi); bgSave(); return bgRedraw(); }
+  if (t.id === "bg-view") { BG.view = t.value; BG.sort = null; BG.filt = {}; bgSave(); return bgRedraw(); }
+});
+document.addEventListener("input", (e) => { const t = e.target; if (t && t.dataset && t.dataset.bgFilt) { BG.filt[t.dataset.bgFilt] = t.value; bgFilter(); } });
 { const _dov = detailedOverviewHTML;
   detailedOverviewHTML = (...a) => {
     const html = _dov(...a), i = html.search(/<h2>(Regions in this study|All regions in the database)<\/h2>/); if (i < 0) return html;
