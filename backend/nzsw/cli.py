@@ -186,6 +186,13 @@ def main(argv=None):
                 print(f"  table {t['name']}: {t['total'] / 1e6:.1f} MB (heap {t['heap'] / 1e6:.1f}, indexes {t['idx'] / 1e6:.1f}); rows {t['live_rows']:,}, dead {t['dead_rows']:,}")
         except Exception as e:
             print(f"database size unavailable: {type(e).__name__}")
+        try:   # charge years that study timelines cover but water_rates lacks: territory codes and years only
+            g = con.execute("select ta_code, fy_start from charge_gaps_all() where not covered order by 1, 2").fetchall()
+            miss = {}
+            for ta, fy in g: miss.setdefault(ta, []).append(f"{fy.year}/{(fy.year + 1) % 100:02d}")
+            print("charge years missing for study timelines: " + ("; ".join(f"{ta}: {', '.join(y)}" for ta, y in miss.items()) if miss else "none"))
+        except Exception as e:
+            print(f"charge years unavailable: {type(e).__name__}")
         out = os.environ.get("GITHUB_OUTPUT")
         if out:
             with open(out, "a") as f:

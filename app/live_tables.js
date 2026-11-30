@@ -90,6 +90,9 @@ async function loadBilling() {
   BILL.key = key; BILL.rows = null;
   try { BILL.rows = tas.length ? await q(sb.from("water_rates").select("prvdr,ta_code,valid_from,charging_type,fixed_pa,volumetric_pa,threshold_lpd,value_rate,value_basis,date_est,note,source_url,website_url,policy_url,verified,tariff,providers(name)").in("ta_code", tas).order("ta_code").order("valid_from")) : []; }
   catch (e) { BILL.rows = []; BILL.err = e.message; }
+  // financial years the timelines cover with no charge period recorded (editors): territory codes and years only
+  BILL.gaps = null;
+  if (can("editor") && tas.length) try { BILL.gaps = (await q(sb.rpc("charge_gaps"))).filter((g) => tas.includes(g.ta_code)); } catch (e) { BILL.gaps = null; }
   const el = $("#bill-body"); if (el) el.innerHTML = billingTable();
 }
 const dayBeforeISO = (d) => { const x = new Date(d + "T00:00:00Z"); x.setUTCDate(x.getUTCDate() - 1); return x.toISOString().slice(0, 10); };
@@ -99,6 +102,15 @@ function regionCharges(reg, all) {
   const rows = all.filter((w) => w.ta_code && w.ta_code === reg.ta_code).slice().sort((x, y) => x.prvdr < y.prvdr ? -1 : x.prvdr > y.prvdr ? 1 : x.valid_from < y.valid_from ? -1 : 1);
   return rows.map((w, i) => { const nx = rows[i + 1] && rows[i + 1].prvdr === w.prvdr ? rows[i + 1].valid_from : null;
     return { ...w, end: nx ? dayBeforeISO(nx) : "", linked: reg.prvdr || "", differs: !!(reg.prvdr && reg.prvdr !== w.prvdr) }; });
+}
+function chargeGapsHTML() {
+  if (!BILL.gaps || !BILL.gaps.length) return "";
+  const by = new Map(); for (const g of BILL.gaps) { if (!by.has(g.ta_code)) by.set(g.ta_code, { name: g.ta_name || g.ta_code, all: 0, miss: [] }); const b = by.get(g.ta_code); b.all++; if (!g.covered) b.miss.push(g.fy_start); }
+  const fy = (d) => { const y = +String(d).slice(0, 4); return `${y}/${String((y + 1) % 100).padStart(2, "0")}`; };
+  const miss = [...by].filter(([, b]) => b.miss.length);
+  if (!miss.length) return `<p class="small" style="margin:8px 0 0"><span class="tag ok">complete</span> Every financial year in this study's timelines has charges recorded.</p>`;
+  return `<div class="note" style="margin-top:8px"><b>Charge years not yet recorded</b> for the timelines (climate dates) of regions in scope; exports fall back to the closest period for these years:
+    <ul class="small" style="margin:4px 0 0">${miss.map(([ta, b]) => `<li>${esc(b.name)} (${esc(ta)}): ${b.miss.map(fy).join(", ")} <span class="muted">(${b.all - b.miss.length} of ${b.all} years recorded)</span></li>`).join("")}</ul></div>`;
 }
 let billingTable = function () {
   if (!BILL.rows) return `<p class="small muted">Loading charges…</p>`;
@@ -160,7 +172,7 @@ function estimatorHTML() {
     ${e ? `<table style="margin-top:6px"><tbody><tr><td>Drinking water</td><td>${money(e.water)}</td></tr><tr><td>Wastewater</td><td>${money(e.ww)}</td></tr><tr><td><b>Water + wastewater</b></td><td><b>${money(e.total)}</b></td></tr><tr><td class="muted">Stormwater (also billed)</td><td class="muted">${money(e.sw)}</td></tr></tbody></table>` : ""}
     <p class="small muted">Uses the rates published in ${esc(t.prvdr)}'s billing calculator, checked against its <a href="${esc(t.policy_url || t.source_url || "")}" target="_blank" rel="noopener">pricing policy</a>. The formula is rebuilt from those rates and the policy's rules (the provider's own calculator code isn't published with the page), so treat results as indicative; the bill confirms the charge.</p></div>`;
 }
-{ const _bt = billingTable; billingTable = (...a) => _bt(...a) + estimatorHTML(); }
+{ const _bt = billingTable; billingTable = (...a) => _bt(...a) + chargeGapsHTML() + estimatorHTML(); }
 document.addEventListener("input", (e) => {
   const id = e.target && e.target.id; if (!/^est-/.test(id || "")) return;
   if (id === "est-city") EST.city = e.target.value; else if (id === "est-cv") EST.cv = e.target.value; else if (id === "est-met") EST.metered = e.target.checked; else if (id === "est-m3") EST.m3 = e.target.value; else if (id === "est-suip") EST.suip = e.target.value;
