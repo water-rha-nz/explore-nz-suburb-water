@@ -7,6 +7,9 @@ const LIVE = { jobs: [], runs: [], usage: [], rates: {}, labelQueue: [], labelPo
 const multi = (g) => (g.type === "Polygon" ? [g.coordinates] : g.coordinates);
 const q = async (p) => { const { data, error } = await p; if (error) throw new Error(error.message); return data; };
 const today = () => new Date().toISOString().slice(0, 10);
+// a region is always shown with its number of LINZ suburbs in brackets: the loaded suburbs, else the index's suburb list
+function subCount(id) { const g = (D && D.regions || {})[id]; if (g && g.suburbs) return g.suburbs.length; const r = (D && D.index || []).find((x) => x.id === id); return r && Array.isArray(r.suburb_names) ? r.suburb_names.length : null; }
+function regLabel(id, name) { const nm = name || ((D && D.regions || {})[id] || {}).label || ((D && D.index || []).find((x) => x.id === id) || {}).name || id, n = subCount(id); return n == null ? nm : `${nm} (${n})`; }
 
 // ---------------------------------------------------------------- auth gate
 function gate(kind, msg) {
@@ -88,7 +91,8 @@ async function loadRegion(r, progress) {
       climate_annual: m.climate_cell ? annual(m.climate_cell) : null };
   });
   const cap = caps[0] || {};
-  return { label: r.name, ta: (r.territorial_authorities || [])[0], imagery: cap.id ? `${cap.id} (LINZ, ${cap.bands || "RGB+NIR"})` : "–", imagery_prefix: cap.s3_prefix || "",
+  const published_at = mets.map((m) => m.updated_at).filter(Boolean).sort().slice(-1)[0] || null;
+  return { label: r.name, published_at, cap_date: cap.capture_date || cap.date || cap.year || null, ta: (r.territorial_authorities || [])[0], imagery: cap.id ? `${cap.id} (LINZ, ${cap.bands || "RGB+NIR"})` : "–", imagery_prefix: cap.s3_prefix || "",
     capture_id: cap.id, ta_code: r.ta_code, timeline: r.timeline || {}, provider: (mets[0] || {}).prvdr || st.provider, lonlat: st.lonlat || null, status: r.status, suburbs,
     sa2: sa2o.map((a) => ({ code: a.id, name: a.name, geom: multi(a.geom), census: censusOf(cm.filter((c) => c.sa2_code === a.id)) })),
     climate_cells, validation: (vs[0] || {}).stats || st.validation, validation_tiles: st.validation_tiles || {}, validation_items: st.validation_items || [],
@@ -236,7 +240,10 @@ function regionGaps(id) {
   return null;
 }
 for (const id of ["imagery", "validate", "context", "explore", "export"]) { const f = V[id]; if (!f) continue;
-  V[id] = (...a) => { if (D.regions[region]) { const gap = regionGaps(id); if (gap) return gap;
+  V[id] = (...a) => {
+    // the study's regions load in the background: while the focus region isn't loaded yet, show a loaded one instead of waiting
+    if (!D.regions[region] && typeof studyRegions === "function") { const lr = studyRegions()[0]; if (lr) { region = lr[0]; store.set("region", region); } }
+    if (D.regions[region]) { const gap = regionGaps(id); if (gap) return gap;
       const html = f(...a); return D.regions[region].notValidated && (id === "imagery" || id === "validate") ? html.replace(/(<\/p>)/, `$1<div class="note">${esc(D.regions[region].label)} hasn't been validated yet: precision and recall show as –. Label image chips on <b>Validate</b> to measure them.</div>`) : html; }
     if (!region || D.empty[region]) return `<h1>0 · ${esc((STAGES.find((x) => x[0] === id) || [])[1] || id)}</h1><p class="lead">${region && D.empty[region] ? `${esc(indexOf(region).name || region)} has no prepared data yet.` : "No region chosen."} Choose a region with data in the header, or load one on <b>1 · Overview</b>.</p>`;
     if (D.failed && D.failed[region]) return `<h1>0 · ${esc((STAGES.find((x) => x[0] === id) || [])[1] || id)}</h1><p class="lead">${esc(indexOf(region).name || region)} couldn't be loaded: ${esc(D.failed[region])}</p><p><button class="btn primary" type="button" id="region-retry">Try again</button></p>`;
@@ -282,7 +289,7 @@ V.region = () => {
       ${loaded.length ? `<button class="btn" type="button" data-goto-stage="explore">Explore loaded regions (${loaded.length}) →</button>` : ""}</div>
     <div class="grid" style="grid-template-columns:minmax(0,1.2fr) minmax(300px,1fr);gap:12px;align-items:start"><div class="card" id="land-map"><p class="muted small">Loading map…</p></div>
     <div class="card scroll"><table><thead><tr><th class="l">Region</th><th class="l">TA</th><th class="l" title="The acronym from your nz_suburb_provider.csv (a data key)">PRVDR</th><th class="l" title="The legal entity the acronym stands for">Provider</th><th class="l">Status</th><th class="l">Prepared</th><th class="l">Detail</th></tr></thead><tbody>
-    ${rows.map((r) => `<tr${r.id === region ? ' style="background:var(--accent-soft)"' : ""}><td class="l"><b>${esc(r.name)}</b></td><td class="l">${esc((r.territorial_authorities || [])[0] || "–")}</td>${(() => { const acr = r.ta_code && typeof configuredAcronym === "function" && BATCH.sel.has(r.ta_code) ? configuredAcronym(r.ta_code) : "";
+    ${rows.map((r) => `<tr${r.id === region ? ' style="background:var(--accent-soft)"' : ""}><td class="l"><b>${esc(regLabel(r.id, r.name))}</b></td><td class="l">${esc((r.territorial_authorities || [])[0] || "–")}</td>${(() => { const acr = r.ta_code && typeof configuredAcronym === "function" && BATCH.sel.has(r.ta_code) ? configuredAcronym(r.ta_code) : "";
         return `<td class="l" title="${esc(acr ? "From your nz_suburb_provider.csv" : "No acronym configured for this territory")}">${esc(acr || "–")}</td><td class="l small">${esc((acr && legalEntity(acr, r.ta_code)) || "–")}</td>`; })()}
       <td class="l"><span class="tag ${r.status === "published" ? "ok" : r.status === "draft" ? "warn" : "info"}">${esc(r.status || "–")}</span></td><td class="l small">${esc((r.created_at || "").slice(0, 10))}</td>
       <td class="l">${tag(r) || `<button class="btn" type="button" data-ov-load="${esc(r.id)}" style="padding:1px 8px">Load</button>`}</td></tr>`).join("")}</tbody></table></div></div>` : `<div class="card"><p>${st ? `The study <b>${esc(st.name)}</b> has no regions in the database yet.` : "No regions in the database yet."} Prepare them in <b>2 · Configure</b> and <b>3 · Load</b>.</p></div>`}`;
@@ -300,7 +307,7 @@ document.addEventListener("click", async (e) => {
 // the detailed overview (data map, regions table, comparisons, sources): shown on 3 Load and Explore, for the loaded regions
 function regionPicker() {
   const rows = studyIndex(); if (!rows.length) return "";
-  return `<div class="row small" style="gap:6px;flex-wrap:wrap;margin:6px 0 10px"><span class="muted">Regions on the map:</span>${rows.map((r) => D.regions[r.id] ? `<span class="tag ok">${esc(r.name)}</span>` : D.empty[r.id] ? `<span class="tag" title="No prepared data yet">${esc(r.name)}</span>` : `<button class="btn" type="button" data-ov-load="${esc(r.id)}" style="padding:0 8px">+ ${esc(r.name)}</button>`).join("")}</div>`;
+  return `<div class="row small" style="gap:6px;flex-wrap:wrap;margin:6px 0 10px"><span class="muted">Regions on the map:</span>${rows.map((r) => D.regions[r.id] ? `<span class="tag ok">${esc(regLabel(r.id, r.name))}</span>` : D.empty[r.id] ? `<span class="tag" title="No prepared data yet">${esc(regLabel(r.id, r.name))}</span>` : `<button class="btn" type="button" data-ov-load="${esc(r.id)}" style="padding:0 8px">+ ${esc(regLabel(r.id, r.name))}</button>`).join("")}</div>`;
 }
 function detailedOverviewHTML() {
   setTimeout(() => { drawDataMap().then(() => { if (MAPV.sel) suburbInfo(MAPV.sel, MAPV.selSet); }).catch((e) => { const m = $("#mv-map"); if (m) m.innerHTML = `<p class="small muted">Map unavailable: ${esc(e.message)}</p>`; }); }, 0);
@@ -323,7 +330,7 @@ function detailedOverviewHTML() {
     <div class="kpi"><span>Pools detected</span><b>${fmt(tot("pools"))}</b></div><div class="kpi"><span>Water providers</span><b>${fmt(new Set(rows.map((r) => r.prvdr)).size)}</b></div></div>
   <div style="margin-top:12px">${dataMapHTML()}</div>
   <div class="grid g2" style="margin-top:12px">
-    <div class="card"><h3>Selected region: ${esc(g.label)}</h3>
+    <div class="card"><h3>Selected region: ${esc(regLabel((regs.find(([, x]) => x === g) || [])[0], g.label))}</h3>
       <table><tbody>
         <tr><td>Territorial authority</td><td>${esc(g.ta || "–")}</td></tr>
         <tr><td>Water provider (PRVDR)</td><td>${esc(g.provider || "–")}</td></tr>
@@ -338,7 +345,7 @@ function detailedOverviewHTML() {
     <div class="card"><h3>About this overview</h3><p class="small">Everything shown comes from data already prepared and stored, loaded once when you signed in. Choose one statistic to colour the suburbs, add pool, green-space and rainfall symbols on top, and zoom in: at full zoom, detected pools and imagery chips appear. Each layer's source is linked in the legend and below.</p></div></div>
   <h2>${st ? "Regions in this study" : "All regions in the database"}</h2>
   <div class="card scroll"><table><thead><tr><th class="l">Region</th><th class="l">TA</th><th class="l" title="The acronym from your nz_suburb_provider.csv (a data key)">PRVDR</th><th class="l" title="The legal entity the acronym stands for">Provider</th><th>Suburbs</th><th>With housing</th><th>Sections</th><th>SA2s</th><th class="l">Imagery</th><th>Pools</th><th class="l">Gardens</th><th class="l">Census</th><th class="l">Climate</th><th class="l">Status</th></tr></thead>
-    <tbody>${rows.map((r) => `<tr data-reg="${esc(r.k)}" style="cursor:pointer${r.k === region ? ";background:var(--accent-soft)" : ""}"><td class="l"><b>${esc(r.name)}</b></td><td class="l">${esc(r.ta)}</td><td class="l" title="${esc(r.prvdr === "–" ? "No acronym for this territory in your nz_suburb_provider.csv / study" : `From your nz_suburb_provider.csv; matched to provider code ${r.prvdr_code}`)}">${esc(r.prvdr)}</td><td class="l small">${esc(r.provider_name)}</td><td>${cell(r.suburbs)}</td><td>${cell(r.housing)}</td><td>${cell(r.sections)}</td><td>${cell(r.sa2)}</td>
+    <tbody>${rows.map((r) => `<tr data-reg="${esc(r.k)}" style="cursor:pointer${r.k === region ? ";background:var(--accent-soft)" : ""}"><td class="l"><b>${esc(regLabel(r.k, r.name))}</b></td><td class="l">${esc(r.ta)}</td><td class="l" title="${esc(r.prvdr === "–" ? "No acronym for this territory in your nz_suburb_provider.csv / study" : `From your nz_suburb_provider.csv; matched to provider code ${r.prvdr_code}`)}">${esc(r.prvdr)}</td><td class="l small">${esc(r.provider_name)}</td><td>${cell(r.suburbs)}</td><td>${cell(r.housing)}</td><td>${cell(r.sections)}</td><td>${cell(r.sa2)}</td>
       <td class="l small">${esc(r.imagery)}</td><td>${cell(r.pools)}</td><td class="l">${r.garden ? "yes" : "–"}</td><td class="l">${esc(r.census)}</td><td class="l small">${esc(r.climate)}</td><td class="l"><span class="tag ${r.status === "published" ? "ok" : r.status === "draft" ? "warn" : "info"}">${esc(r.status)}</span></td></tr>`).join("")}
     ${rows.length > 1 ? `<tr><td class="l"><b>Total</b></td><td></td><td></td><td></td><td><b>${fmt(tot("suburbs"))}</b></td><td><b>${fmt(tot("housing"))}</b></td><td><b>${fmt(tot("sections"))}</b></td><td><b>${fmt(tot("sa2"))}</b></td><td></td><td><b>${fmt(tot("pools"))}</b></td><td colspan="4"></td></tr>` : ""}</tbody></table></div>${sourcesHTML()}`;
 };
@@ -603,7 +610,7 @@ function loadingView(step, detail) {
     loadingView("Loading the region index…");
     D = await loadAll();
     if (!D.index.some((r) => r.id === region)) region = (D.index[0] || {}).id;
-    $("#foot").innerHTML = `NZ Suburb Water Profiles · data from LINZ, Stats NZ and Open-Meteo (CC BY 4.0), see <a href="${REPO}/blob/main/ATTRIBUTION.md">ATTRIBUTION.md</a> · <a href="${REPO}/blob/main/docs/SPEC.md">specification</a> · Water consumption isn't handled here.`;
+    $("#foot").innerHTML = `NZ Suburb Water Profiles · data from LINZ, Stats NZ and Open-Meteo (CC BY 4.0), see <a href="${REPO}/blob/main/ATTRIBUTION.md">ATTRIBUTION.md</a> · <a href="${REPO}/blob/main/docs/SPEC.md">specification</a> · co-authored with Claude Opus 5.5 (Anthropic) · Water consumption isn't handled here.`;
     render();
   } catch (err) { gate("error", err.message); }
 })();

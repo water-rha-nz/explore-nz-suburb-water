@@ -28,6 +28,10 @@ Results export in the formats of the original `suburb_lookup.html` reference bui
 - **Gardens:** the labeller rated all 90 sampled sections "about right".
 - **Section area:** LINZ parcel polygons match legal survey areas within 1% for 98–99.5% of sections.
 
+## Authors
+- The maintainers of [water-rha-nz/explore-nz-suburb-water](https://github.com/water-rha-nz/explore-nz-suburb-water).
+- **Co-author: Claude Opus 5.5** (Anthropic, model `claude-opus-5-5`), via Claude Code: design, code, data research and documentation, written with and reviewed by the maintainers. Commits it contributed carry the trailer `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+
 ## Licences
 - Code: **Apache-2.0** ([`LICENSE`](LICENSE)).
 - Data, exports and labels: **CC BY 4.0** ([`LICENSE-DATA`](LICENSE-DATA)).
