@@ -117,7 +117,7 @@ const THR_RULE = { above: "per-m³ charge applies above it", below: "per-m³ rat
 function thresholdCell(r) {
   if (r.threshold_lpd == null && !r.threshold_rule) return "–";
   const amt = r.threshold_lpd == null ? "allowance (volume not stated)" : `${fmt(r.threshold_lpd)} L/day`;
-  return `<span title="${esc(r.threshold_meaning || "")}">${amt}${r.threshold_rule ? `<br><span class="muted">${esc(THR_RULE[r.threshold_rule] || r.threshold_rule)}</span>` : ""}${r.threshold_meaning ? " ⓘ" : ""}</span>`;
+  return `<span title="${esc(r.threshold_meaning || "")}">${amt}${r.threshold_rule ? `<br><span class="muted">${esc(THR_RULE[r.threshold_rule] || r.threshold_rule)}</span>` : ""}${r.threshold_meaning ? " " + infoI(r.threshold_meaning) : ""}</span>`;
 }
 // Billing as an interactive table (docs/SPEC.md section 42): full history, or the latest period inside the study's timelines per
 // provider and territory; columns can be sorted, moved, filtered and highlighted; Copy puts the shown rows on the clipboard as
@@ -224,7 +224,7 @@ let billingTable = function () {
       <button class="btn" type="button" id="bg-reset" title="Clear filters, sorting, highlights and column order">Reset</button>
       <span class="muted" id="bg-count"></span></div>
     <table id="bg-table"><thead><tr>${head}</tr><tr>${filt}</tr></thead><tbody>${body}</tbody></table>
-    <p class="small muted">Charges are for drinking water only and belong to the territory: each region shows what its territorial authority's provider charges there, whichever provider the study links to it (a different link is flagged). <b>Full history</b> lists every period (the highlighted row applies today; each runs to the day before the next). <b>Latest in study</b> keeps, per provider and territory, the newest period that starts inside its regions' study timelines (3 · Load or 2 · Configure). Click a heading to sort, ◀ ▶ to move a column, type under a heading to filter (numbers take &gt;, &lt;), and tick a column to highlight it. <b>Copy table</b> copies the rows shown the way Excel does (a formatted table for Word, Outlook or Docs, and cells for Excel or Sheets) with the naming columns (${esc(BG_COLS[BG.view].filter((c) => c.naming).map((c) => c.label).join(", "))}) plus the highlighted columns, or every column when none is highlighted. Thresholds: hover ⓘ for what the threshold is; property-value charges are per $1 million of capital or land value.</p>`;
+    <p class="small muted">Charges are for drinking water only and belong to the territory: each region shows what its territorial authority's provider charges there, whichever provider the study links to it (a different link is flagged). <b>Full history</b> lists every period (the highlighted row applies today; each runs to the day before the next). <b>Latest in study</b> keeps, per provider and territory, the newest period that starts inside its regions' study timelines (3 · Load or 2 · Configure). Click a heading to sort, ◀ ▶ to move a column, type under a heading to filter (numbers take &gt;, &lt;), and tick a column to highlight it. <b>Copy table</b> copies the rows shown the way Excel does (a formatted table for Word, Outlook or Docs, and cells for Excel or Sheets) with the naming columns (${esc(BG_COLS[BG.view].filter((c) => c.naming).map((c) => c.label).join(", "))}) plus the highlighted columns, or every column when none is highlighted. Thresholds: hover ${infoI()} for what the threshold is; property-value charges are per $1 million of capital or land value.</p>`;
 };
 // filters hide rows in place (the input keeps focus); the count follows
 function bgFilter() {
@@ -290,7 +290,7 @@ document.addEventListener("input", (e) => { const t = e.target; if (t && t.datas
     const j = html.indexOf("</table></div>", i); if (j < 0) return html;
     setTimeout(() => loadBilling(), 0);   // billing rows are per region / territory
     const at = j + "</table></div>".length;
-    return html.slice(0, at) + `<h2>Billing</h2><div class="card scroll" id="bill-body">${billingTable()}</div>` + html.slice(at);
+    return html.slice(0, at) + `<h2 id="ex-billing">Billing</h2><div class="card scroll" id="bill-body">${billingTable()}</div>` + html.slice(at);
   }; }
 
 // ---------------------------------------------------------------- billing estimator (providers that publish a full tariff)

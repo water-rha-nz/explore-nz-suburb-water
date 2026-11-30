@@ -4,9 +4,9 @@
 // chart of the selected column(s): a Lorenz curve for one, a scatter for two, one point per suburb coloured by region.
 "use strict";
 const CX = { cols: new Set(jget("cx-cols", [])), sel: jget("cx-sel", []), off: new Set(jget("cx-off", [])), sort: jget("cx-sort", null), q: "", page: 0,
-  pane: "nav", about: null, chart: store.get("cx-chart", "lorenz"), housing: store.get("cx-housing", "1") === "1", open: new Set(jget("cx-open", ["src", "sub"])) };
+  pane: "nav", about: null, extra: new Set(jget("cx-extra", [])), chart: store.get("cx-chart", "lorenz"), housing: store.get("cx-housing", "1") === "1", open: new Set(jget("cx-open", ["src", "sub"])) };
 const cxSave = () => { store.set("cx-cols", JSON.stringify([...CX.cols])); store.set("cx-sel", JSON.stringify(CX.sel)); store.set("cx-off", JSON.stringify([...CX.off]));
-  store.set("cx-sort", JSON.stringify(CX.sort)); store.set("cx-chart", CX.chart); store.set("cx-housing", CX.housing ? "1" : "0"); store.set("cx-open", JSON.stringify([...CX.open])); };
+  store.set("cx-sort", JSON.stringify(CX.sort)); store.set("cx-chart", CX.chart); store.set("cx-housing", CX.housing ? "1" : "0"); store.set("cx-open", JSON.stringify([...CX.open])); store.set("cx-extra", JSON.stringify([...CX.extra])); };
 // region colours: a validated categorical palette (light / dark), assigned in the study's fixed region order; a 9th region and
 // beyond share a neutral "other" grey (identity never relies on colour alone: legend, tooltip and table carry the name)
 const CX_PAL = { light: ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"], dark: ["#3987e5", "#d95926", "#199e70", "#c98500", "#d55181", "#0ca30c", "#9085e9", "#e66767"] };
@@ -79,7 +79,24 @@ const CX_NAME = [
 ];
 
 // ---- sub-sample: the study's loaded regions, grouped by territorial authority; unticked regions are left out
-function cxRegions() { return studyRegions().map(([k, g], i) => ({ k, g, i, col: cxColour(i) })); }
+// the study's regions, then regions added from the database tree (once loaded); colours follow this fixed order
+function cxRegions() {
+  const base = studyRegions(), have = new Set(base.map(([k]) => k));
+  const extra = [...CX.extra].filter((id) => D.regions[id] && !have.has(id)).map((id) => [id, D.regions[id]]);
+  return [...base, ...extra].map(([k, g], i) => ({ k, g, i, col: cxColour(i), added: !have.has(k) }));
+}
+// every region in the database, by territorial authority, to add to (or remove from) this view; added regions load in the background
+function cxAddTreeHTML(det) {
+  const st = studyOf_ && studyOf_(), inStudy = new Set(studyRegions().map(([k]) => k)), byTA = new Map();
+  for (const r of D.index || []) { if (st && (st.ta_codes || []).includes(r.ta_code)) continue; if (!st && inStudy.has(r.id)) continue;
+    const t = (r.territorial_authorities || [])[0] || "Other"; if (!byTA.has(t)) byTA.set(t, []); byTA.get(t).push(r); }
+  if (!byTA.size) return "";
+  const btn = (r) => { const on = CX.extra.has(r.id), ok = !!D.regions[r.id], busy = on && !ok && !D.empty[r.id];
+    return `<div style="display:flex;justify-content:space-between;gap:6px;align-items:center;margin:2px 0"><span>${esc(regLabel(r.id, r.name))}${D.empty[r.id] ? ' <span class="muted">(no data yet)</span>' : busy ? ' <span class="muted">(loading…)</span>' : ""}</span>
+      <button type="button" class="btn" style="padding:0 6px;font-size:.75rem" data-cx-add="${esc(r.id)}" ${D.empty[r.id] ? "disabled" : ""}>${on ? "Remove" : "+ Add"}</button></div>`; };
+  return det("add", `<b>Add regions</b> <span class="muted">${CX.extra.size ? `${CX.extra.size} added` : "from the database"}</span>`,
+    [...byTA].sort((a, b) => a[0].localeCompare(b[0])).map(([ta, rs]) => det("a:" + ta, `${esc(ta)} <span class="muted">(${rs.length})</span>`, rs.map(btn).join(""))).join(""));
+}
 function cxRows() {
   const out = [];
   for (const { k, g, col } of cxRegions()) { if (CX.off.has(k)) continue;
@@ -103,10 +120,11 @@ function cxTreeHTML() {
   const st = studyOf_ && studyOf_();
   return `${det("src", "<b>Data sources</b>", src)}
     ${det("sub", `<b>Sub-samples</b> <span class="muted">${esc(st ? st.name : "loaded regions")}</span>`, sub + `<label style="display:flex;gap:6px;margin:6px 0 0"><input type="checkbox" id="cx-housing" ${CX.housing ? "checked" : ""}> Only suburbs with housing</label>`)}
-    <p class="small muted" style="margin-top:8px">Tick data to add columns; untick regions to leave them out. Click ⓘ on a column for where it comes from.</p>`;
+    ${cxAddTreeHTML(det)}
+    <p class="small muted" style="margin-top:8px">Tick data to add columns; untick regions to leave them out. Click ${infoI()} on a column for where it comes from.</p>`;
 }
 function cxAboutHTML() {
-  const c = CX_BY[CX.about]; if (!c) return `<p class="small muted">Click ⓘ on a column heading to see where its data comes from.</p>`;
+  const c = CX_BY[CX.about]; if (!c) return `<p class="small muted">Click ${infoI()} on a column heading to see where its data comes from.</p>`;
   const regs = cxRegions().filter((r) => !CX.off.has(r.k));
   const pulled = regs.map((r) => { const g = r.g, cells = Object.values(g.climate_cells || {}), months = cells.flatMap((x) => x.months || []).sort();
     const when = c.group === "climate" ? (months.length ? `months ${months[0]} to ${months[months.length - 1]}` : "no climate yet")
@@ -140,7 +158,7 @@ function cxTableHTML() {
   const arrow = (id) => CX.sort && CX.sort.id === id ? (CX.sort.dir > 0 ? " ▲" : " ▼") : "";
   const th = (id, label, extra = "", style = "") => `<th class="l" style="position:sticky;top:0;background:var(--panel);z-index:1;white-space:nowrap;${style}"><span data-cx-sort="${id}" style="cursor:pointer" title="Sort">${esc(label)}${arrow(id)}</span>${extra}</th>`;
   const head = CX_NAME.map((c) => th(c.id, c.label)).join("") + cols.map((c) => { const on = CX.sel.includes(c.id);
-    return th(c.id, c.label, ` <button type="button" data-cx-about="${c.id}" title="About this data" style="border:0;background:none;cursor:pointer;color:var(--accent);padding:0 2px">ⓘ</button><label title="Chart this column (up to two)" style="margin-left:2px"><input type="checkbox" data-cx-sel="${c.id}" ${on ? "checked" : ""}></label>`, on ? "box-shadow:inset 0 -3px 0 var(--accent)" : ""); }).join("");
+    return th(c.id, c.label, ` <button type="button" data-cx-about="${c.id}" title="About this data" style="border:0;background:none;cursor:pointer;color:var(--accent);padding:0 2px">${infoI()}</button><label title="Chart this column (up to two)" style="margin-left:2px"><input type="checkbox" data-cx-sel="${c.id}" ${on ? "checked" : ""}></label>`, on ? "box-shadow:inset 0 -3px 0 var(--accent)" : ""); }).join("");
   const body = show.map((x) => `<tr>${CX_NAME.map((c) => `<td class="l">${c.html(x)}</td>`).join("")}${cols.map((c) => { const v = c.get(x.s); return `<td${CX.sel.includes(c.id) ? ' style="background:var(--accent-soft)"' : ""}>${v == null || !isFinite(v) ? "–" : fmt(v, c.d)}</td>`; }).join("")}</tr>`).join("");
   return `<div class="row small" style="gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 6px">
       <input type="search" id="cx-q" placeholder="Find a suburb, territory or region…" value="${esc(CX.q)}" style="min-width:240px">
@@ -157,8 +175,8 @@ function cxChartHTML() {
   const tabs = `<div class="row small" style="gap:6px;margin-bottom:4px"><span class="muted">Chart</span><button class="btn ${CX.chart === "lorenz" ? "primary" : ""}" type="button" data-cx-chart="lorenz">Lorenz curve</button><button class="btn ${CX.chart === "scatter" ? "primary" : ""}" type="button" data-cx-chart="scatter">Scatter</button></div>`;
   if (!sel.length) return tabs + `<div class="card"><p class="small muted">No column selected. Tick the box in a column heading to chart it: one column draws a Lorenz curve, two columns a scatter (first on x, second on y).</p></div>`;
   const rows = cxFiltered(), regs = cxRegions().filter((r) => !CX.off.has(r.k));
-  const legend = `<div class="legend small" style="margin-top:4px">${regs.map((r) => `<span style="margin-right:10px;white-space:nowrap"><i style="background:${r.col};border-radius:50%"></i>${esc(regLabel(r.k, r.g.label))}</span>`).join("")}</div>`;
-  const W = 640, H = 360, L = 56, R = 12, T = 12, B = 40;
+  const legend = `<div class="legend small" style="margin-top:4px">${regs.map((r) => `<span style="margin-right:10px;white-space:nowrap"><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${r.col};margin-right:5px;vertical-align:-1px"></span>${esc(regLabel(r.k, r.g.label))}</span>`).join("")}</div>`;
+  const W = 640, H = 360, L = 56, R = 26, T = 12, B = 40;
   const pt = (x, y, x0, x1, y0, y1) => [L + (W - L - R) * (x - x0) / ((x1 - x0) || 1), T + (H - T - B) * (1 - (y - y0) / ((y1 - y0) || 1))];
   const ticks = (a, b, n = 4) => Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n);
   let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(CX.chart === "scatter" && sel.length > 1 ? `Scatter of ${sel[1].label} against ${sel[0].label}` : `Lorenz curve of ${sel[0].label}`)}" id="cx-svg" style="width:100%;height:auto">`;
@@ -196,13 +214,14 @@ function cxChartHTML() {
 }
 
 // ---- the tab
+const cxCountText = () => { const r = cxRegions(), a = r.filter((x) => x.added).length; return `(${fmt(r.reduce((t, x) => t + x.g.suburbs.length, 0))} suburbs in ${r.length} region${r.length === 1 ? "" : "s"}${a ? `, ${a} added` : ""})`; };
 const _vContextOld = V.context;
 V.context = (...a) => {
   const regs = cxRegions(), st = studyOf_ && studyOf_();
   if (!regs.length) return `<h1>6 · Context</h1><p class="lead">${st ? `No region of the study <b>${esc(st.name)}</b> is loaded yet.` : "No region is loaded yet."} Load regions on <b>1 · Overview</b> to explore their census, climate, LINZ and imagery data here.</p>`;
   let single = "";
   try { if (D.regions[region] && _vContextOld) single = _vContextOld(...a).replace(/^<h1>[^<]*<\/h1><p class="lead">[\s\S]*?<\/p>/, ""); } catch (e) { single = ""; }
-  return `<h1>6 · Context</h1><p class="lead">Census, climate, LINZ and imagery figures for every suburb in ${st ? `the study <b>${esc(st.name)}</b>` : "the loaded regions"} (${fmt(regs.reduce((t, r) => t + r.g.suburbs.length, 0))} suburbs in ${regs.length} region${regs.length === 1 ? "" : "s"}). Choose data and sub-samples on the left; tick a column to chart it.</p>
+  return `<h1>6 · Context</h1><p class="lead">Census, climate, LINZ and imagery figures for every suburb in ${st ? `the study <b>${esc(st.name)}</b>` : "the loaded regions"} <span id="cx-count">${cxCountText()}</span>. Choose data and sub-samples on the left; tick a column to chart it.</p>
     <div style="display:grid;grid-template-columns:minmax(220px,270px) minmax(0,1fr);gap:12px;align-items:start">
       <aside class="card" style="position:sticky;top:8px;max-height:calc(100vh - 24px);overflow:auto">
         <div class="row" style="gap:4px;margin-bottom:6px" role="tablist"><button class="btn ${CX.pane === "nav" ? "primary" : ""}" type="button" role="tab" aria-selected="${CX.pane === "nav"}" data-cx-pane="nav">Navigate</button><button class="btn ${CX.pane === "about" ? "primary" : ""}" type="button" role="tab" aria-selected="${CX.pane === "about"}" data-cx-pane="about">About${CX.about ? "" : ""}</button></div>
@@ -217,12 +236,16 @@ function cxRedraw(parts = ["left", "chart", "tbl"]) {
   if (parts.includes("left")) { const el = $("#cx-left"); if (el) el.innerHTML = CX.pane === "about" ? cxAboutHTML() : cxTreeHTML(); document.querySelectorAll("[data-cx-pane]").forEach((b) => { const on = b.dataset.cxPane === CX.pane; b.classList.toggle("primary", on); b.setAttribute("aria-selected", on); }); }
   if (parts.includes("chart")) { const el = $("#cx-chart"); if (el) el.innerHTML = cxChartHTML(); }
   if (parts.includes("tbl")) { const el = $("#cx-tbl"); if (el) el.innerHTML = cxTableHTML(); }
+  { const el = $("#cx-count"); if (el) el.textContent = cxCountText(); }
   document.querySelectorAll("[data-mixed]").forEach((i) => { i.indeterminate = true; });
 }
 document.addEventListener("click", (e) => {
   const t = e.target; if (!t || !t.closest || stage !== "context") return;
   const c = (sel) => t.closest(sel);
   let b;
+  if ((b = c("[data-cx-add]"))) { const id = b.dataset.cxAdd;
+    if (CX.extra.has(id)) { CX.extra.delete(id); CX.off.delete(id); } else { CX.extra.add(id); ensureRegion(id).then(() => cxRedraw()).catch((err) => toastMsg("Not loaded: " + err.message)); }
+    cxSave(); return cxRedraw(); }
   if ((b = c("[data-cx-pane]"))) { CX.pane = b.dataset.cxPane; return cxRedraw(["left"]); }
   if ((b = c("[data-cx-about]"))) { e.preventDefault(); CX.about = b.dataset.cxAbout; CX.pane = "about"; return cxRedraw(["left"]); }
   if ((b = c("[data-cx-sort]"))) { const id = b.dataset.cxSort; CX.sort = CX.sort && CX.sort.id === id ? (CX.sort.dir > 0 ? { id, dir: -1 } : null) : { id, dir: 1 }; CX.page = 0; cxSave(); return cxRedraw(["tbl"]); }

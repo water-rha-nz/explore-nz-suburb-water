@@ -859,3 +859,13 @@ These two stages replace the reference builder's Load and Allocate stages. The s
 - A header pill shows progress ("Loading study data 3 of 8: …"), then "Study data loaded" briefly; failed regions are counted with a Retry button.
 - The header region picker is now **Focus region**: it lists the study's regions with suburb counts and their loading state, and only the per-region pages use it (Imagery, Validate, Explore's region detail, Context's single-region detail). A page whose focus region isn't loaded yet shows a loaded region of the study instead of waiting. Export works on the whole study.
 - Regions are shown with their number of LINZ suburbs in brackets throughout (header, overview tables, map chips, batches, billing, summaries).
+
+## 45. UX pass and UI review harness
+
+- **Header:** no region picker. Pages that look at one region carry their own region switcher (Imagery, Validate, Explore's region detail, Context's single-region detail), listing the study's regions with suburb counts and loading state. The loading pill is short ("⟳ Loading 3/8: …", "✓ 8 regions loaded") so the header stays on one line.
+- **Overview** describes background loading. **Load** keeps queueing, batches, region refresh and download rates; the loaded data (map, regions, billing, sources) lives on Explore and Context, linked from Load.
+- **Explore** opens with its title and a sticky section menu (Data map & regions, Billing, Summary tables, Sources, Region detail), then the study overview, then the region detail.
+- **Context** can add regions beyond the study: an *Add regions* branch lists every region in the database by territorial authority (with suburb counts); added regions load in the background and join the table and chart in the next colours.
+- Region menus show suburb counts everywhere; the info icon is drawn with CSS.
+- **PRVDR per suburb:** in `nz_suburb_demographics.csv` and `nz_urban_rural.csv`, PRVDR / PROVIDER follow the suburb's own territory (M_TERRITORY): the study's acronym for that territory, else that territory's provider, else blank. Previously every suburb took its region's PRVDR, which was wrong for suburbs of a neighbouring territory.
+- **`tests/ui/harness.py`** renders every tab offline (fake Supabase client `tests/ui/fake_supabase.js`, demo data, researched charges) and screenshots them, with console errors in `errors.txt`. Options: `--study` (a study of the demo regions), `--study-ta 021` (a study of one territory, to exercise Context's Add regions), `--width`. Needs Python Playwright and Chromium with its system libraries.

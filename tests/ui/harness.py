@@ -1,0 +1,59 @@
+"""UI review harness: serves the built app (app/index.html) with a fake Supabase client and demo data, then screenshots every
+tab. Usage: python tests/ui/harness.py OUTDIR [--study] [--width 1440]. Needs Python Playwright with Chromium installed."""
+import csv, http.server, json, os, socketserver, sys, threading
+from playwright.sync_api import sync_playwright
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+OUT = sys.argv[1]; STUDY = "--study" in sys.argv; STUDY_TA = sys.argv[sys.argv.index("--study-ta") + 1].split(",") if "--study-ta" in sys.argv else None; W = int(sys.argv[sys.argv.index("--width") + 1]) if "--width" in sys.argv else 1440
+os.makedirs(OUT, exist_ok=True)
+demo = json.load(open(os.path.join(ROOT, "demo", "data", "demo.json"), encoding="utf-8"))
+TA = {"taupo": "021", "tauranga": "023"}
+regions = [dict(id=k, name=g["label"], territorial_authorities=[g.get("ta")], suburb_names=[s["name"] for s in g["suburbs"]], imagery_captures=[], status="published",
+                created_at="2026-11-01", ta_code=TA.get(k, "000"), scope=None, batch_id=1, prvdr=g.get("provider"), timeline={}) for k, g in demo["regions"].items()]
+rates = []
+for r in csv.DictReader(open(os.path.join(ROOT, "data", "water_rates_research.csv"), encoding="utf-8")):
+    if r["TA_CODE"] not in TA.values(): continue
+    n = lambda v: float(v) if v not in ("", None) else None
+    rates.append(dict(prvdr=r["PRVDR"], ta_code=r["TA_CODE"], valid_from=r["VALID_FROM"], charging_type=r["CHARGING_TYPE"], fixed_pa=n(r["FIXED_NZD_PA"]), volumetric_pa=n(r["VOLUMETRIC_NZD_PER_M3"]),
+                      threshold_lpd=n(r["THRESHOLD_L_PER_DAY"]), threshold_rule=r.get("THRESHOLD_RULE") or None, threshold_meaning=r.get("THRESHOLD_MEANING") or None, water_only=r.get("WATER_ONLY") == "yes",
+                      value_rate=n(r["VALUE_RATE_PER_DOLLAR"]), value_basis=r["VALUE_BASIS"] or None, date_est=r["CHECKED"], note=r["NOTE"], source_url=r["POLICY_URL"], website_url=r["WEBSITE_URL"],
+                      policy_url=r["POLICY_URL"], verified=r["VERIFIED"] == "yes", tariff=None, providers={"name": r["PRVDR"]}))
+FX = {"regions": demo["regions"], "delay_ms": 400, "tables": {"regions": regions, "water_rates": rates, "profiles": [{"id": "u-test", "email": "tester@example.org", "display_name": "Tester", "role": "admin", "status": "active", "created_at": "2026-01-01"}],
+      "batch_configs": [{"id": 1, "name": "Pilot study", "ta_codes": STUDY_TA or list(TA.values()), "timelines": {}, "prvdr_by_ta": {}, "scope_by_ta": {}}], "m_suburbs": [], "batches": [], "jobs": [], "job_runs": [], "providers": []},
+      "rpc": {"region_centroids": {}, "charge_gaps": [], "ta_outlines": []}}
+class H(http.server.SimpleHTTPRequestHandler):
+    def __init__(self, *a, **k): super().__init__(*a, directory=os.path.join(ROOT, "app"), **k)
+    def log_message(self, *a): pass
+    def do_GET(self):
+        if self.path.startswith("/__fixtures.json"):
+            b = json.dumps(FX).encode(); self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b); return
+        return super().do_GET()
+srv = socketserver.TCPServer(("127.0.0.1", 0), H); port = srv.server_address[1]; threading.Thread(target=srv.serve_forever, daemon=True).start()
+fake = open(os.path.join(ROOT, "tests", "ui", "fake_supabase.js"), encoding="utf-8").read()
+STAGES = ["region", "load", "allocate", "imagery", "validate", "context", "explore", "export"]
+errors = []
+with sync_playwright() as p:
+    br = p.chromium.launch(args=['--disable-gpu', '--no-zygote', '--single-process']); pg = br.new_page(viewport={"width": W, "height": 900})
+    pg.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
+    pg.on("console", lambda m: errors.append(f"console.{m.type}: {m.text}") if m.type in ("error", "warning") else None)
+    pg.route("**/supabase-js@*/**", lambda r: r.fulfill(status=200, content_type="application/javascript", body=fake))
+    pg.route("https://**", lambda r: r.abort() if "jsdelivr" not in r.request.url and "127.0.0.1" not in r.request.url else r.continue_())
+    pg.add_init_script(f"localStorage.setItem('study', '{'1' if STUDY else ''}');")
+    pg.goto(f"http://127.0.0.1:{port}/index.html"); pg.wait_for_timeout(4000)
+    errors.append("load state: " + pg.evaluate("JSON.stringify({failed: typeof SYNC === 'object' ? SYNC.failed : null, loaded: Object.keys((D || {}).regions || {}), dfailed: (D || {}).failed || null})"))
+    for i, st in enumerate(STAGES):
+        b = pg.query_selector(f'#stages [data-stage="{st}"]')
+        if not b: errors.append(f"no tab button for {st}"); continue
+        b.click(); pg.wait_for_timeout(2200)
+        pg.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}.png"), full_page=True)
+        print("shot", st, pg.evaluate("document.body.scrollHeight"))
+        if st == "context" and pg.query_selector("[data-cx-add]"):   # add a region from the database tree, tick data, chart it
+            pg.evaluate("document.querySelectorAll('#cx-left details').forEach((d) => d.open = true)")
+            pg.click("[data-cx-add]"); pg.wait_for_timeout(1500)
+            pg.evaluate("document.querySelectorAll('#cx-left details').forEach((d) => d.open = true)")
+            pg.click("[data-cx-all='census|2023']"); pg.wait_for_timeout(500)
+            el = pg.query_selector("[data-cx-sel]"); el and el.click(); pg.wait_for_timeout(500)
+            pg.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_added.png"), full_page=True)
+    br.close()
+srv.shutdown()
+open(os.path.join(OUT, "errors.txt"), "w").write("\n".join(errors))
+print(len(errors), "console errors/warnings; see errors.txt")

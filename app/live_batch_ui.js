@@ -821,7 +821,8 @@ function loadHTML() {
       ${!ready.length ? `<span class="small muted">${sel.length ? "Nothing is ready yet: validate the TAs (2.3) first." : "Select TAs in 2.1 first."}</span>` : ready.length < sel.length ? `<span class="small muted">${sel.length - ready.length} TA(s) aren't ready and won't be queued.</span>` : ""}</div>
     <div id="batch-progress">${progressLive()}</div>` : lock("editor", "Queuing batches")}</div>
   ${can("editor") ? progressHTML() + regionJobsHTML() : ""}
-  <div style="margin-top:20px">${detailedOverviewHTML()}</div>`;
+  <div class="card" style="margin-top:20px"><b>Loaded data</b><p class="small" style="margin:4px 0 8px">The study's loaded regions (data map, regions table, billing and sources) are on <b>Explore</b>; suburb-level census, climate, LINZ and imagery figures on <b>Context</b>.</p>
+    <button class="btn" type="button" data-goto-stage="explore">Open Explore →</button> <button class="btn" type="button" data-goto-stage="context">Open Context →</button></div>`;
 }
 // moved from 1 Region: refresh jobs for a region already in the database, job progress, and download rates / usage
 function regionJobsHTML() {
