@@ -372,6 +372,30 @@ async function cogDraw(u, bb, W, H, ctx) {
   return { r, w, h, dx, dy };
 }
 const ringsOf = (c) => !Array.isArray(c) ? [] : typeof (c[0] || [])[0] === "number" ? [c] : c.flatMap(ringsOf);
+// a step that takes too long fails instead of leaving the labeller waiting
+const withTimeout = (pr, ms, what) => Promise.race([pr, new Promise((_, rej) => setTimeout(() => rej(new Error(`${what} took longer than ${ms / 1000} s`)), ms))]);
+// tiles of the item's capture that cover its chip (an item near a tile edge, or a tile that can't be read): item_tiles RPC
+const ITEM_TILES = {};
+const itemTiles = (it) => ITEM_TILES[it.id] || (ITEM_TILES[it.id] = q(sb.rpc("item_tiles", { p_item: it.id })).then((r) => (r || []).map((x) => x.cog_url)).catch(() => []));
+// draw the chip from the item's own tile, then from neighbouring tiles where the chip isn't fully covered; one retry per tile
+async function chipDraw(it, bb, S, ctx) {
+  let err = null;
+  const attempt = async (u) => {
+    for (let k = 0; k < 2; k++) {
+      try { return await withTimeout(cogDraw(u, bb, S, S, ctx), 30000, "Reading the imagery tile"); }
+      catch (e) { err = e; delete COGS[u]; console.warn("chip read failed", it.id, e && e.message); }
+    }
+    return null;
+  };
+  let got = it.cog_url ? await attempt(it.cog_url) : null;
+  const full = got && got.dx <= 0 && got.dy <= 0 && got.dx + got.w >= S - 1 && got.dy + got.h >= S - 1;
+  if (!full) for (const u of await itemTiles(it)) if (u !== it.cog_url) { const g = await attempt(u); if (g && !got) got = g; }
+  if (!got) throw err || new Error("no imagery tile of this capture covers the item");
+  return got;
+}
+// chips read ahead while the labeller works (cached per item)
+const CHIPS = {};
+const getChip = (it) => CHIPS[it.id] || (CHIPS[it.id] = cogChip(it).catch((e) => { delete CHIPS[it.id]; throw e; }));
 // a labelling chip from the public tile: section outline in yellow, the candidate circled in red (pools), or vegetation in green
 // (gardens: NDVI above the capture's threshold, as the worker measures it)
 async function cogChip(it) {
@@ -381,7 +405,7 @@ async function cogChip(it) {
   const bb = [cx - half, cy - half, cx + half, cy + half], S = 360;
   const mk = () => { const c = document.createElement("canvas"); c.width = c.height = S; return c; };
   const cv = mk(), ctx = cv.getContext("2d"); ctx.fillStyle = "#222"; ctx.fillRect(0, 0, S, S);
-  const got = await cogDraw(it.cog_url, bb, S, S, ctx); if (!got) throw new Error("the item lies outside its imagery tile");
+  const got = await chipDraw(it, bb, S, ctx);
   const px = (x, y) => [(x - bb[0]) / (bb[2] - bb[0]) * S, (bb[3] - y) / (bb[3] - bb[1]) * S];
   const outline = (c) => { c.save(); c.strokeStyle = "#ffd400"; c.lineWidth = 2; for (const rg of rings) { c.beginPath(); rg.forEach((p, i) => { const [a, b] = px(p[0], p[1]); i ? c.lineTo(a, b) : c.moveTo(a, b); }); c.closePath(); c.stroke(); } c.restore(); };
   let veg = null;
@@ -399,6 +423,8 @@ async function cogChip(it) {
 }
 
 async function startLabelling() {
+  const el0 = $("#label-panel"); if (el0) el0.innerHTML = `<p class="small muted">Loading labelling items…</p>`;
+  loadGeoTIFF().catch(() => {});
   const cap = R().capture_id, cols = "id,task,grp,chip_path,tool_verdict,x,y,cog_url,outline,capture_id";
   // items sampled by the worker for this region; earlier (pilot) items are found by capture
   let items = await q(sb.from("validation_items").select(cols).eq("region_id", region).order("id"));
@@ -406,7 +432,7 @@ async function startLabelling() {
   const capIds = [...new Set(items.map((i) => i.capture_id).filter(Boolean))];
   const calib = capIds.length ? Object.fromEntries((await q(sb.from("imagery_captures").select("id,calibration").in("id", capIds))).map((c) => [c.id, c.calibration || {}])) : {};
   items.forEach((i) => { i.cal = calib[i.capture_id]; });
-  const mine = await q(sb.from("validation_labels").select("item_id").eq("user_id", SESSION.user.id));
+  const mine = await inChunks(items.map((i) => i.id), 200, (c) => q(sb.from("validation_labels").select("item_id").eq("user_id", SESSION.user.id).in("item_id", c)));
   const done = new Set(mine.map((m) => m.item_id));
   LIVE.labelQueue = items.filter((i) => !done.has(i.id)); LIVE.labelPos = 0; LIVE.labelling = true; LIVE.total = items.length;
   await showLabel();
@@ -423,10 +449,11 @@ async function showLabel() {
   if (it.chip_path) { img = await chipUrl(it.chip_path); img2 = it.task === "garden" ? await chipUrl(it.chip_path.replace(/\.jpg$/, "_veg.jpg")).catch(() => null) : null; }
   else {
     el.innerHTML = `<p class="small muted">Reading imagery for item #${it.id} from the public LINZ tile…</p>`;
-    try { const c = await cogChip(it); img = c.img; img2 = c.veg; }
+    try { const c = await getChip(it); img = c.img; img2 = c.veg; }
     catch (e) { el.innerHTML = `<p class="small">Couldn't read the imagery for item #${it.id}: ${esc(e.message)}.</p><p><button class="btn" type="button" id="label-skip">Skip this item</button> <button class="btn" type="button" id="start-label">Try again</button></p>`; return; }
     if (LIVE.labelQueue[LIVE.labelPos] !== it) return;   // moved on while loading
   }
+  for (const n of LIVE.labelQueue.slice(LIVE.labelPos + 1, LIVE.labelPos + 3)) if (!n.chip_path) getChip(n).catch(() => {});
   const keys = KEYMAP[it.task];
   el.innerHTML = `<p class="small muted">${LIVE.total - LIVE.labelQueue.length + LIVE.labelPos} of ${LIVE.total} labelled by you · ${esc(it.task)} item #${it.id}${it.task === "pool" ? " · candidate in the red circle" : " · section in yellow; green = measured vegetation"}</p>
     <div class="grid ${img2 ? "g2" : ""}" style="max-width:${img2 ? 720 : 380}px"><div style="position:relative"><img src="${img}" alt="Validation chip" style="width:100%;border-radius:8px;display:block">${it.task === "pool" ? '<span style="position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border:2px solid #ff3b30;border-radius:50%"></span>' : ""}</div>

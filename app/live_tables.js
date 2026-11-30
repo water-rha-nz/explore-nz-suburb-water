@@ -168,3 +168,39 @@ document.addEventListener("input", (e) => {
   const c = $("#est-card"); if (c) c.outerHTML = estimatorHTML();
 });
 document.addEventListener("change", (e) => { if (e.target && (e.target.id === "est-met" || e.target.id === "est-city")) e.target.dispatchEvent(new Event("input", { bubbles: true })); });
+
+// ---- 4 · Imagery: the per-suburb table is sortable (click a heading) and filterable (suburb name, pools)
+const ITB = { sort: store.get("itb-sort", "name"), dir: +store.get("itb-dir", "1"), q: "", pools: store.get("itb-pools", "all") };
+const ITB_COLS = [["name", "Suburb"], ["sections", "Sections"], ["pools", "Pools"], ["PercPool", "% with pool", 1], ["PoolArea", "Median pool m²", 1], ["Footprint", "Median roof m²"],
+  ["Unbuilt", "Median unbuilt m²"], ["GardSize", "Median garden m²"], ["GardPct", "% vegetated", 1], ["ImperviousProxy", "Impervious proxy m²"]];
+function imageryTableHTML() {
+  const g = R(), subs = g.suburbs.filter(resident), sel = subs.find((s) => s.linz_id == store.get("sub-" + region)) || subs[0];
+  const num = (v) => v == null || v === "" || isNaN(+v) ? null : +v;
+  const rows = subs.slice().sort((a, b) => {
+    if (ITB.sort === "name") return ITB.dir * String(a.name).localeCompare(String(b.name));
+    const x = num(a[ITB.sort]), y = num(b[ITB.sort]); if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1; return ITB.dir * (x - y); });
+  const head = ITB_COLS.map(([k, l]) => `<th class="${k === "name" ? "l" : ""}" data-itb-sort="${k}" style="cursor:pointer;white-space:nowrap" title="Sort">${esc(l)}${ITB.sort === k ? (ITB.dir > 0 ? " ▲" : " ▼") : ""}</th>`).join("");
+  const body = rows.map((s) => `<tr data-sel="${s.linz_id}" data-itb-name="${esc(String(s.name).toLowerCase())}" data-itb-pools="${+s.pools > 0 ? 1 : 0}" style="cursor:pointer${s === sel ? ";background:var(--accent-soft)" : ""}">${ITB_COLS.map(([k, , d]) =>
+    k === "name" ? `<td class="l">${esc(s.name)}</td>` : `<td>${fmt(s[k], d || 0)}</td>`).join("")}</tr>`).join("");
+  return `<div class="row small" style="gap:10px;flex-wrap:wrap;margin:6px 0"><label>Filter suburbs <input type="search" id="itb-q" placeholder="name contains…" value="${esc(ITB.q)}"></label>
+    <label>Show <select id="itb-pools"><option value="all" ${ITB.pools === "all" ? "selected" : ""}>all suburbs</option><option value="with" ${ITB.pools === "with" ? "selected" : ""}>with pools</option><option value="without" ${ITB.pools === "without" ? "selected" : ""}>without pools</option></select></label>
+    <span class="muted" id="itb-count"></span><span class="muted">Click a heading to sort.</span></div>
+    <div class="card scroll" style="max-height:560px"><table id="itb"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+}
+function itbFilter() {
+  const t = $("#itb"); if (!t) return; let n = 0, all = 0;
+  for (const tr of t.tBodies[0].rows) { all++;
+    const ok = (!ITB.q || tr.dataset.itbName.includes(ITB.q.toLowerCase())) && (ITB.pools === "all" || (ITB.pools === "with") === (tr.dataset.itbPools === "1"));
+    tr.style.display = ok ? "" : "none"; if (ok) n++; }
+  const c = $("#itb-count"); if (c) c.textContent = `${n} of ${all} suburbs`;
+}
+{ const fx = V.imagery; if (fx) V.imagery = (...a) => {
+    const html = fx(...a), i = html.indexOf('<div class="card scroll"><table><thead><tr><th>Suburb</th><th>Sections</th><th>Pools</th>');
+    if (i < 0) return html;
+    const j = html.indexOf("</table></div>", i) + "</table></div>".length;
+    setTimeout(itbFilter, 0);
+    return html.slice(0, i) + imageryTableHTML() + html.slice(j); }; }
+document.addEventListener("click", (e) => { const h = e.target && e.target.closest && e.target.closest("[data-itb-sort]"); if (!h) return;
+  const k = h.dataset.itbSort; ITB.dir = ITB.sort === k ? -ITB.dir : (k === "name" ? 1 : -1); ITB.sort = k; store.set("itb-sort", k); store.set("itb-dir", String(ITB.dir)); render(); });
+document.addEventListener("input", (e) => { if (e.target && e.target.id === "itb-q") { ITB.q = e.target.value; itbFilter(); } });
+document.addEventListener("change", (e) => { if (e.target && e.target.id === "itb-pools") { ITB.pools = e.target.value; store.set("itb-pools", ITB.pools); itbFilter(); } });
