@@ -114,11 +114,12 @@ function rgChunks(full, side) { const x0 = full[0], x1 = full[0] + full[2], y0 =
   for (let x = x0; x < x1; x += side) for (let y = y0; y < y1; y += side) out.push([x, y, Math.min(x + side, x1), Math.min(y + side, y1)]); return out; }
 async function rgLoadPools(k) {
   const d = rgData(k); if (d.pools || d.busy.pools) return; d.busy.pools = true;
-  try { const pools = new Map(), greens = [];
-    for (const c of rgChunks(d.full, 1500)) { const r = await q(sb.rpc("map_items", { p_region: k, p_x0: c[0], p_y0: c[1], p_x1: c[2], p_y1: c[3] })) || {};
-      for (const p of r.pools || []) pools.set(p.id, p); greens.push(...(r.greens || [])); }
-    d.pools = [...pools.values()]; d.greens = greens; }
-  catch (e) { d.pools = []; d.greens = []; d.err.any = "Pools unavailable: " + e.message; }
+  // one indexed query per layer (region_pools, region_gardens); pools first so a slow garden query can't hold them up
+  try { d.pools = ((await q(sb.rpc("region_pools", { p_region: k }))) || []).map(([id, x, y, area]) => ({ id, x, y, area })); }
+  catch (e) { d.pools = []; d.err.any = "Pools unavailable: " + e.message; }
+  if (k === RGV.k) rgRedraw();
+  try { d.greens = ((await q(sb.rpc("region_gardens", { p_region: k }))) || []).map(([id, x, y, veg]) => ({ id, x, y, veg })); }
+  catch (e) { d.greens = []; d.err.any = (d.err.any ? d.err.any + "; " : "") + "Gardens unavailable: " + e.message; }
   d.busy.pools = false; if (k === RGV.k) rgRedraw();
 }
 // a small worker pool for image jobs, with progress shown on the button
