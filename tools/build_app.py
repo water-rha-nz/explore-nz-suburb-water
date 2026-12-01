@@ -17,7 +17,7 @@ REPL = [
     ('<a class="small" href="../" title="The live app, with Google sign-in">Live app</a>\n', ''),
     ('$("#signin").addEventListener("click", () => { if (user) { user = null; store.set("user", "null"); render(); } else $("#signin-dlg").showModal(); });', '/* live: sign-in handled by live.js */'),
     ('if (t.id === "queue") {', 'if (t.id === "queue-sim") {'),
-    ("<title>Explore NZ Suburb Water</title>", "<title>NZ Suburb Water Profiles</title>"),
+    ("<title>Explore NZ Suburb Water</title>", '<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Cpath d=%27M8 1C8 1 3 7 3 10a5 5 0 0 0 10 0C13 7 8 1 8 1z%27 fill=%27%232a78d6%27/%3E%3C/svg%3E">\n<title>NZ Suburb Water Profiles</title>'),
     ('<tr><td>Status</td><td><span class="tag ok">published</span></td></tr>', '<tr><td>Status</td><td>${g.status === "published" ? \'<span class="tag ok">published</span>\' : `<span class="tag warn">${esc(g.status || "draft")}</span>`}</td></tr>'),
     ('app: "explore-nz-suburb-water demo"', 'app: "NZ Suburb Water Profiles (live)"'),
     ('<span class="brand">Explore NZ Suburb Water</span>', '<span class="brand">NZ Suburb Water Profiles</span>'),
