@@ -93,6 +93,14 @@ def _wfs(client, service, base, layer, cql=None, bbox=None):
     return gpd.GeoDataFrame.from_features(feats, crs=4326).to_crs(2193)
 
 
+def _ensure_cols(gdf, cols):
+    """An empty WFS download comes back without attribute columns; add the ones a step uses (empty)."""
+    for c in cols:
+        if c not in gdf.columns:
+            gdf[c] = pd.Series(dtype="object")
+    return gdf
+
+
 def _q(names):
     return ",".join("'" + n.replace("'", "''") + "'" for n in names)
 
@@ -173,12 +181,20 @@ def linz(con, client, region, log):
     area = sub.union_all()
 
     par = _wfs(client, "linz_wfs", LINZ, 50772, bbox=bbox)
+    # an empty download has no columns: give it the ones used below. LINZ counted the features first (counts): an empty answer where
+    # it counts some is an incomplete response (throttling), retried in the next run instead of storing the area as empty
+    if par.empty and (counts[0] or 0) > 0:
+        raise Continue(f"LINZ sent no parcels for this part although it counts {counts[0]:,}: the download is retried in the next run")
+    par = _ensure_cols(par, ["id", "parcel_intent", "appellation", "survey_area", "titles"])
     par = par[par.parcel_intent.isin(RES_INTENTS)]
     par["geometry"] = par.geometry.make_valid()
     pts = par.copy(); pts["geometry"] = par.representative_point()
     j = gpd.sjoin(pts, sub[["id", "geometry"]].rename(columns={"id": "suburb_id"}), predicate="within")
     par = par.loc[j.index].assign(suburb_id=j["suburb_id"].values)
     bl = _wfs(client, "linz_wfs", LINZ, 101290, bbox=bbox)
+    if bl.empty and (counts[1] or 0) > 0:
+        raise Continue(f"LINZ sent no buildings for this part although it counts {counts[1]:,}: the download is retried in the next run")
+    bl = _ensure_cols(bl, ["building_id", "capture_source_id"])
     bl["geometry"] = bl.geometry.make_valid()
     bl = bl[bl.intersects(area)].explode(index_parts=False)
     bl = bl[bl.geometry.geom_type == "Polygon"]
