@@ -900,3 +900,12 @@ These two stages replace the reference builder's Load and Allocate stages. The s
 - **Request again** opens a Yes / No dialog; Yes (editors) queues a refresh job per region: LINZ `linz → publish`, imagery `imagery_index → imagery → model → publish`, census `census → publish`, climate `climate → publish`. Jobs are followed on 3 · Load.
 - **Billing scope:** Billing lists the regions shown in Explore (loaded) by default; *Show all regions* adds the study's other regions (or every region when no study is chosen) and reloads the charges.
 - **Region pools and gardens in one query each** (migration 0075): `region_pools(region)` and `region_gardens(region)` return compact arrays (`[id, x, y, area]`, `[section id, x, y, vegetated m²]`) using the sections-by-region and candidates-by-section indexes; the region map loads pools first, then gardens. Querying `map_items` over many 1.5 km boxes timed out on larger regions. A spatial index on pool locations speeds up `map_items`.
+
+## 49. Region map: shading, density, scope, themes
+
+- **Shading** (next to *Map shows*): quantiles (5 classes), equal intervals, log scale or continuous, with a matching legend. *Map shows* gains *Pool density (pools per km²)* and *Pools per 100 sections* for the region map.
+- **Colour schemes follow the statistic** (single-hue ramps): gardens green, pools blue, rain / ET₀ blue-teal, temperature orange-red, census purple, property (sections, roofs, unbuilt) brown. With a garden statistic the map draws gardens as green dots (at every zoom) instead of pools; otherwise pools as blue dots.
+- **Pool dot size** is inversely proportional to the suburb's pool density: √(region median ÷ suburb density), within 0.5× to 2× (each pool's suburb found once by point-in-polygon).
+- **Load scope:** *Load images for* All suburbs / Suburbs in view / Chosen suburbs (a checklist, saved per region). The image buttons load only what's missing in that scope; Show / Hide appears once the scope is loaded.
+- **Paged loading** (migration 0076): `region_pools_page` / `region_gardens_page` return keyset pages of up to 4,000 (gardens aggregate per section before taking centroids), so no single statement runs long.
+- **Suburb metadata → map:** clicking a row zooms the region map to that suburb and outlines it.
