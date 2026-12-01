@@ -1005,8 +1005,8 @@ const KEYMAP = { pool: { ArrowLeft: "not_pool", ArrowUp: "water", ArrowDown: "un
 const KEYTXT = { not_pool: "Not pool", water: "Water, not pool", unknown: "Unknown", pool: "Pool", over: "Too much garden", about_right: "About right", under: "Too little garden" };
 // ---- imagery in the browser: LINZ RGB+NIR tiles are public Cloud-Optimised GeoTIFFs that allow cross-site range reads, so chips
 // and full-zoom imagery are cut here from the public tiles (geotiff.js, pinned and integrity-checked, loaded only when needed)
-const GEOTIFF_URL = "https://cdn.jsdelivr.net/npm/geotiff@2.1.3/dist-browser/geotiff.js";
-const GEOTIFF_SRI = "sha384-m5adk5PRgt3JjiYbYoG8oXxc3EgRFKc1aCBgKzyxqxnbYpdiAMlHkR0gVDp03Q/H";
+const GEOTIFF_URL = "https://cdn.jsdelivr.net/npm/geotiff@3.0.5/dist-browser/geotiff.js";
+const GEOTIFF_SRI = "sha384-QchpYxK+DqZYCChtK4SebrECTZEIQ0ahLhme9vwraN6KNxOGwtS66BG72wo1HQDN";
 let GTP = null; const COGS = {};
 // LINZ RGB+NIR tiles are Zstandard-compressed (TIFF compression 50000), which geotiff.js 2.1.3 doesn't decode itself:
 // fzstd (pinned and integrity-checked) is registered as its decoder
