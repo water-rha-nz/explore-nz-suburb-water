@@ -383,6 +383,14 @@ const loadGeoTIFF = () => GTP || (GTP = Promise.all([loadScript(GEOTIFF_URL, GEO
   if (!G.__zstd) { class Zstd extends G.BaseDecoder { decodeBlock(buf) { return window.fzstd.decompress(new Uint8Array(buf)).buffer; } }
     G.addDecoder(50000, () => Promise.resolve(Zstd)); G.__zstd = true; }
   return G; }).catch((e) => { GTP = null; throw e; }));
+// Tile reads are HTTP range requests, several at once on the same tile (region loaders, sharpening). Chrome can fail a range
+// request it tries to serve through its HTTP cache (net::ERR_CACHE_OPERATION_NOT_SUPPORTED), so tile reads bypass that
+// cache; geotiff.js keeps its own block cache. Only requests for .tif/.tiff with a Range header are changed.
+{ const _fetch = window.fetch.bind(window);
+  window.fetch = (input, init) => { try { const url = typeof input === "string" ? input : (input && input.url) || "", h = init && init.headers;
+      const ranged = h && (h instanceof Headers ? h.has("Range") : Object.keys(h).some((k) => k.toLowerCase() === "range"));
+      if (ranged && /\.tiff?(\?|$)/i.test(url)) init = { ...init, cache: "no-store" }; } catch (_) { /* leave the request as it was */ }
+    return _fetch(input, init); }; }
 const cogOpen = (u) => COGS[u] || (COGS[u] = loadGeoTIFF().then((G) => G.fromUrl(u)).then(async (t) => ({ t, bb: (await t.getImage()).getBoundingBox() }))
   .catch((e) => { delete COGS[u]; throw e; }));
 // read the part of tile u inside bb (NZTM [x0,y0,x1,y1]) at the canvas scale of a W x H view of bb; draws into ctx and returns bands

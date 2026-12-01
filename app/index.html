@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Cpath d=%27M8 1C8 1 3 7 3 10a5 5 0 0 0 10 0C13 7 8 1 8 1z%27 fill=%27%232a78d6%27/%3E%3C/svg%3E">
 <title>NZ Suburb Water Profiles</title>
 <meta name="description" content="NZ Suburb Water Profiles: suburb-level data for residential water-demand analysis in Aotearoa New Zealand (pools, gardens, sections, census, climate, water charges).">
 <style>
@@ -1021,6 +1022,14 @@ const loadGeoTIFF = () => GTP || (GTP = Promise.all([loadScript(GEOTIFF_URL, GEO
   if (!G.__zstd) { class Zstd extends G.BaseDecoder { decodeBlock(buf) { return window.fzstd.decompress(new Uint8Array(buf)).buffer; } }
     G.addDecoder(50000, () => Promise.resolve(Zstd)); G.__zstd = true; }
   return G; }).catch((e) => { GTP = null; throw e; }));
+// Tile reads are HTTP range requests, several at once on the same tile (region loaders, sharpening). Chrome can fail a range
+// request it tries to serve through its HTTP cache (net::ERR_CACHE_OPERATION_NOT_SUPPORTED), so tile reads bypass that
+// cache; geotiff.js keeps its own block cache. Only requests for .tif/.tiff with a Range header are changed.
+{ const _fetch = window.fetch.bind(window);
+  window.fetch = (input, init) => { try { const url = typeof input === "string" ? input : (input && input.url) || "", h = init && init.headers;
+      const ranged = h && (h instanceof Headers ? h.has("Range") : Object.keys(h).some((k) => k.toLowerCase() === "range"));
+      if (ranged && /\.tiff?(\?|$)/i.test(url)) init = { ...init, cache: "no-store" }; } catch (_) { /* leave the request as it was */ }
+    return _fetch(input, init); }; }
 const cogOpen = (u) => COGS[u] || (COGS[u] = loadGeoTIFF().then((G) => G.fromUrl(u)).then(async (t) => ({ t, bb: (await t.getImage()).getBoundingBox() }))
   .catch((e) => { delete COGS[u]; throw e; }));
 // read the part of tile u inside bb (NZTM [x0,y0,x1,y1]) at the canvas scale of a W x H view of bb; draws into ctx and returns bands
