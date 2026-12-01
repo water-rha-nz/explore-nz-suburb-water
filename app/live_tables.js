@@ -76,7 +76,7 @@ document.addEventListener("click", async (e) => {
 const BILL = { rows: null, key: "" };
 function billRegions() {
   const st = studyOf_ && studyOf_();
-  return (D.index || []).filter((r) => !st || (st.ta_codes || []).includes(r.ta_code)).map((r) => {
+  return (D.index || []).filter((r) => (!st || (st.ta_codes || []).includes(r.ta_code)) && (BG.all || D.regions[r.id])).map((r) => {
     const ta = (BATCH.tas || []).find((t) => t.code === r.ta_code) || {};
     return { id: r.id, name: regLabel(r.id, r.name || r.id), ta_code: r.ta_code, ta_name: ta.name || r.ta_code || "", prvdr: ((D.regions || {})[r.id] || {}).provider || r.prvdr || (ta.prvdrs || [])[0] || "" };
   });
@@ -122,7 +122,7 @@ function thresholdCell(r) {
 // Billing as an interactive table (docs/SPEC.md section 42): full history, or the latest period inside the study's timelines per
 // provider and territory; columns can be sorted, moved, filtered and highlighted; Copy puts the shown rows on the clipboard as
 // tab-separated text with the naming columns plus the highlighted columns (all columns when none is highlighted).
-const BG = { view: store.get("bg-view", "full"), sort: jget("bg-sort", null), filt: {}, hi: new Set(jget("bg-hi", [])), order: { full: jget("bg-order-full", null), latest: jget("bg-order-latest", null) } };
+const BG = { all: store.get("bg-all", "0") === "1", view: store.get("bg-view", "full"), sort: jget("bg-sort", null), filt: {}, hi: new Set(jget("bg-hi", [])), order: { full: jget("bg-order-full", null), latest: jget("bg-order-latest", null) } };
 const bgSave = () => { store.set("bg-view", BG.view); store.set("bg-sort", JSON.stringify(BG.sort)); store.set("bg-hi", JSON.stringify([...BG.hi])); store.set("bg-order-full", JSON.stringify(BG.order.full)); store.set("bg-order-latest", JSON.stringify(BG.order.latest)); };
 // a region's study window: its own timeline (3 · Load), else the study's timeline for its territory (2 · Configure), else open
 function studyWindow(id) {
@@ -221,6 +221,7 @@ let billingTable = function () {
   return `<div class="row small" style="gap:10px;flex-wrap:wrap;align-items:center;margin:4px 0 6px">
       <span>View <select id="bg-view"><option value="full" ${BG.view === "full" ? "selected" : ""}>Full history (every period, per region)</option><option value="latest" ${BG.view === "latest" ? "selected" : ""}>Latest in study (per provider and territory)</option></select></span>
       <button class="btn primary" type="button" id="bg-copy" title="Copies the rows shown: the naming columns plus the highlighted columns (all columns when none is highlighted)">Copy table</button>
+      <label title="By default only the regions shown in Explore; tick to add the study's other regions (or every region, with no study)"><input type="checkbox" id="bg-all" ${BG.all ? "checked" : ""}> Show all regions</label>
       <button class="btn" type="button" id="bg-reset" title="Clear filters, sorting, highlights and column order">Reset</button>
       <span class="muted" id="bg-count"></span></div>
     <table id="bg-table"><thead><tr>${head}</tr><tr>${filt}</tr></thead><tbody>${body}</tbody></table>
@@ -282,6 +283,7 @@ document.addEventListener("change", (e) => {
   const t = e.target; if (!t) return;
   if (t.dataset && t.dataset.bgHi) { if (t.checked) BG.hi.add(t.dataset.bgHi); else BG.hi.delete(t.dataset.bgHi); bgSave(); return bgRedraw(); }
   if (t.id === "bg-view") { BG.view = t.value; BG.sort = null; BG.filt = {}; bgSave(); return bgRedraw(); }
+  if (t.id === "bg-all") { BG.all = t.checked; store.set("bg-all", BG.all ? "1" : "0"); const el = $("#bill-body"); if (el) el.innerHTML = `<p class="small muted">Loading charges…</p>`; return loadBilling(); }
 });
 document.addEventListener("input", (e) => { const t = e.target; if (t && t.dataset && t.dataset.bgFilt) { BG.filt[t.dataset.bgFilt] = t.value; bgFilter(); } });
 { const _dov = detailedOverviewHTML;
