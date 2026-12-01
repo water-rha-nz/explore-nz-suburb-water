@@ -24,7 +24,7 @@ async function chipWorker() {
   MAPV.pchipBusy = true; let n = 0;
   while (MAPV.pchipQ.length) { const { p, onDone } = MAPV.pchipQ.shift();
     try { const u = await tileFor(+p.x, +p.y); if (!u) { MAPV.pchips[p.id] = null; continue; }
-      const S = 96, cv = document.createElement("canvas"); cv.width = cv.height = S; const ctx = cv.getContext("2d"); ctx.fillStyle = "#222"; ctx.fillRect(0, 0, S, S);
+      const S = 192, cv = document.createElement("canvas"); cv.width = cv.height = S; const ctx = cv.getContext("2d"); ctx.fillStyle = "#222"; ctx.fillRect(0, 0, S, S);
       const got = await cogDraw(u, [+p.x - 12, +p.y - 12, +p.x + 12, +p.y + 12], S, S, ctx); MAPV.pchips[p.id] = got ? cv.toDataURL("image/jpeg", 0.85) : null; }
     catch (e) { MAPV.pchips[p.id] = null; }
     if (++n % 4 === 0 || !MAPV.pchipQ.length) onDone && onDone(); }
@@ -216,7 +216,8 @@ async function selectItem(task, id) {
   selRedraw();
   const i = SELV.info; if (!i) return;
   try { if (task === "pool") { const p = { id: i.id, x: i.x, y: i.y }; if (MAPV.pchips[p.id] === undefined) await new Promise((ok) => { queueChip(p, () => {}); const w = () => MAPV.pchips[p.id] !== undefined ? ok() : setTimeout(w, 150); w(); }); SELV.chip = MAPV.pchips[p.id] ? { img: MAPV.pchips[p.id] } : { none: true }; }
-    else { const u = await tileFor(+i.x, +i.y); SELV.chip = u ? await cogChip({ task: "garden", x: i.x, y: i.y, cog_url: u, outline: null, cal: {} }) : { none: true }; } } catch (e) { SELV.chip = { none: true }; }
+    else { const u = await tileFor(+i.x, +i.y); SELV.chip = u ? await cogChip({ task: "garden", x: i.x, y: i.y, cog_url: u, outline: null, cal: {} }) : { none: true };
+      if (SELV.chip && SELV.chip.img) { const d = rgData(i.region_id || RGV.k); d.gchips = d.gchips || {}; d.gchips[i.id] = { img: SELV.chip.img, veg: SELV.chip.veg, bb: [+i.x - 20, +i.y - 20, +i.x + 20, +i.y + 20] }; } } } catch (e) { SELV.chip = { none: true }; }
   selRedraw();
 }
 function itemPaneHTML() {
@@ -274,7 +275,11 @@ rgnLayers = function (svg, box) {
   const bb = [box[0], -(box[1] + box[3]), box[0] + box[2], -box[1]]; let h = "";
   if (px < 0.6 || (d.loaded.veg && RGV.show.veg)) for (const gr of (d.greens || [])) { if (gr.id == null || gr.x < bb[0] || gr.x > bb[2] || gr.y < bb[1] || gr.y > bb[3]) continue;
     h += `<rect data-sel="garden|${gr.id}" style="cursor:pointer" x="${gr.x - 3 * px}" y="${-gr.y - 3 * px}" width="${6 * px}" height="${6 * px}" fill="${PRES.green[1]}" stroke="#fff" stroke-width="${1 * px}" transform="rotate(45 ${gr.x} ${-gr.y})"><title>Garden ≈ ${fmt(gr.veg)} m²: click for details</title></rect>`; }
+  // garden chips cut for the item pane stay on the map (with the vegetation overlay when garden area is shown)
+  let gimg = ""; for (const c of Object.values(d.gchips || {})) { if (c.bb[2] < bb[0] || c.bb[0] > bb[2] || c.bb[3] < bb[1] || c.bb[1] > bb[3]) continue;
+    gimg += `<image href="${RGV.show.veg && c.veg ? c.veg : c.img}" x="${c.bb[0]}" y="${-c.bb[3]}" width="${c.bb[2] - c.bb[0]}" height="${c.bb[3] - c.bb[1]}" preserveAspectRatio="none" style="pointer-events:none"/>`; }
   const s = SELV.sel && SELV.info; if (s) h += `<circle cx="${s.x}" cy="${-s.y}" r="${10 * px}" fill="none" stroke="#e34948" stroke-width="${3 * px}" style="pointer-events:none"/>`;
+  if (gimg) g.insertAdjacentHTML("afterbegin", gimg);
   g.insertAdjacentHTML("afterbegin", h);
 };
 // Validate: the same region map with the selected item beside it
