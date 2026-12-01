@@ -4783,8 +4783,24 @@ async function rgRun(k, kind, items, fn, n = 3) {
   const work = async () => { while (i < items.length) { const it = items[i++]; try { await fn(it); } catch (e) { /* this item stays empty */ } d.prog[kind] = [++done, items.length]; if (done % 3 === 0 && k === RGV.k) rgSoon(); } };
   await Promise.all(Array.from({ length: n }, work)); d.busy[kind] = false; if (k === RGV.k) rgRedraw();
 }
+// the region's tiles: those the imagery step indexed (tiles holding residential sections) plus every other tile of the same capture
+// on the LINZ sheet grid that covers the region's extent (water, reserves, farmland), derived from the indexed tiles' base address
+// and scale. A grid position with no file in the capture is skipped (marked absent, not counted as missing).
+function gridTiles(full, sample) {
+  const m = /^(.*\/)([A-Z]{2})(\d{2})_(\d+)_(\d+)\.tiff?$/i.exec(sample.cog_url || ""); if (!m) return [];
+  const base = m[1], sc = +m[4], digits = m[5].length >> 1, w = 0.48 * sc, ht = 0.72 * sc, ext = /\.tif$/i.test(sample.cog_url) ? ".tif" : ".tiff";
+  const X0 = full[0], X1 = full[0] + full[2], Y0 = -(full[1] + full[3]), Y1 = -full[1], out = [];
+  for (let x = Math.floor((X0 - 988000) / w) * w + 988000; x < X1; x += w) for (let y = Math.ceil((Y1 - 6234000) / ht) * ht + 6234000; y > Y0; y -= ht) {
+    const c = Math.floor((x + 1 - 988000) / 24000), r = Math.floor((6234000 - (y - 1)) / 36000), cc = Math.round((x - 988000 - c * 24000) / w) + 1, rr = Math.round((6234000 - r * 36000 - y) / ht) + 1;
+    if (r < 0 || r >= SHEET_ROWS.length || c < 0) continue;
+    const id = `${SHEET_ROWS[r]}${String(c).padStart(2, "0")}_${sc}_${String(rr).padStart(digits, "0")}${String(cc).padStart(digits, "0")}`, bb = tileBoxJS(id);
+    if (bb) out.push({ id, bb, url: base + id + ext, derived: true }); }
+  return out;
+}
 async function rgTiles(k) { const d = rgData(k); if (!d.tiles) { const f = d.full, bb = [f[0], -(f[1] + f[3]), f[0] + f[2], -f[1]];
-    d.tiles = (await regionTiles(k)).filter((t) => t.bb[0] < bb[2] && t.bb[2] > bb[0] && t.bb[1] < bb[3] && t.bb[3] > bb[1]).map((t) => ({ id: t.tile_id, bb: t.bb, url: t.cog_url })); }
+    const idx = (await regionTiles(k)).filter((t) => t.bb[0] < bb[2] && t.bb[2] > bb[0] && t.bb[1] < bb[3] && t.bb[3] > bb[1]).map((t) => ({ id: t.tile_id, bb: t.bb, url: t.cog_url }));
+    const have = new Set(idx.map((t) => t.id)), more = idx.length ? gridTiles(f, idx[0]).filter((t) => !have.has(t.id) && t.bb[0] < bb[2] && t.bb[2] > bb[0] && t.bb[1] < bb[3] && t.bb[3] > bb[1]) : [];
+    d.tiles = [...idx, ...more]; }
   return d.tiles; }
 // one tile drawn at a given width: the true-colour image and, from the same read, the vegetation overlay (NDVI as the worker uses)
 const imgURL = (cv) => { const u = cv.toDataURL("image/webp", 0.82); return u.startsWith("data:image/webp") ? u : cv.toDataURL("image/png"); };
@@ -4805,9 +4821,9 @@ async function rgLoad(kind) {
     else if (kind === "img" || kind === "veg") { const ts = await rgTiles(k);
       if (!ts.length) { d.err.any = "No imagery tiles indexed for this region."; return rgRedraw(); }
       const f = kind === "img" ? "lo" : "veg";
-      await rgRun(k, kind, ts.filter((t) => !t[f]), async (t) => { let r = {}; try { r = await rgDrawTile(t, 640, { img: kind === "img", veg: kind === "veg" }); } catch (e) { r = {}; }
+      await rgRun(k, kind, ts.filter((t) => !t[f] && !t.absent), async (t) => { let r = {}; try { r = await rgDrawTile(t, 640, { img: kind === "img", veg: kind === "veg" }); } catch (e) { r = {}; if (t.derived) t.absent = true; }
         t[f] = r[kind === "img" ? "img" : "veg"] || null; });
-      d.loaded[kind] = true; d.fails[kind] = ts.filter((t) => !t[f]).length; }
+      d.loaded[kind] = true; d.fails[kind] = ts.filter((t) => !t[f] && !t.absent).length; }
     else if (kind === "sec") { d.loaded.sec = true; const all = new Map(), cs = rgChunks(d.full, 1900);
       await rgRun(k, kind, cs, async (c) => { const r = await q(sb.rpc("map_sections", { p_region: k, p_x0: c[0], p_y0: c[1], p_x1: c[2], p_y1: c[3] })) || []; for (const s of r) all.set(s.id, s); }, 2);
       d.secs = [...all.values()].map((s) => { const xs = s.g.flat(2); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const [x, y] of xs) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } return { d: pathD(s.g), bb: [x0, y0, x1, y1] }; }); }
