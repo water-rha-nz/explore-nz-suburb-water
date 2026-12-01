@@ -4735,25 +4735,76 @@ const RGV = { box: null, k: null, show: { pimg: true, img: true, veg: true, sec:
 const RGD = {};   // per region: { full, pools, greens, chipsDone, tiles: [{id, bb, url, lo, hi, veg}], secs, busy: {}, prog: {} }
 const rgData = (k) => RGD[k] || (RGD[k] = { full: null, pools: null, greens: null, tiles: null, secs: null, busy: {}, prog: {}, err: {}, loaded: {}, fails: {} });
 const RG_BTN = [["pimg", "pool images"], ["img", "aerial imagery"], ["veg", "garden area"], ["sec", "household boundaries"]];
+// what the image buttons load: every suburb, the suburbs in view, or chosen suburbs (per region)
+RGV.scope = store.get("rg-scope", "all"); RGV.chosen = {};
+const rgChosen = (k) => RGV.chosen[k] || (RGV.chosen[k] = new Set(jget("rg-chosen-" + k, [])));
+function rgScope(k) {
+  const g = D.regions[k] || { suburbs: [] }, nz = (b) => [b[0], -(b[1] + b[3]), b[0] + b[2], -b[1]];   // svg box -> NZTM [x0, y0, x1, y1]
+  const hit = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+  if (RGV.scope === "view" && RGV.box) { const v = nz(RGV.box); return { label: "the suburbs in view", pool: (p) => +p.x >= v[0] && +p.x <= v[2] && +p.y >= v[1] && +p.y <= v[3], tile: (t) => hit(t.bb, v) }; }
+  if (RGV.scope === "chosen") { const ch = rgChosen(k), boxes = g.suburbs.filter((s) => ch.has(s.linz_id) && Array.isArray(s.geom)).map((s) => nz(bboxOf(s)));
+    return { label: `${ch.size} chosen suburb${ch.size === 1 ? "" : "s"}`, pool: (p) => ch.has(p.sub), tile: (t) => boxes.some((b) => hit(t.bb, b)), empty: !ch.size }; }
+  return { label: "the whole region", pool: () => true, tile: () => true };
+}
+function rgScopeLoaded(k, kind) {
+  const d = rgData(k), sc = rgScope(k);
+  if (kind === "sec") return !!d.secs;
+  if (kind === "pimg") { const ps = (d.pools || []).filter(sc.pool); return ps.length > 0 && ps.every((p) => MAPV.pchips[p.id] !== undefined); }
+  if (!d.tiles) return false; const f = kind === "img" ? "lo" : "veg", ts = d.tiles.filter(sc.tile); return ts.length > 0 && ts.every((t) => t[f] !== undefined || t.absent);
+}
+function rgScopeUI() {
+  const k = RGV.k, g = D.regions[k]; if (!g) return ""; const ch = rgChosen(k);
+  const list = RGV.scope === "chosen" ? `<details open style="margin-top:4px"><summary class="small">Suburbs (${ch.size} chosen)</summary><div class="small" style="max-height:140px;overflow:auto;columns:2;margin-top:4px">${g.suburbs.filter(resident).slice().sort((a, b) => String(a.name).localeCompare(String(b.name))).map((s2) =>
+    `<label style="display:block"><input type="checkbox" data-rgsub="${s2.linz_id}" ${ch.has(s2.linz_id) ? "checked" : ""}> ${esc(mName(s2))}</label>`).join("")}</div></details>` : "";
+  return `<label class="small">Load images for <select id="rg-scope"><option value="all" ${RGV.scope === "all" ? "selected" : ""}>All suburbs</option><option value="view" ${RGV.scope === "view" ? "selected" : ""}>Suburbs in view</option><option value="chosen" ${RGV.scope === "chosen" ? "selected" : ""}>Chosen suburbs…</option></select></label>${list}`;
+}
 function rgButtonsHTML() {
-  const d = rgData(RGV.k), loaded = { pimg: d.chipsDone, img: d.loaded.img, veg: d.loaded.veg, sec: !!d.secs };
+  const d = rgData(RGV.k), sc = rgScope(RGV.k), loaded = { pimg: rgScopeLoaded(RGV.k, "pimg"), img: rgScopeLoaded(RGV.k, "img"), veg: rgScopeLoaded(RGV.k, "veg"), sec: !!d.secs };
   return RG_BTN.map(([k, l]) => { const busy = d.busy[k], p = d.prog[k];
     if (busy) return `<button class="btn" type="button" disabled>Loading ${l}${p ? ` ${p[0]}/${p[1]}` : "…"}</button>`;
     if (loaded[k]) return `<button class="btn ${RGV.show[k] ? "primary" : ""}" type="button" data-rgshow="${k}" aria-pressed="${RGV.show[k]}">${RGV.show[k] ? "Hide" : "Show"} ${l}</button>${d.fails[k] ? ` <button class="btn" type="button" data-rgload="${k}" title="Some tiles couldn't be read">Retry ${d.fails[k]} missing</button>` : ""}`;
-    return `<button class="btn" type="button" data-rgload="${k}" ${k === "pimg" && !(d.pools || []).length ? 'style="opacity:.6"' : ""} title="Loads ${l} for the whole region into memory${k === "pimg" && !(d.pools || []).length ? " (none available yet: click to reload images from LINZ)" : ""}">Load ${l}</button>`; }).join(" ")
+    return `<button class="btn" type="button" data-rgload="${k}" ${k === "pimg" && !(d.pools || []).length ? 'style="opacity:.6"' : ""} title="Loads ${l} for ${k === "sec" ? "the whole region" : sc.label} into memory${k === "pimg" && !(d.pools || []).length ? " (none available yet: click to reload images from LINZ)" : ""}">Load ${l}</button>`; }).join(" ")
     + (d.err.any ? ` <span class="small" style="color:var(--bad)">${esc(d.err.any)}</span>` : "");
+}
+const RG_EXTRA = {
+  PoolDensity: { id: "PoolDensity", label: "Pool density (pools per km²)", d: 1, src: "Imagery, LINZ", get: (s) => s.pools != null && +s.area_km2 > 0 ? +s.pools / +s.area_km2 : null },
+  PoolsPer100: { id: "PoolsPer100", label: "Pools per 100 sections", d: 1, src: "Imagery, LINZ", get: (s) => s.pools != null && +s.sections > 0 ? 100 * +s.pools / +s.sections : null } };
+const RG_SHADES = [["quantile", "Quantiles (5 classes)"], ["equal", "Equal intervals"], ["log", "Log scale"], ["continuous", "Continuous"]];
+// a colour scheme per kind of statistic (single-hue light-to-dark ramps): gardens green, pools blue, rain and ET0 blue-teal,
+// temperature orange-red, census purple, property (sections, roofs, unbuilt) brown
+const rgTheme = (m) => { const t = m.id + " " + m.label + " " + (m.src || "");
+  return /gard|veg|green/i.test(t) ? "garden" : /pool/i.test(t) ? "pool" : /temp/i.test(t) ? "heat" : /rain|et0|ET₀|deficit/i.test(t) ? "water" : /stats nz|census|income|owner|bedroom|household|separate|joined/i.test(t) ? "census" : "property"; };
+const RG_RAMPS = { garden: ["#e5f5e0", "#a1d99b", "#41ab5d", "#006d2c", "#00441b"], water: ["#e0f3f8", "#a6dbe8", "#4fb3cf", "#1f7fa8", "#0b4f72"],
+  heat: ["#fee8d6", "#fdb98a", "#f4794a", "#d03d1f", "#8f1d0b"], census: ["#efe9f6", "#cbbbe3", "#9e86cc", "#6a4fa8", "#3f2676"], property: ["#f3ebe1", "#dcc3a3", "#b8935f", "#86643a", "#553d1f"] };
+const rgMetric = () => { const id = store.get("metric", "PercPool"); return RG_EXTRA[id] || M[id] || M.PercPool; };
+// colour per value for the chosen shading; legend to match
+function rgShade(vals, method, d, theme) {
+  const v = vals.filter((x) => x != null && isFinite(x)).sort((a, b) => a - b), cs = getComputedStyle(document.documentElement), ramp = RG_RAMPS[theme] || [1, 2, 3, 4, 5].map((i) => cs.getPropertyValue(`--s${i}`).trim() || ["#deebf7", "#9ecae1", "#4292c6", "#08519c", "#08306b"][i - 1]);
+  const none = "var(--land)", fmtv = (x) => fmt(x, d);
+  if (!v.length) return { col: () => none, legend: '<span class="small muted">no data</span>' };
+  const lo = v[0], hi = v[v.length - 1];
+  if (method === "continuous") { const hex = (h) => h.replace("#", "").match(/../g).map((x) => parseInt(x, 16)), A = hex(ramp[0].startsWith("#") ? ramp[0] : "#deebf7"), B = hex(ramp[4].startsWith("#") ? ramp[4] : "#08306b");
+    const col = (x) => { if (x == null || !isFinite(x)) return none; const t = hi === lo ? 0.5 : (x - lo) / (hi - lo); return `rgb(${A.map((a, i) => Math.round(a + (B[i] - a) * t)).join(",")})`; };
+    return { col, legend: `<span class="small">${fmtv(lo)}</span> <span style="display:inline-block;width:140px;height:10px;vertical-align:middle;background:linear-gradient(90deg,${col(lo)},${col(hi)})"></span> <span class="small">${fmtv(hi)}</span>` }; }
+  let breaks;
+  if (method === "equal") breaks = [1, 2, 3, 4].map((i) => lo + (hi - lo) * i / 5);
+  else if (method === "log") { const pos = v.filter((x) => x > 0); const a = Math.log10(pos.length ? pos[0] : 1), b = Math.log10(pos.length ? pos[pos.length - 1] : 10); breaks = [1, 2, 3, 4].map((i) => 10 ** (a + (b - a) * i / 5)); }
+  else breaks = [0.2, 0.4, 0.6, 0.8].map((p) => v[Math.min(v.length - 1, Math.floor(p * v.length))]);
+  const col = (x) => x == null || !isFinite(x) ? none : ramp[breaks.filter((b) => x > b).length];
+  const lows = [lo, ...breaks];
+  return { col, legend: lows.map((b, i) => `<span class="small" style="white-space:nowrap;margin-right:8px"><i style="display:inline-block;width:12px;height:10px;background:${ramp[i]};margin-right:3px;vertical-align:-1px"></i>≥${fmtv(b)}</span>`).join("") + `<span class="small" style="white-space:nowrap"><i style="display:inline-block;width:12px;height:10px;background:var(--land);margin-right:3px;vertical-align:-1px"></i>no data</span>` };
 }
 function rgnMapHTML() {
   const g = D.regions[region]; if (!g) return "";
-  const mid = store.get("metric", "PercPool"), m = M[mid] || M.PercPool, vals = g.suburbs.map((s) => resident(s) ? m.get(s) : null), col = classify(vals);
+  const m = rgMetric(), vals = g.suburbs.map((s) => resident(s) ? m.get(s) : null), sh = rgShade(vals, store.get("rg-shade", "quantile"), m.d, rgTheme(m)), col = sh.col;
   const layers = g.suburbs.map((s, i) => ({ d: pathD(s.geom), fill: col(vals[i]), op: 0.85, stroke: "#fff", sw: 0.8, title: `${s.name}: ${vals[i] == null ? "no data" : fmt(vals[i], m.d)}` }));
   const full = mapBox(g.suburbs.map((s) => s.geom));
   if (RGV.k !== region) { RGV.k = region; RGV.box = null; }
   const d = rgData(region); d.full = full;
   setTimeout(() => { const svg = $("#rg-map svg"); if (!svg) return; if (RGV.box) svg.setAttribute("viewBox", RGV.box.join(" ")); rgnLayers(svg, vbOf(svg)); rgLoadPools(region); }, 0);
-  return `<div class="card" id="rgmap"><div class="row small" id="rg-btns" style="gap:6px;flex-wrap:wrap;margin-bottom:6px">${rgButtonsHTML()}</div>
+  return `<div class="card" id="rgmap"><div id="rg-scope-ui" style="margin-bottom:6px">${rgScopeUI()}</div><div class="row small" id="rg-btns" style="gap:6px;flex-wrap:wrap;margin-bottom:6px">${rgButtonsHTML()}</div>
     <div id="rg-map">${zoomMap("rgn", layers, full).replace("</svg>", '<g id="rg-img" style="pointer-events:none"></g><g id="rg-veg" style="pointer-events:none"></g><g id="rg-sec" style="pointer-events:none"></g><g id="rg-pres"></g></svg>').replace('<button class="btn" type="button" data-zoom="sel">Selection</button>', "")}</div>
-    ${legend(vals, m.d)}<p class="small muted" id="rg-note" style="margin:4px 0 0">Colour: ${esc(m.label)} (${esc(m.src)}). The map stays within ${esc(regLabel(region, g.label))}.</p></div>`;
+    <div class="legend">${sh.legend}</div><p class="small muted" id="rg-note" style="margin:4px 0 0">Colour: ${esc(m.label)} (${esc(m.src)}). The map stays within ${esc(regLabel(region, g.label))}.</p></div>`;
 }
 const clampBox = (box, full) => { const w = Math.min(box[2], Math.max(full[2], full[3] * box[2] / box[3]) * 1.6), h = box[3] * (w / box[2]); let x = box[0], y = box[1];
   const mx = Math.min(w, full[2]) * 0.2, my = Math.min(h, full[3]) * 0.2;   // keep at least a fifth of the view (or of the region) on the region
@@ -4763,7 +4814,7 @@ setView = function (svg, box) {
   const z = svg.closest(".zmap"); if (!z || z.dataset.zmap !== "rgn") return _setView(svg, box);
   const full = svg.dataset.full.split(" ").map(Number), keep = BATCH.view, b = clampBox(box, full);
   svg.setAttribute("viewBox", b.join(" ")); RGV.box = b; BATCH.view = keep;   // the data map keeps its own view
-  clearTimeout(RGV.t); RGV.t = setTimeout(() => rgnLayers(svg, b), 120);
+  clearTimeout(RGV.t); RGV.t = setTimeout(() => RGV.scope === "view" ? rgRedraw() : rgnLayers(svg, b), 120);
 };
 const liveRg = () => $("#rg-map svg");
 const rgRedraw = () => { const svg = liveRg(); if (svg) rgnLayers(svg, vbOf(svg)); const b = $("#rg-btns"); if (b) b.innerHTML = rgButtonsHTML(); };
@@ -4771,15 +4822,28 @@ let rgRedrawT = null; const rgSoon = () => { clearTimeout(rgRedrawT); rgRedrawT 
 // the region's box (NZTM, south-up for queries) split into squares of at most `side` metres
 function rgChunks(full, side) { const x0 = full[0], x1 = full[0] + full[2], y0 = -(full[1] + full[3]), y1 = -full[1], out = [];
   for (let x = x0; x < x1; x += side) for (let y = y0; y < y1; y += side) out.push([x, y, Math.min(x + side, x1), Math.min(y + side, y1)]); return out; }
+async function rgPaged(fn, k, map) {   // keyset pages of up to 4,000 (short indexed queries; no statement timeout)
+  const out = []; let after = 0;
+  for (let i = 0; i < 200; i++) { const page = (await q(sb.rpc(fn, { p_region: k, p_after: after, p_limit: 4000 }))) || []; out.push(...page.map(map));
+    if (page.length < 4000) break; after = page[page.length - 1][0]; }
+  return out;
+}
 async function rgLoadPools(k) {
   const d = rgData(k); if (d.pools || d.busy.pools) return; d.busy.pools = true;
-  // one indexed query per layer (region_pools, region_gardens); pools first so a slow garden query can't hold them up
-  try { d.pools = ((await q(sb.rpc("region_pools", { p_region: k }))) || []).map(([id, x, y, area]) => ({ id, x, y, area })); }
+  try { d.pools = await rgPaged("region_pools_page", k, ([id, x, y, area]) => ({ id, x, y, area })); rgPoolSuburbs(k); }
   catch (e) { d.pools = []; d.err.any = "Pools unavailable: " + e.message; }
   if (k === RGV.k) rgRedraw();
-  try { d.greens = ((await q(sb.rpc("region_gardens", { p_region: k }))) || []).map(([id, x, y, veg]) => ({ id, x, y, veg })); }
+  try { d.greens = await rgPaged("region_gardens_page", k, ([id, x, y, veg]) => ({ id, x, y, veg })); }
   catch (e) { d.greens = []; d.err.any = (d.err.any ? d.err.any + "; " : "") + "Gardens unavailable: " + e.message; }
   d.busy.pools = false; if (k === RGV.k) rgRedraw();
+}
+// each pool's suburb (point in polygon, once), for dot sizes by the suburb's pool density
+const rgInRing = (x, y, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, yi] = r[i], [xj, yj] = r[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+const rgInGeom = (x, y, g) => g.some((poly) => rgInRing(x, y, poly[0]) && !poly.slice(1).some((h) => rgInRing(x, y, h)));
+function rgPoolSuburbs(k) {
+  const g = D.regions[k], d = rgData(k); if (!g || !d.pools) return;
+  const subs = g.suburbs.filter((s) => Array.isArray(s.geom)).map((s) => ({ s, b: bboxOf(s) }));
+  for (const p of d.pools) { const x = +p.x, y = +p.y; const hit = subs.find(({ s, b }) => x >= b[0] && x <= b[0] + b[2] && -y >= b[1] && -y <= b[1] + b[3] && rgInGeom(x, y, s.geom)); p.sub = hit ? hit.s.linz_id : null; }
 }
 // a small worker pool for image jobs, with progress shown on the button
 async function rgRun(k, kind, items, fn, n = 3) {
@@ -4822,14 +4886,15 @@ async function rgLoad(kind) {
   const k = RGV.k, d = rgData(k); d.err.any = "";
   try {
     if (kind === "pimg" && !(d.pools || []).length) return askRequeue([RGV.k], "imagery", "pool images");
-    if (kind === "pimg") await rgRun(k, kind, d.pools || [], (p) => new Promise((ok) => { if (MAPV.pchips[p.id] !== undefined) return ok(); queueChip(p, () => {}); const w = () => MAPV.pchips[p.id] !== undefined ? ok() : setTimeout(w, 120); w(); }), 1).then(() => { d.chipsDone = true; });
+    const sc = rgScope(k); if (sc.empty && kind !== "sec") { toastMsg("Choose at least one suburb"); return rgRedraw(); }
+    if (kind === "pimg") await rgRun(k, kind, (d.pools || []).filter(sc.pool), (p) => new Promise((ok) => { if (MAPV.pchips[p.id] !== undefined) return ok(); queueChip(p, () => {}); const w = () => MAPV.pchips[p.id] !== undefined ? ok() : setTimeout(w, 120); w(); }), 1).then(() => { d.chipsDone = true; });
     else if (kind === "img" || kind === "veg") { const ts = await rgTiles(k);
       if (!ts.length) { rgRedraw(); return askRequeue([RGV.k], "imagery", kind === "img" ? "aerial imagery" : "garden area"); }
       const f = kind === "img" ? "lo" : "veg";
-      await rgRun(k, kind, ts.filter((t) => !t[f] && !t.absent), async (t) => { let r = {}; try { r = await rgDrawTile(t, 640, { img: kind === "img", veg: kind === "veg" }); } catch (e) { r = {}; if (t.derived) t.absent = true; }
+      await rgRun(k, kind, ts.filter((t) => sc.tile(t) && !t[f] && !t.absent), async (t) => { let r = {}; try { r = await rgDrawTile(t, 640, { img: kind === "img", veg: kind === "veg" }); } catch (e) { r = {}; if (t.derived) t.absent = true; }
         t[f] = r[kind === "img" ? "img" : "veg"] || null; });
-      d.loaded[kind] = true; d.fails[kind] = ts.filter((t) => !t[f] && !t.absent).length;
-      if (!ts.some((t) => t[f])) { d.loaded[kind] = false; rgRedraw(); return askRequeue([RGV.k], "imagery", kind === "img" ? "aerial imagery" : "garden area"); } }
+      d.loaded[kind] = true; d.fails[kind] = ts.filter((t) => sc.tile(t) && !t[f] && !t.absent).length;
+      if (!ts.filter(sc.tile).some((t) => t[f])) { d.loaded[kind] = false; rgRedraw(); return askRequeue([RGV.k], "imagery", kind === "img" ? "aerial imagery" : "garden area"); } }
     else if (kind === "sec") { d.loaded.sec = true; const all = new Map(), cs = rgChunks(d.full, 1900);
       await rgRun(k, kind, cs, async (c) => { const r = await q(sb.rpc("map_sections", { p_region: k, p_x0: c[0], p_y0: c[1], p_x1: c[2], p_y1: c[3] })) || []; for (const s of r) all.set(s.id, s); }, 2);
       d.secs = [...all.values()].map((s) => { const xs = s.g.flat(2); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const [x, y] of xs) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } return { d: pathD(s.g), bb: [x0, y0, x1, y1] }; }); }
@@ -4841,6 +4906,11 @@ async function rgLoad(kind) {
 async function rgSharpen(k, box) { const d = rgData(k); if (!d.tiles || d.busy.hi) return; const bb = [box[0], -(box[1] + box[3]), box[0] + box[2], -box[1]];
   const need = d.tiles.filter((t) => t.lo && !t.hi && t.bb[0] < bb[2] && t.bb[2] > bb[0] && t.bb[1] < bb[3] && t.bb[3] > bb[1]).slice(0, 6); if (!need.length) return;
   d.busy.hi = true; try { for (const t of need) { const r = await rgDrawTile(t, 2000, { img: true }); t.hi = r.img || null; if (k === RGV.k) rgSoon(); } } finally { d.busy.hi = false; } }
+// dot size factor per suburb: sqrt(median density / suburb density), kept within 0.5 to 2 (dense suburbs get smaller dots)
+function rgDensity(k) { const d = rgData(k); if (d.dens) return d.dens; const g = D.regions[k]; const f = new Map();
+  if (g) { const ds = g.suburbs.map((s) => [s.linz_id, RG_EXTRA.PoolDensity.get(s)]).filter(([, v]) => v > 0), sorted = ds.map(([, v]) => v).sort((a, b) => a - b), med = sorted[Math.floor(sorted.length / 2)] || 1;
+    for (const [id, v] of ds) f.set(id, Math.max(0.5, Math.min(2, Math.sqrt(med / v)))); }
+  return (d.dens = { f }); }
 function rgnLayers(svg, box) {
   if (!svg || !svg.isConnected) return; const k = RGV.k, d = rgData(k), px = box[2] / Math.max(1, svg.getBoundingClientRect().width || 800), note = $("#rg-note");
   const bb = [box[0], -(box[1] + box[3]), box[0] + box[2], -box[1]], inV = (b) => b[0] < bb[2] && b[2] > bb[0] && b[1] < bb[3] && b[3] > bb[1];
@@ -4851,13 +4921,16 @@ function rgnLayers(svg, box) {
   if (RGV.show.img && px < 0.6) rgSharpen(k, box);
   svg.querySelector("#rg-sec").innerHTML = RGV.show.sec && d.secs ? d.secs.filter((s) => inV(s.bb)).map((s) => `<path d="${s.d}" fill="none" stroke="#ffd400" stroke-width="1" vector-effect="non-scaling-stroke"/>`).join("") : "";
   // pools: always drawn; the 24 m image once it's at least as big as the dot, else a blue dot of fixed size
+  const dens = rgDensity(k);
   let h = ""; const dotR = 5.5 * px, chipSide = 24, showChip = RGV.show.pimg && chipSide / px >= 2 * 4 + 2;
-  for (const p of (d.pools || [])) { const x = +p.x, y = +p.y; if (x < bb[0] - 30 || x > bb[2] + 30 || y < bb[1] - 30 || y > bb[3] + 30) continue;
+  const gardenView = rgTheme(rgMetric()) === "garden";
+  for (const p of (gardenView ? [] : (d.pools || []))) { const x = +p.x, y = +p.y; if (x < bb[0] - 30 || x > bb[2] + 30 || y < bb[1] - 30 || y > bb[3] + 30) continue;
     const u = MAPV.pchips[p.id];
     if (showChip && u) h += `<image href="${u}" x="${x - chipSide / 2}" y="${-y - chipSide / 2}" width="${chipSide}" height="${chipSide}" preserveAspectRatio="xMidYMid slice" style="pointer-events:none"/><rect data-pz="pool" data-x="${x}" data-y="${-y}" style="cursor:pointer" x="${x - chipSide / 2}" y="${-y - chipSide / 2}" width="${chipSide}" height="${chipSide}" fill="transparent" stroke="${POOL_BLUE}" stroke-width="${2 * px}"><title>Detected pool ≈ ${fmt(p.area)} m²</title></rect>`;
-    else h += `<circle data-pz="pool" data-x="${x}" data-y="${-y}" style="cursor:pointer" cx="${x}" cy="${-y}" r="${dotR}" fill="${POOL_BLUE}" stroke="#fff" stroke-width="${1.2 * px}"><title>Detected pool ≈ ${fmt(p.area)} m²: click to select and zoom in</title></circle>`; }
+    else h += `<circle data-pz="pool" data-x="${x}" data-y="${-y}" style="cursor:pointer" cx="${x}" cy="${-y}" r="${dotR * (dens.f.get(p.sub) || 1)}" fill="${POOL_BLUE}" stroke="#fff" stroke-width="${1.2 * px}"><title>Detected pool ≈ ${fmt(p.area)} m²: click to select and zoom in</title></circle>`; }
   svg.querySelector("#rg-pres").innerHTML = h;
-  if (note) note.textContent = d.busy.pools ? "Loading the region's pools…" : d.pools ? (d.pools.length ? `${fmt(d.pools.length)} pools in the region (blue dots; click one to select it).` : can("editor") ? "No pools detected in this region." : "Single pools are visible to editors.") : "";
+  if (note) note.textContent = d.busy.pools ? "Loading the region's pools and gardens…" : gardenView ? (d.greens && d.greens.length ? `${fmt(d.greens.length)} gardens in the region (green; click one for details).` : d.greens ? (can("editor") ? "No gardens measured in this region." : "Single gardens are visible to editors.") : "")
+    : d.pools ? (d.pools.length ? `${fmt(d.pools.length)} pools in the region (blue dots, smaller where pools are denser; click one to select it).` : can("editor") ? "No pools detected in this region." : "Single pools are visible to editors.") : "";
 }
 document.addEventListener("click", (e) => { const t = e.target; if (!t || !t.closest) return;
   const l = t.closest("[data-rgload]"); if (l) { rgLoad(l.dataset.rgload); return; }
@@ -4936,11 +5009,15 @@ rgnLayers = function (svg, box) {
   if (!svg || !svg.isConnected) return; const d = rgData(RGV.k), px = box[2] / Math.max(1, svg.getBoundingClientRect().width || 800), g = svg.querySelector("#rg-pres"); if (!g) return;
   for (const el of g.querySelectorAll('[data-pz="pool"]')) { const p = (d.pools || []).find((q) => Math.abs(+q.x - +el.dataset.x) < 0.01 && Math.abs(-q.y - +el.dataset.y) < 0.01); if (p) el.setAttribute("data-sel", "pool|" + p.id); }
   const bb = [box[0], -(box[1] + box[3]), box[0] + box[2], -box[1]]; let h = "";
-  if (px < 0.6 || (d.loaded.veg && RGV.show.veg)) for (const gr of (d.greens || [])) { if (gr.id == null || gr.x < bb[0] || gr.x > bb[2] || gr.y < bb[1] || gr.y > bb[3]) continue;
-    h += `<rect data-sel="garden|${gr.id}" style="cursor:pointer" x="${gr.x - 3 * px}" y="${-gr.y - 3 * px}" width="${6 * px}" height="${6 * px}" fill="${PRES.green[1]}" stroke="#fff" stroke-width="${1 * px}" transform="rotate(45 ${gr.x} ${-gr.y})"><title>Garden ≈ ${fmt(gr.veg)} m²: click for details</title></rect>`; }
+  const gardenView = rgTheme(rgMetric()) === "garden";
+  if (gardenView || px < 0.6 || (d.loaded.veg && RGV.show.veg)) for (const gr of (d.greens || [])) { if (gr.id == null || gr.x < bb[0] || gr.x > bb[2] || gr.y < bb[1] || gr.y > bb[3]) continue;
+    const gs = (gardenView ? 4.5 : 3) * px;
+    h += `<circle data-sel="garden|${gr.id}" style="cursor:pointer" cx="${gr.x}" cy="${-gr.y}" r="${gs}" fill="${PRES.green[1]}" stroke="#fff" stroke-width="${1 * px}"><title>Garden ≈ ${fmt(gr.veg)} m²: click for details</title></circle>`; }
   // garden chips cut for the item pane stay on the map (with the vegetation overlay when garden area is shown)
   let gimg = ""; for (const c of Object.values(d.gchips || {})) { if (c.bb[2] < bb[0] || c.bb[0] > bb[2] || c.bb[3] < bb[1] || c.bb[1] > bb[3]) continue;
     gimg += `<image href="${RGV.show.veg && c.veg ? c.veg : c.img}" x="${c.bb[0]}" y="${-c.bb[3]}" width="${c.bb[2] - c.bb[0]}" height="${c.bb[3] - c.bb[1]}" preserveAspectRatio="none" style="pointer-events:none"/>`; }
+  const hl = RGV.hl && (D.regions[RGV.k] || { suburbs: [] }).suburbs.find((x) => x.linz_id === RGV.hl);
+  if (hl) h += `<path d="${pathD(hl.geom)}" fill="none" stroke="#e34948" stroke-width="3" vector-effect="non-scaling-stroke" style="pointer-events:none"/>`;
   const s = SELV.sel && SELV.info; if (s) h += `<circle cx="${s.x}" cy="${-s.y}" r="${10 * px}" fill="none" stroke="#e34948" stroke-width="${3 * px}" style="pointer-events:none"/>`;
   if (gimg) g.insertAdjacentHTML("afterbegin", gimg);
   g.insertAdjacentHTML("afterbegin", h);
@@ -4998,6 +5075,32 @@ spectrumHTML = function (sc, stops, label, src) {
   const h = _spectrumHTML(sc, stops, label, src); if (sc) return h; const c = SRC_COMP(src); if (!c) return h;
   return h.replace('<span class="muted">no data yet</span>', `<span class="muted">no data yet</span> <button type="button" class="btn" style="padding:0 6px;font-size:.75rem" data-requeue="${c}">Request again…</button>`);
 };
+
+{ const f = V.explore; if (f) V.explore = (...a) => { let h = f(...a); const i = h.indexOf('<select id="metric">'); if (i < 0) return h;
+    const j = h.indexOf("</select>", i), cur = store.get("metric", "PercPool");
+    const extra = Object.values(RG_EXTRA).map((m) => `<option value="${m.id}" ${m.id === cur ? "selected" : ""}>${esc(m.label)}</option>`).join("");
+    h = h.slice(0, j) + extra + h.slice(j);
+    const k = h.indexOf("</label>", h.indexOf('<select id="metric">')) + 8, sh = store.get("rg-shade", "quantile");
+    return h.slice(0, k) + `<label class="small">Shading <select id="rg-shade">${RG_SHADES.map(([v, l]) => `<option value="${v}" ${v === sh ? "selected" : ""}>${l}</option>`).join("")}</select></label>` + h.slice(k); }; }
+document.addEventListener("change", (e) => { if (!e.target || e.target.id !== "rg-shade") return; store.set("rg-shade", e.target.value);
+  const c = $("#rgmap"); if (c) c.outerHTML = rgnMapHTML(); });
+
+document.addEventListener("change", (e) => { const t = e.target; if (!t) return;
+  if (t.id === "rg-scope") { RGV.scope = t.value; store.set("rg-scope", t.value); const u = $("#rg-scope-ui"); if (u) u.innerHTML = rgScopeUI(); return rgRedraw(); }
+  if (t.dataset && t.dataset.rgsub) { const ch = rgChosen(RGV.k), id = +t.dataset.rgsub; if (t.checked) ch.add(id); else ch.delete(id); store.set("rg-chosen-" + RGV.k, JSON.stringify([...ch]));
+    const sm = t.closest("details") && t.closest("details").querySelector("summary"); if (sm) sm.textContent = `Suburbs (${ch.size} chosen)`; rgRedraw(); } });
+
+// Explore: suburb metadata rows locate the suburb on the region map (zoom to it, outlined in red)
+{ const f = V.explore; if (f) V.explore = (...a) => { const h = f(...a), i = h.indexOf("<h2>Suburb metadata</h2>"); if (i < 0 || !D.regions[region]) return h;
+    const subs = D.regions[region].suburbs.filter(resident), tb = h.indexOf("<tbody>", i), te = h.indexOf("</tbody>", tb); if (tb < 0 || te < 0) return h;
+    let n = 0; const body = h.slice(tb, te).replace(/<tr>/g, () => { const s2 = subs[n++]; return s2 ? `<tr data-rgloc="${s2.linz_id}" style="cursor:pointer" title="Show ${esc(mName(s2))} on the region map">` : "<tr>"; });
+    return h.slice(0, tb) + body + h.slice(te); }; }
+document.addEventListener("click", (e) => { const r = e.target && e.target.closest && e.target.closest("[data-rgloc]"); if (!r) return;
+  const id = +r.dataset.rgloc, g = D.regions[region], s2 = g && g.suburbs.find((x) => x.linz_id === id), svg = $("#rg-map svg"); if (!s2 || !svg) return;
+  RGV.hl = id; const b = bboxOf(s2), pad = Math.max(b[2], b[3]) * 0.15, w = b[2] + 2 * pad, hgt = b[3] + 2 * pad, ar = vbOf(svg)[3] / vbOf(svg)[2];
+  const W = Math.max(w, hgt / ar), H = W * ar; setView(svg, [b[0] + b[2] / 2 - W / 2, b[1] + b[3] / 2 - H / 2, W, H]);
+  document.querySelectorAll("[data-rgloc]").forEach((x) => { x.style.background = +x.dataset.rgloc === id ? "var(--accent-soft)" : ""; });
+  const card = $("#rgmap"); if (card && card.scrollIntoView) card.scrollIntoView({ behavior: "smooth", block: "center" }); });
 
 </script>
 </body>
