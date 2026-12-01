@@ -909,3 +909,14 @@ These two stages replace the reference builder's Load and Allocate stages. The s
 - **Load scope:** *Load images for* All suburbs / Suburbs in view / Chosen suburbs (a checklist, saved per region). The image buttons load only what's missing in that scope; Show / Hide appears once the scope is loaded.
 - **Paged loading** (migration 0076): `region_pools_page` / `region_gardens_page` return keyset pages of up to 4,000 (gardens aggregate per section before taking centroids), so no single statement runs long.
 - **Suburb metadata → map:** clicking a row zooms the region map to that suburb and outlines it.
+
+## 50. One table component (DTable)
+
+Every data table (Explore's suburb metadata, summary tables per provider and per suburb, Billing; Imagery's suburb table; Context's suburb table) uses one component, `app/live_dtable.js`, with the same behaviour:
+- **Sort** by clicking headings: each click adds the column to the sort (numbered 1, 2, 3 …); clicking again reverses it, a third time removes it.
+- **▾ menu** per heading: *filter* (text contains; numbers min–max; filters on several columns combine), *group rows by this column* (numbers: percentiles, log-spaced, equal widths or set limits, with a number of buckets; text: by value) with the other columns *aggregated per bucket* (mean, median, sum, min, max, count; text columns count their distinct values), and *move* the column left or right. The grouped column comes first; its rows show the bucket range and size.
+- **Ctrl+click (⌘+click)** a heading selects the column (where the table supports it: Billing and the metadata table for copying, Context for charting); Ctrl+click a row or group row selects it.
+- **Toolbar:** row counts, active filters and grouping as removable chips, *Clear all*, pages where a table is paged (Context: 100 rows), *Copy table* (like Excel: naming columns plus selected columns, or all), and *Add to chart* where a table feeds a chart.
+- **Add to chart** (Explore's suburb metadata): the selected columns become the Compare suburbs chart's x then y; selected suburbs (and every member of selected group rows) are ringed with the others faded.
+- **Grouping colours the region map:** when the suburb metadata table is grouped by a statistic, the region map is coloured by those buckets (in that statistic's colour scheme) with a matching legend.
+- Sort, filters, grouping and column order are kept in the browser per table.
