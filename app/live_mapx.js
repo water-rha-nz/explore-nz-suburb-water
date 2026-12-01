@@ -81,7 +81,7 @@ function rgButtonsHTML() {
   return RG_BTN.map(([k, l]) => { const busy = d.busy[k], p = d.prog[k];
     if (busy) return `<button class="btn" type="button" disabled>Loading ${l}${p ? ` ${p[0]}/${p[1]}` : "…"}</button>`;
     if (loaded[k]) return `<button class="btn ${RGV.show[k] ? "primary" : ""}" type="button" data-rgshow="${k}" aria-pressed="${RGV.show[k]}">${RGV.show[k] ? "Hide" : "Show"} ${l}</button>${d.fails[k] ? ` <button class="btn" type="button" data-rgload="${k}" title="Some tiles couldn't be read">Retry ${d.fails[k]} missing</button>` : ""}`;
-    return `<button class="btn" type="button" data-rgload="${k}" ${k === "pimg" && !(d.pools || []).length ? "disabled" : ""} title="Loads ${l} for the whole region into memory">Load ${l}</button>`; }).join(" ")
+    return `<button class="btn" type="button" data-rgload="${k}" ${k === "pimg" && !(d.pools || []).length ? 'style="opacity:.6"' : ""} title="Loads ${l} for the whole region into memory${k === "pimg" && !(d.pools || []).length ? " (none available yet: click to reload images from LINZ)" : ""}">Load ${l}</button>`; }).join(" ")
     + (d.err.any ? ` <span class="small" style="color:var(--bad)">${esc(d.err.any)}</span>` : "");
 }
 function rgnMapHTML() {
@@ -96,8 +96,9 @@ function rgnMapHTML() {
     <div id="rg-map">${zoomMap("rgn", layers, full).replace("</svg>", '<g id="rg-img" style="pointer-events:none"></g><g id="rg-veg" style="pointer-events:none"></g><g id="rg-sec" style="pointer-events:none"></g><g id="rg-pres"></g></svg>').replace('<button class="btn" type="button" data-zoom="sel">Selection</button>', "")}</div>
     ${legend(vals, m.d)}<p class="small muted" id="rg-note" style="margin:4px 0 0">Colour: ${esc(m.label)} (${esc(m.src)}). The map stays within ${esc(regLabel(region, g.label))}.</p></div>`;
 }
-const clampBox = (box, full) => { const w = Math.min(box[2], full[2]), h = box[3] * (w / box[2]); let x = box[0], y = box[1];
-  x = Math.max(full[0], Math.min(x, full[0] + full[2] - w)); y = Math.max(full[1], Math.min(y, full[1] + full[3] - h)); return [x, y, w, h]; };
+const clampBox = (box, full) => { const w = Math.min(box[2], Math.max(full[2], full[3] * box[2] / box[3]) * 1.6), h = box[3] * (w / box[2]); let x = box[0], y = box[1];
+  const mx = Math.min(w, full[2]) * 0.2, my = Math.min(h, full[3]) * 0.2;   // keep at least a fifth of the view (or of the region) on the region
+  x = Math.max(full[0] - w + mx, Math.min(x, full[0] + full[2] - mx)); y = Math.max(full[1] - h + my, Math.min(y, full[1] + full[3] - my)); return [x, y, w, h]; };
 const _setView = setView;
 setView = function (svg, box) {
   const z = svg.closest(".zmap"); if (!z || z.dataset.zmap !== "rgn") return _setView(svg, box);
@@ -160,13 +161,15 @@ async function rgDrawTile(t, Wpx, want) {
 async function rgLoad(kind) {
   const k = RGV.k, d = rgData(k); d.err.any = "";
   try {
+    if (kind === "pimg" && !(d.pools || []).length) return askReload("pool images");
     if (kind === "pimg") await rgRun(k, kind, d.pools || [], (p) => new Promise((ok) => { if (MAPV.pchips[p.id] !== undefined) return ok(); queueChip(p, () => {}); const w = () => MAPV.pchips[p.id] !== undefined ? ok() : setTimeout(w, 120); w(); }), 1).then(() => { d.chipsDone = true; });
     else if (kind === "img" || kind === "veg") { const ts = await rgTiles(k);
-      if (!ts.length) { d.err.any = "No imagery tiles indexed for this region."; return rgRedraw(); }
+      if (!ts.length) { rgRedraw(); return askReload(kind === "img" ? "aerial imagery" : "garden area"); }
       const f = kind === "img" ? "lo" : "veg";
       await rgRun(k, kind, ts.filter((t) => !t[f] && !t.absent), async (t) => { let r = {}; try { r = await rgDrawTile(t, 640, { img: kind === "img", veg: kind === "veg" }); } catch (e) { r = {}; if (t.derived) t.absent = true; }
         t[f] = r[kind === "img" ? "img" : "veg"] || null; });
-      d.loaded[kind] = true; d.fails[kind] = ts.filter((t) => !t[f] && !t.absent).length; }
+      d.loaded[kind] = true; d.fails[kind] = ts.filter((t) => !t[f] && !t.absent).length;
+      if (!ts.some((t) => t[f])) { d.loaded[kind] = false; rgRedraw(); return askReload(kind === "img" ? "aerial imagery" : "garden area"); } }
     else if (kind === "sec") { d.loaded.sec = true; const all = new Map(), cs = rgChunks(d.full, 1900);
       await rgRun(k, kind, cs, async (c) => { const r = await q(sb.rpc("map_sections", { p_region: k, p_x0: c[0], p_y0: c[1], p_x1: c[2], p_y1: c[3] })) || []; for (const s of r) all.set(s.id, s); }, 2);
       d.secs = [...all.values()].map((s) => { const xs = s.g.flat(2); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const [x, y] of xs) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } return { d: pathD(s.g), bb: [x0, y0, x1, y1] }; }); }
@@ -287,3 +290,20 @@ rgnLayers = function (svg, box) {
     const block = `<h2 id="val-map">Map: pools and gardens</h2><p class="small muted">Click a pool (blue) or a garden (green) to see it and label it. The map holds every pool of the region; load imagery, garden area or household boundaries with the buttons.</p>
       <div class="grid" style="grid-template-columns:minmax(0,1.4fr) minmax(300px,1fr);gap:12px;align-items:start">${rgnMapHTML()}<div class="card" id="sel-pane">${itemPaneHTML()}</div></div>`;
     const i = h.indexOf("<h2>Labeller vs tool</h2>"); return i < 0 ? h + block : h.slice(0, i) + block + h.slice(i); }; }
+
+// "reload images from LINZ": a Yes / No dialog; Yes queues an imagery job for the region (search the captures again, analyse,
+// learned check, publish), followed on 3 · Load
+function askReload(what) {
+  const k = RGV.k, name = regLabel(k);
+  let dlg = $("#rg-reload"); if (!dlg) { dlg = document.createElement("dialog"); dlg.id = "rg-reload"; dlg.style.cssText = "max-width:440px;border:1px solid var(--line);border-radius:10px;padding:16px;background:var(--panel);color:var(--ink)"; document.body.appendChild(dlg); }
+  dlg.innerHTML = `<h3 style="margin:0 0 6px">No ${esc(what)} available</h3><p class="small" style="margin:0 0 10px">There are no ${esc(what)} for <b>${esc(name)}</b> yet. Reload images from LINZ? This queues an imagery job for the region (search the captures again, analyse pools and gardens, learned check, publish); follow it on <b>3 · Load</b>.</p>
+    ${can("editor") ? "" : '<p class="small" style="color:var(--bad)">Only editors can queue jobs.</p>'}
+    <div class="row" style="gap:8px;justify-content:flex-end"><button class="btn" type="button" data-rgre="no">No</button><button class="btn primary" type="button" data-rgre="yes" ${can("editor") ? "" : "disabled"}>Yes, reload</button></div>`;
+  dlg.dataset.region = k; if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", "");
+}
+document.addEventListener("click", async (e) => { const b = e.target && e.target.closest && e.target.closest("[data-rgre]"); if (!b) return;
+  const dlg = $("#rg-reload"), k = dlg && dlg.dataset.region; if (dlg && dlg.close) dlg.close(); else if (dlg) dlg.removeAttribute("open");
+  if (b.dataset.rgre !== "yes" || !k) return;
+  try { await q(sb.from("jobs").insert({ type: "refresh", region_id: k, params: { steps: ["imagery_index", "imagery", "model", "publish"] }, status: "queued" }));
+    toastMsg(`Imagery job queued for ${regLabel(k)}: follow it on 3 · Load`); if (typeof refreshJobs === "function") refreshJobs(); }
+  catch (err) { toastMsg("Not queued: " + err.message); } });
