@@ -682,12 +682,13 @@ def model(con, client, region, log, n_uncertain=60):
                                          where s.region_id = %s""", (region,)).fetchall()]
     out = []
     for cap in caps:
-        rows = con.execute("""select v.id, p.features, p.area_m2, p.tool_pool, l.label from validation_items v join pool_candidates p on p.id = v.candidate_id
+        rows = con.execute("""select v.id, p.features, p.area_m2, p.tool_pool, l.label, v.grp from validation_items v join pool_candidates p on p.id = v.candidate_id
                               join (select item_id, label from validation_labels
                                     union all select c.item_id, r.label from review_chips c join review_labels r on r.token = c.token) l on l.item_id = v.id
                               where v.task = 'pool' and p.capture_id = %s""", (cap,)).fetchall()
         rows = [r for r in rows if r[4] in POOL_LABEL]
-        test = np.array([int(hashlib.md5(str(r[0]).encode()).hexdigest(), 16) % 4 == 0 for r in rows], bool)
+        # held back: a quarter of the sampled items; labels given on the map (grp 'map', chosen by people, not sampled) only train
+        test = np.array([r[5] != "map" and int(hashlib.md5(str(r[0]).encode()).hexdigest(), 16) % 4 == 0 for r in rows], bool)
         y = np.array([POOL_LABEL[r[4]] for r in rows]); X = np.array([_pool_x(r[1], r[2]) for r in rows]) if rows else np.zeros((0, 10))
         tool = np.array([1 if r[3] else 0 for r in rows])
         tr = ~test

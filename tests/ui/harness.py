@@ -21,11 +21,11 @@ for r in csv.DictReader(open(os.path.join(ROOT, "data", "water_rates_research.cs
 _g0 = next(iter(demo["regions"].values())); _ring = _g0["suburbs"][0]["geom"][0][0]
 _cx = sum(p[0] for p in _ring) / len(_ring); _cy = sum(p[1] for p in _ring) / len(_ring)
 MAP_ITEMS = {"pools": [{"id": i, "x": _cx + (i % 6) * 60, "y": _cy + (i // 6) * 60, "area": 30} for i in range(18)],
-             "greens": [{"x": _cx + (i % 6) * 60 + 20, "y": _cy + (i // 6) * 60 + 20, "veg": 200 + 20 * i} for i in range(18)], "chips": []}
+             "greens": [{"id": 1000 + i, "x": _cx + (i % 6) * 60 + 20, "y": _cy + (i // 6) * 60 + 20, "veg": 200 + 20 * i} for i in range(18)], "chips": []}
 MAP_SECTIONS = [{"id": i, "g": [[[[_cx + (i % 6) * 60 - 25, _cy + (i // 6) * 60 - 25], [_cx + (i % 6) * 60 + 25, _cy + (i // 6) * 60 - 25], [_cx + (i % 6) * 60 + 25, _cy + (i // 6) * 60 + 25], [_cx + (i % 6) * 60 - 25, _cy + (i // 6) * 60 + 25], [_cx + (i % 6) * 60 - 25, _cy + (i // 6) * 60 - 25]]]]} for i in range(18)]
 FX = {"regions": demo["regions"], "delay_ms": 400, "tables": {"regions": regions, "water_rates": rates, "profiles": [{"id": "u-test", "email": "tester@example.org", "display_name": "Tester", "role": "admin", "status": "active", "created_at": "2026-01-01"}],
       "batch_configs": [{"id": 1, "name": "Pilot study", "ta_codes": STUDY_TA or list(TA.values()), "timelines": {}, "prvdr_by_ta": {}, "scope_by_ta": {}}], "m_suburbs": [], "batches": [], "jobs": [], "job_runs": [], "providers": []},
-      "rpc": {"map_items": MAP_ITEMS, "map_sections": MAP_SECTIONS, "region_centroids": {}, "charge_gaps": [], "ta_outlines": [{"code": TA[k], "name": g.get("ta"), "name_ascii": g.get("ta"), "prvdrs": [g.get("provider")], "rc": "", "sa2": len(g.get("sa2", [])), "parts": 1, "geom": {"type": "MultiPolygon", "coordinates": [p for s in g["suburbs"] for p in s["geom"]]}} for k, g in demo["regions"].items()],
+      "rpc": {"map_item_info": {"task": "pool", "id": 0, "area_m2": 32.5, "tool_pool": True, "model_pool": True, "p_model": 0.93, "capture_id": "taupo_2023_0.075m", "section_id": 1, "section_m2": 812, "suburb": "Acacia Bay", "region_id": "taupo", "x": _cx, "y": _cy, "suburb_median_m2": 27.5, "region_median_m2": 17.6, "region_pct": 81.2, "region_pools": 92, "labels": {"pool": 2}, "my_label": None}, "label_map_item": {"item_id": 1, "label": "pool"}, "map_items": MAP_ITEMS, "map_sections": MAP_SECTIONS, "region_centroids": {}, "charge_gaps": [], "ta_outlines": [{"code": TA[k], "name": g.get("ta"), "name_ascii": g.get("ta"), "prvdrs": [g.get("provider")], "rc": "", "sa2": len(g.get("sa2", [])), "parts": 1, "geom": {"type": "MultiPolygon", "coordinates": [p for s in g["suburbs"] for p in s["geom"]]}} for k, g in demo["regions"].items()],
       "region_suburb_counts": {k: sum(1 for x in g["suburbs"] if not re.match(r"^(coastal bay|inland bay|bay|island|lake|river|harbour|inlet|estuary|beach|forest|reserve)$", str(x.get("type") or "").strip(), re.I)) for k, g in demo["regions"].items()}}}
 class H(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *a, **k): super().__init__(*a, directory=os.path.join(ROOT, "app"), **k)
@@ -54,15 +54,20 @@ with sync_playwright() as p:
         b.click(); pg.wait_for_timeout(2200)
         pg.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}.png"), full_page=True)
         print("shot", st, pg.evaluate("document.body.scrollHeight"))
+        if st == "validate" and pg.query_selector("#val-map"):
+            el = pg.query_selector("#val-map"); el and el.scroll_into_view_if_needed(); pg.wait_for_timeout(800)
+            pg.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_map.png"), full_page=True)
         if st == "explore" and pg.query_selector("#ex-logx"):   # comparison scatter with log axes
             pg.click("#ex-logx"); pg.wait_for_timeout(300); pg.click("#ex-logy"); pg.wait_for_timeout(500)
             el = pg.query_selector("#ex-compare"); el and el.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_compare_log.png"))
         if st == "explore" and pg.query_selector("#rg-map svg"):   # region map: boundaries on, zoom to the fake items, click a pool
-            pg.evaluate("document.querySelector('[data-rg=sec]').click()")
+            pg.evaluate("document.querySelector('[data-rgload=sec]').click()"); pg.wait_for_timeout(1200)
             pg.evaluate(f"setView(document.querySelector('#rg-map svg'), [{_cx - 150}, {-(_cy + 400)}, 500, 500])"); pg.wait_for_timeout(1200)
             el = pg.query_selector("#rgmap"); el and el.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_region_map.png"))
             d = pg.query_selector("#rg-map [data-pz=pool]")
-            if d: pg.evaluate("document.querySelector('#rg-map [data-pz=pool]').dispatchEvent(new MouseEvent('click', {bubbles: true}))"); pg.wait_for_timeout(800); errors.append("after pool click: " + pg.evaluate("document.querySelector('#rg-map svg').getAttribute('viewBox')"))
+            if d: pg.evaluate("document.querySelector('#rg-map [data-pz=pool]').dispatchEvent(new MouseEvent('click', {bubbles: true}))"); pg.wait_for_timeout(1500);
+            el = pg.query_selector("#ex-compare"); el and el.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_selected_item.png"))
+            if d: errors.append("after pool click: " + pg.evaluate("document.querySelector('#rg-map svg').getAttribute('viewBox')"))
         if st == "context" and pg.query_selector("[data-cx-row]"):   # suburb detail: click the first suburb row
             pg.click("[data-cx-row]"); pg.wait_for_timeout(800)
             pg.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_detail.png"), full_page=True)
