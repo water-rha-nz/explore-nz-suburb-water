@@ -893,3 +893,9 @@ These two stages replace the reference builder's Load and Allocate stages. The s
 - **geotiff.js 3.0.5** (pinned, SRI) replaces 2.1.3: 2.1.3 failed on LINZ's sparse tiles (coastal tiles that leave empty blocks out) with "Cannot read properties of undefined (reading 'offset')", which showed as tiles missing on the region map. Zstandard still comes from fzstd; the API used (fromUrl, readRasters, addDecoder, BaseDecoder) is unchanged.
 - **Reload from LINZ:** the region map's *Load pool images*, *Load aerial imagery* and *Load garden area* stay clickable when nothing is available (no pools, no tiles, or no tile could be read); a Yes / No dialog offers to reload images from LINZ, and Yes (editors) queues an imagery job for the region (`imagery_index → imagery → model → publish`), followed on 3 · Load.
 - **Pan margin:** the region map may sit off-centre and zoom out to 1.6× the region, as long as at least a fifth of the view (or of the region) stays on the region.
+
+## 48. Requesting missing data again; Billing scope
+
+- **Missing data:** a component counts as missing for a loaded region when none of its suburbs with housing has it (LINZ sections; imagery pools or gardens; census; climate months). Explore shows a *Missing data* note under its section menu listing each missing component with its regions and a *Request again…* button; the data map legend's "no data yet" statistics carry the same button (component from the statistic's source); the region map's image buttons use it for imagery.
+- **Request again** opens a Yes / No dialog; Yes (editors) queues a refresh job per region: LINZ `linz → publish`, imagery `imagery_index → imagery → model → publish`, census `census → publish`, climate `climate → publish`. Jobs are followed on 3 · Load.
+- **Billing scope:** Billing lists the regions shown in Explore (loaded) by default; *Show all regions* adds the study's other regions (or every region when no study is chosen) and reloads the charges.

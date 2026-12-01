@@ -161,15 +161,15 @@ async function rgDrawTile(t, Wpx, want) {
 async function rgLoad(kind) {
   const k = RGV.k, d = rgData(k); d.err.any = "";
   try {
-    if (kind === "pimg" && !(d.pools || []).length) return askReload("pool images");
+    if (kind === "pimg" && !(d.pools || []).length) return askRequeue([RGV.k], "imagery", "pool images");
     if (kind === "pimg") await rgRun(k, kind, d.pools || [], (p) => new Promise((ok) => { if (MAPV.pchips[p.id] !== undefined) return ok(); queueChip(p, () => {}); const w = () => MAPV.pchips[p.id] !== undefined ? ok() : setTimeout(w, 120); w(); }), 1).then(() => { d.chipsDone = true; });
     else if (kind === "img" || kind === "veg") { const ts = await rgTiles(k);
-      if (!ts.length) { rgRedraw(); return askReload(kind === "img" ? "aerial imagery" : "garden area"); }
+      if (!ts.length) { rgRedraw(); return askRequeue([RGV.k], "imagery", kind === "img" ? "aerial imagery" : "garden area"); }
       const f = kind === "img" ? "lo" : "veg";
       await rgRun(k, kind, ts.filter((t) => !t[f] && !t.absent), async (t) => { let r = {}; try { r = await rgDrawTile(t, 640, { img: kind === "img", veg: kind === "veg" }); } catch (e) { r = {}; if (t.derived) t.absent = true; }
         t[f] = r[kind === "img" ? "img" : "veg"] || null; });
       d.loaded[kind] = true; d.fails[kind] = ts.filter((t) => !t[f] && !t.absent).length;
-      if (!ts.some((t) => t[f])) { d.loaded[kind] = false; rgRedraw(); return askReload(kind === "img" ? "aerial imagery" : "garden area"); } }
+      if (!ts.some((t) => t[f])) { d.loaded[kind] = false; rgRedraw(); return askRequeue([RGV.k], "imagery", kind === "img" ? "aerial imagery" : "garden area"); } }
     else if (kind === "sec") { d.loaded.sec = true; const all = new Map(), cs = rgChunks(d.full, 1900);
       await rgRun(k, kind, cs, async (c) => { const r = await q(sb.rpc("map_sections", { p_region: k, p_x0: c[0], p_y0: c[1], p_x1: c[2], p_y1: c[3] })) || []; for (const s of r) all.set(s.id, s); }, 2);
       d.secs = [...all.values()].map((s) => { const xs = s.g.flat(2); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const [x, y] of xs) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } return { d: pathD(s.g), bb: [x0, y0, x1, y1] }; }); }
@@ -291,19 +291,50 @@ rgnLayers = function (svg, box) {
       <div class="grid" style="grid-template-columns:minmax(0,1.4fr) minmax(300px,1fr);gap:12px;align-items:start">${rgnMapHTML()}<div class="card" id="sel-pane">${itemPaneHTML()}</div></div>`;
     const i = h.indexOf("<h2>Labeller vs tool</h2>"); return i < 0 ? h + block : h.slice(0, i) + block + h.slice(i); }; }
 
-// "reload images from LINZ": a Yes / No dialog; Yes queues an imagery job for the region (search the captures again, analyse,
-// learned check, publish), followed on 3 · Load
-function askReload(what) {
-  const k = RGV.k, name = regLabel(k);
-  let dlg = $("#rg-reload"); if (!dlg) { dlg = document.createElement("dialog"); dlg.id = "rg-reload"; dlg.style.cssText = "max-width:440px;border:1px solid var(--line);border-radius:10px;padding:16px;background:var(--panel);color:var(--ink)"; document.body.appendChild(dlg); }
-  dlg.innerHTML = `<h3 style="margin:0 0 6px">No ${esc(what)} available</h3><p class="small" style="margin:0 0 10px">There are no ${esc(what)} for <b>${esc(name)}</b> yet. Reload images from LINZ? This queues an imagery job for the region (search the captures again, analyse pools and gardens, learned check, publish); follow it on <b>3 · Load</b>.</p>
+
+// ---- re-queueing missing data (docs/SPEC.md section 48): a Yes / No dialog; Yes (editors) queues a refresh job per region for
+// the component, followed on 3 · Load. Used by the region map's image buttons, the data map legend and Explore's missing-data check.
+const REQ_STEPS = { linz: ["linz", "publish"], imagery: ["imagery_index", "imagery", "model", "publish"], census: ["census", "publish"], climate: ["climate", "publish"] };
+const REQ_NAME = { linz: "LINZ sections and buildings", imagery: "imagery (pools and gardens)", census: "census (Stats NZ)", climate: "climate (Open-Meteo)" };
+function askRequeue(ids, comp, what) {
+  ids = [...new Set(ids)].filter(Boolean); if (!ids.length) return;
+  let dlg = $("#rg-reload"); if (!dlg) { dlg = document.createElement("dialog"); dlg.id = "rg-reload"; dlg.style.cssText = "max-width:460px;border:1px solid var(--line);border-radius:10px;padding:16px;background:var(--panel);color:var(--ink)"; document.body.appendChild(dlg); }
+  const names = ids.map((k) => regLabel(k)).join(", "), src = comp === "imagery" ? "LINZ" : comp === "census" ? "Stats NZ" : comp === "climate" ? "Open-Meteo" : "LINZ";
+  dlg.innerHTML = `<h3 style="margin:0 0 6px">No ${esc(what || REQ_NAME[comp])} available</h3><p class="small" style="margin:0 0 10px">${esc(what || REQ_NAME[comp])} hasn't been loaded for <b>${esc(names)}</b>. Request it again from ${src}? This queues ${ids.length === 1 ? "a job" : `${ids.length} jobs`} (${esc(REQ_STEPS[comp].join(" → "))}); follow ${ids.length === 1 ? "it" : "them"} on <b>3 · Load</b>.</p>
     ${can("editor") ? "" : '<p class="small" style="color:var(--bad)">Only editors can queue jobs.</p>'}
-    <div class="row" style="gap:8px;justify-content:flex-end"><button class="btn" type="button" data-rgre="no">No</button><button class="btn primary" type="button" data-rgre="yes" ${can("editor") ? "" : "disabled"}>Yes, reload</button></div>`;
-  dlg.dataset.region = k; if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", "");
+    <div class="row" style="gap:8px;justify-content:flex-end"><button class="btn" type="button" data-rgre="no">No</button><button class="btn primary" type="button" data-rgre="yes" ${can("editor") ? "" : "disabled"}>Yes, queue</button></div>`;
+  dlg.dataset.regions = JSON.stringify(ids); dlg.dataset.comp = comp; if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", "");
 }
 document.addEventListener("click", async (e) => { const b = e.target && e.target.closest && e.target.closest("[data-rgre]"); if (!b) return;
-  const dlg = $("#rg-reload"), k = dlg && dlg.dataset.region; if (dlg && dlg.close) dlg.close(); else if (dlg) dlg.removeAttribute("open");
-  if (b.dataset.rgre !== "yes" || !k) return;
-  try { await q(sb.from("jobs").insert({ type: "refresh", region_id: k, params: { steps: ["imagery_index", "imagery", "model", "publish"] }, status: "queued" }));
-    toastMsg(`Imagery job queued for ${regLabel(k)}: follow it on 3 · Load`); if (typeof refreshJobs === "function") refreshJobs(); }
+  const dlg = $("#rg-reload"), ids = dlg ? JSON.parse(dlg.dataset.regions || "[]") : [], comp = dlg && dlg.dataset.comp; if (dlg && dlg.close) dlg.close(); else if (dlg) dlg.removeAttribute("open");
+  if (b.dataset.rgre !== "yes" || !ids.length || !REQ_STEPS[comp]) return;
+  try { await q(sb.from("jobs").insert(ids.map((k) => ({ type: "refresh", region_id: k, params: { steps: REQ_STEPS[comp] }, status: "queued" }))));
+    toastMsg(`Queued ${REQ_NAME[comp]} for ${ids.length} region${ids.length === 1 ? "" : "s"}: follow ${ids.length === 1 ? "it" : "them"} on 3 · Load`); if (typeof refreshJobs === "function") refreshJobs(); }
   catch (err) { toastMsg("Not queued: " + err.message); } });
+// what each loaded region is missing: a component counts as missing when none of its suburbs with housing has that data
+function regionGapsOf(k) {
+  const g = D.regions[k]; if (!g) return {};
+  const subs = g.suburbs.filter(resident), months = Object.values(g.climate_cells || {}).flatMap((c) => c.months || []);
+  return { linz: !subs.length, imagery: subs.length > 0 && !subs.some((s) => s.PercPool != null || s.GardSize != null),
+    census: !g.suburbs.some((s) => Object.keys(s.census || {}).length), climate: !months.length };
+}
+function missingHTML() {
+  const regs = (typeof cxRegions === "function" ? cxRegions() : []).map((r) => r.k), rows = [];
+  for (const comp of Object.keys(REQ_STEPS)) { const ids = regs.filter((k) => regionGapsOf(k)[comp]); if (ids.length) rows.push([comp, ids]); }
+  if (!rows.length) return "";
+  return `<div class="note" id="ex-missing" style="margin:0 0 10px"><b>Missing data</b> in the regions shown:<ul class="small" style="margin:4px 0 0">${rows.map(([c, ids]) =>
+    `<li>${esc(REQ_NAME[c])}: ${esc(ids.map((k) => regLabel(k)).join(", "))} <button type="button" class="btn" style="padding:0 6px" data-requeue="${c}" data-regions="${esc(JSON.stringify(ids))}">Request again…</button></li>`).join("")}</ul></div>`;
+}
+document.addEventListener("click", (e) => { const b = e.target && e.target.closest && e.target.closest("[data-requeue]"); if (!b) return; e.preventDefault();
+  let ids = b.dataset.regions ? JSON.parse(b.dataset.regions) : (typeof cxRegions === "function" ? cxRegions().map((r) => r.k) : []).filter((k) => regionGapsOf(k)[b.dataset.requeue]);
+  if (!ids.length) ids = (typeof cxRegions === "function" ? cxRegions().map((r) => r.k) : []);
+  askRequeue(ids, b.dataset.requeue); });
+// Explore: the missing-data check under the section menu
+{ const f = V.explore; if (f) V.explore = (...a) => { const h = f(...a), i = h.indexOf("</nav>", h.indexOf('class="exnav"')); return i < 0 ? h : h.slice(0, i + 6) + missingHTML() + h.slice(i + 6); }; }
+// data map legend: a statistic with no data yet offers to request it again (by its source)
+const SRC_COMP = (src) => { const k = [].concat(src || []).join(" "); return /imagery/.test(k) ? "imagery" : /cen_|sa2/.test(k) ? "census" : /openmeteo/.test(k) ? "climate" : /linz/.test(k) ? "linz" : null; };
+const _spectrumHTML = spectrumHTML;
+spectrumHTML = function (sc, stops, label, src) {
+  const h = _spectrumHTML(sc, stops, label, src); if (sc) return h; const c = SRC_COMP(src); if (!c) return h;
+  return h.replace('<span class="muted">no data yet</span>', `<span class="muted">no data yet</span> <button type="button" class="btn" style="padding:0 6px;font-size:.75rem" data-requeue="${c}">Request again…</button>`);
+};
