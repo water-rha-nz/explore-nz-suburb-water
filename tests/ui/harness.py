@@ -57,6 +57,19 @@ with sync_playwright() as p:
         if st == "validate" and pg.query_selector("#val-map"):
             el = pg.query_selector("#val-map"); el and el.scroll_into_view_if_needed(); pg.wait_for_timeout(800)
             pg.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_map.png"), full_page=True)
+        if st == "explore" and pg.query_selector('[data-dt="submeta"]'):   # unified table: sort, group (recolours the map), select, add to chart
+            js = lambda q: pg.evaluate(q)
+            js("document.querySelector('[data-dt-sort=\"submeta|LotSize\"]').click()"); pg.wait_for_timeout(300)
+            js("document.querySelector('[data-dt-sort=\"submeta|Income\"]').click()"); pg.wait_for_timeout(300)
+            js("document.querySelector('[data-dt-menu=\"submeta|LotSize\"]').click()"); pg.wait_for_timeout(300)
+            js("document.querySelector('#dt-gm').value='quantile'; document.querySelector('#dt-gn').value='3'; document.querySelector('#dt-ga').value='median'; document.querySelector('[data-dt-apply]').click()"); pg.wait_for_timeout(800)
+            el = pg.query_selector('[data-dt="submeta"]'); el and el.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_submeta_grouped.png"))
+            el = pg.query_selector("#rgmap"); el and el.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_map_grouped.png"))
+            js("document.querySelector('[data-dt-ungroup=\"submeta\"]').click()"); pg.wait_for_timeout(400)
+            for sel in ['[data-dt-sort="submeta|LotSize"]', '[data-dt-sort="submeta|PercPool"]', '[data-dt-row^="submeta|"]']:
+                js(f"document.querySelector('{sel}').dispatchEvent(new MouseEvent('click', {{bubbles: true, ctrlKey: true}}))"); pg.wait_for_timeout(300)
+            js("document.querySelector('[data-dt-chart=\"submeta\"]').click()"); pg.wait_for_timeout(800)
+            el = pg.query_selector("#ex-compare"); el and el.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_chart_from_table.png"))
         if st == "explore" and pg.query_selector("#ex-logx"):   # comparison scatter with log axes
             pg.click("#ex-logx"); pg.wait_for_timeout(300); pg.click("#ex-logy"); pg.wait_for_timeout(500)
             el = pg.query_selector("#ex-compare"); el and el.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_compare_log.png"))
