@@ -966,3 +966,11 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
   - 10th, 50th and 90th percentiles of the measured features for pools counted, pools missed and not-pools;
   - the rules in use;
   - the learned check's held-back precision and recall.
+
+## 56. Validated pools count; tuned rules reach stored candidates
+
+- **Why:** diagnostics for one region showed 91 pools validated by people but only 2 counted. Its clear pools have a water index (NDWI) of 0.17–0.34, while the capture's fixed rule required 0.4. The learned check couldn't take over because it trains only with at least 5 validated not-pools, and the region had 1. *Find more pools like these* had tuned the region's rules (0.146), but stored candidates kept the verdict of the rules they were detected with.
+- **People's verdict first.** `pool_candidates.human_pool` is the majority of a candidate's labels (labellers, map labels, added pools, blind review; null for none or a tie). Triggers on the label tables keep it current, so undoing a label updates it too.
+  - Every "is it a pool" decision now uses `coalesce(human_pool, model_pool, tool_pool)`: published counts and areas, household rows, map dots and cells, region pool lists, and the item pane, which shows *validated by people*.
+  - Validations show on the map after ↻ Refresh region data, and in the published figures after the next publish.
+- **Rules re-applied.** `rejudge(region)` applies the rules now in use (defaults, then the capture's rules, then the region's tuned rules) to every stored candidate of the region. It runs at the start of each learned-check step and after *Find more pools like these* tunes the rules. `nzsw.cli pools-rejudge` runs it for every region; the worker dispatch input `diagnose=rejudge` runs it and then the diagnostics.

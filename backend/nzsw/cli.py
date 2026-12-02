@@ -162,9 +162,9 @@ def pool_diagnose(con):
                          rectfill=lambda f, a: float(f.get("rectfill", 0)), area=lambda f, a: float(a or 0), p_model=None)
             for nm, S in (("pools counted", [r for r in P if (r[3] if r[3] is not None else r[2])]), ("pools missed", [r for r in P if not (r[3] if r[3] is not None else r[2])]), ("not-pools", N)):
                 if S: print(f"   p10/p50/p90 {nm} (n={len(S)}): " + "; ".join(f"{k} {pct([fn(F(r), r[1]) for r in S]) if fn else pct([float(r[4]) if r[4] is not None else None for r in S])}" for k, fn in feats.items()))
-        cands = con.execute("""select count(*), count(*) filter (where coalesce(p.model_pool, p.tool_pool)), count(*) filter (where p.tool_pool), count(*) filter (where p.model_pool is not null)
+        cands = con.execute("""select count(*), count(*) filter (where coalesce(p.human_pool, p.model_pool, p.tool_pool)), count(*) filter (where p.tool_pool), count(*) filter (where p.model_pool is not null)
                                from pool_candidates p join sections s on s.parcel_id = p.section_id where s.region_id = %s""", (reg,)).fetchone()
-        print(f"candidates {cands[0]:,}: counted as pools {cands[1]:,}, pass fixed rules {cands[2]:,}, scored by learned check {cands[3]:,}")
+        print(f"candidates {cands[0]:,}: counted as pools (validation, else learned check, else rules) {cands[1]:,}, pass fixed rules {cands[2]:,}, scored by learned check {cands[3]:,}")
         for cap, applied, n_tr, n_te, m in con.execute("select m.capture_id, m.applied, m.n_train, m.n_test, m.metrics from pool_models m where m.capture_id in (select distinct capture_id from imagery_tiles where region_id = %s)", (reg,)).fetchall():
             m = m or {}; f2 = lambda v: "-" if v is None else f"{100 * v:.0f}%"
             print(f"learned check: applied {applied}, train {n_tr}, held back {n_te}; held-back precision/recall rules {f2(m.get('tool_precision'))}/{f2(m.get('tool_recall'))}, model {f2(m.get('model_precision'))}/{f2(m.get('model_recall'))}")
@@ -215,6 +215,7 @@ def main(argv=None):
     e = sub.add_parser("enqueue-published"); e.add_argument("--steps", default="climate,publish")
     sub.add_parser("pending")
     sub.add_parser("pool-diagnose")
+    sub.add_parser("pools-rejudge")
     a = ap.parse_args(argv)
     con = connect()
     if a.cmd == "worker":
@@ -248,6 +249,10 @@ def main(argv=None):
         if out:
             with open(out, "a") as f:
                 f.write(f"more={'true' if n else 'false'}\n")
+    elif a.cmd == "pools-rejudge":   # the rules now in use applied to every region's stored candidates (anonymous counts)
+        for (reg,) in con.execute("select distinct s.region_id from pool_candidates p join sections s on s.parcel_id = p.section_id").fetchall():
+            n, up, down = prepare.rejudge(con, reg)
+            print(f"region {token(reg)}: {n:,} candidates; {up} now pools, {down} no longer")
     elif a.cmd == "pool-diagnose":   # anonymous aggregates only: region tokens, counts, rule failures, feature percentiles
         pool_diagnose(con)
     elif a.cmd == "enqueue-published":   # daily cron: one small job per published region, run one at a time

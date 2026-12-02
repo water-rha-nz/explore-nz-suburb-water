@@ -719,9 +719,10 @@ def model(con, client, region, log, n_uncertain=60):
     """Train the learned pool check per capture from review labels (labellers and the blind second reviewer), score every
     candidate of the region, apply it when it beats the fixed rules on held-back labels (a quarter, by item), and add the
     candidates it is least sure about as the next review round."""
+    n, up, down = rejudge(con, region)   # the rules now in use, applied to every stored candidate
     caps = [r[0] for r in con.execute("""select distinct p.capture_id from pool_candidates p join sections s on s.parcel_id = p.section_id
                                          where s.region_id = %s""", (region,)).fetchall()]
-    out = []
+    out = [f"fixed rules re-applied to {n:,} candidates: {up} now pools, {down} no longer"] if up or down else []
     for cap in caps:
         rows = con.execute("""select v.id, p.features, p.area_m2, p.tool_pool, l.label, v.grp from validation_items v join pool_candidates p on p.id = v.candidate_id
                               join (select item_id, label from validation_labels
@@ -818,6 +819,33 @@ def _tuned_cal(base, feats):
              rectfill_min=min(base["rectfill_min"], round(q([f.get("rectfill", 1) for f in F], 5) - 0.02, 3)),
              pool_min_m2=min(base["pool_min_m2"], max(2, round(q(A, 2) * 0.8, 1))), pool_max_m2=max(base["pool_max_m2"], round(q(A, 98) * 1.2)))
     return t
+
+
+def _tool_verdict(f, cal):
+    """The fixed rules' verdict on a candidate's measured features (as in imagery())."""
+    return bool(f.get("solidity", 0) >= cal["solidity_min"] and f.get("rectfill", 0) >= cal["rectfill_min"] and f.get("g", 0) >= cal["pool_g_min"]
+                and f.get("b", 0) >= cal["pool_b_min"] and f.get("ndwi", 0) >= cal["pool_ndwi_min"])
+
+
+def rejudge(con, region):
+    """Apply the rules now in use (defaults, the capture's, the region's tuned ones) to every stored candidate of the region: a
+    candidate keeps the verdict of the rules it was detected with otherwise, so tuning only reached new candidates. Returns
+    (candidates, changed to pool, changed to not pool)."""
+    reg_cal = (con.execute("select pool_calibration from regions where id=%s", (region,)).fetchone() or [None])[0] or {}
+    rows = con.execute("""select p.id, p.capture_id, p.features, p.tool_pool, c.calibration from pool_candidates p join sections s on s.parcel_id = p.section_id
+                          left join imagery_captures c on c.id = p.capture_id where s.region_id = %s""", (region,)).fetchall()
+    ch = []
+    for pid, cap, f, old, ccal in rows:
+        f = f if isinstance(f, dict) else json.loads(f or "{}")
+        new = _tool_verdict(f, {**POOL_CAL, **(ccal or {}), **reg_cal})
+        if new != bool(old): ch.append((pid, new))
+    if ch:
+        with con.cursor() as cur:
+            cur.execute("create temp table if not exists _rj (id bigint, v boolean)"); cur.execute("truncate _rj")
+            with cur.copy("copy _rj (id, v) from stdin") as cp:
+                for r in ch: cp.write_row(r)
+            cur.execute("update pool_candidates p set tool_pool = r.v from _rj r where r.id = p.id")
+    return len(rows), sum(1 for _, v in ch if v), sum(1 for _, v in ch if not v)
 
 
 def _water_bodies(a, tf, cal, roof=None):
@@ -946,6 +974,8 @@ def pool_retune(con, client, region, log):
     else:
         n = con.execute("update imagery_tiles set processed_at = null, pools_only = true where region_id = %s and processed_at is not null", (region,)).rowcount
     changed = ", ".join(f"{k} {base[k]}→{v}" for k, v in tuned.items() if v != base[k]) or "no threshold changed"
+    nc, up, down = rejudge(con, region)
+    changed += f"; stored candidates re-judged: {up} now pools, {down} no longer"
     return (f"rules tuned to {len(verified)} validated pools in {scope} ({changed}); {n:,} tiles of "
             f"{f'{len(subs)} chosen suburb(s)' if subs else 'the region'} queued for a pools-only re-scan")
 
