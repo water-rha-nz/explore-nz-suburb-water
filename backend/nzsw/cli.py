@@ -60,7 +60,7 @@ class Reporter:
             pass
 
 
-def run_steps(con, region, steps, job_id=None, log=print):
+def run_steps(con, region, steps, job_id=None, log=print, params=None):
     sync_rates(con)
     # keys: the job creator's own keys (Vault) where set, else the project keys; budgets are counted per key owner
     _steps.USER_KEYS.clear()
@@ -89,7 +89,7 @@ def run_steps(con, region, steps, job_id=None, log=print):
             raise ValueError(f"unknown step {s!r} (available: {', '.join(STEPS)})")
         t0 = dt.datetime.now(dt.timezone.utc)
         run_id = con.execute("insert into job_runs (job_id, step, status) values (%s,%s,'running') returning id", (job_id, s)).fetchone()[0] if job_id else None
-        rep = Reporter(con, run_id, log); prepare.NOTE = rep
+        rep = Reporter(con, run_id, log); prepare.NOTE = rep; prepare.PARAMS = params or {}
         try:
             msg = STEPS[s](con, client, region, rep)
             status = "done"
@@ -142,7 +142,7 @@ def worker(con, log=print, max_jobs=20):
         jid, jtype, region, params = row
         steps = (params or {}).get("steps") or DEFAULT_STEPS
         (public(f"job {token(jid)}: started ({len(steps)} steps)") if PUBLIC else log(f"job {jid} ({jtype}) region={region} steps={steps}"))
-        status, res = run_steps(con, region, steps, job_id=jid, log=log)
+        status, res = run_steps(con, region, steps, job_id=jid, log=log, params=params)
         when = None
         if status == "paused_quota":
             # daily budgets reset at midnight UTC (13:00 NZDT / 12:00 NZST): resume just after, not at an arbitrary time

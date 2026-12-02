@@ -42,6 +42,7 @@ def _region(con, region):
     return dict(id=r[0], ta_code=r[1], scope=r[2], ta_names=sorted({ta[0], ta[1], *(r[3] or [])}) if ta else (r[3] or []))
 
 
+PARAMS = {}   # the running job's params (set by cli.run_steps), e.g. the suburbs of a pool re-search
 NOTE = None   # the running step's reporter (set by cli.run_steps): short progress lines for the app
 
 
@@ -526,7 +527,7 @@ def imagery(con, client, region, log):
                         hull = cv2.contourArea(cv2.convexHull(cc)) or 1; (_, _), (rw, rh), _ = cv2.minAreaRect(cc)
                         sol, rf = bm.sum() / hull, bm.sum() / max(rw * rh, 1)
                         f = dict(ndwi=float(ndwi[sl][bm].mean()), r=int(R_[sl][bm].mean()), g=int(G[sl][bm].mean()), b=int(B[sl][bm].mean()),
-                                 n=int(N[sl][bm].mean()), solidity=float(sol), rectfill=float(rf), tile=tid)
+                                 n=int(N[sl][bm].mean()), solidity=float(sol), rectfill=float(rf), tile=tid, **({"rescan": True} if pools_only else {}))
                         tool = bool(sol >= cal["solidity_min"] and rf >= cal["rectfill_min"] and f["g"] >= cal["pool_g_min"] and f["b"] >= cal["pool_b_min"] and f["ndwi"] >= cal["pool_ndwi_min"])
                         pid = int(np.bincount(ids[sl][bm]).argmax())
                         X, Y = tf * (cx, cy)
@@ -729,7 +730,7 @@ def model(con, client, region, log, n_uncertain=60):
         rows = [r for r in rows if r[4] in POOL_LABEL]
         # held back: a quarter of the sampled items; labels given on the map or on pools added by hand (grp 'map' / 'tag', chosen by
         # people, not sampled) only train
-        test = np.array([r[5] not in ("map", "tag") and int(hashlib.md5(str(r[0]).encode()).hexdigest(), 16) % 4 == 0 for r in rows], bool)
+        test = np.array([r[5] not in ("map", "tag", "retune") and int(hashlib.md5(str(r[0]).encode()).hexdigest(), 16) % 4 == 0 for r in rows], bool)
         y = np.array([POOL_LABEL[r[4]] for r in rows]); X = np.array([_pool_x(r[1], r[2]) for r in rows]) if rows else np.zeros((0, 10))
         tool = np.array([1 if r[3] else 0 for r in rows])
         tr = ~test
@@ -785,12 +786,15 @@ def publish_partial(con, client, region, log):
     return msg + ("; region open to explore (partly loaded)" if prev != "published" else "")
 
 
-def _verified_pool_feats(con, region):
-    """Features of the region's pools verified by people (labellers, map labels, blind review): label 'pool' by majority."""
+def _verified_pool_feats(con, region, suburbs=None):
+    """Features of the region's pools verified by people (labellers, map labels, blind review): label 'pool' by majority.
+    With suburbs: only pools in those suburbs."""
     rows = con.execute("""select p.features, p.area_m2, l.label from validation_items v join pool_candidates p on p.id = v.candidate_id
                           join (select item_id, label from validation_labels
                                 union all select c.item_id, r.label from review_chips c join review_labels r on r.token = c.token) l on l.item_id = v.id
-                          where v.task = 'pool' and v.region_id = %s""", (region,)).fetchall()
+                          where v.task = 'pool' and v.region_id = %s
+                            and (%s::int[] is null or exists (select 1 from sections s where s.parcel_id = p.section_id and s.suburb_id = any(%s::int[])))""",
+                       (region, suburbs or None, suburbs or None)).fetchall()
     by = {}
     for f, a, lab in rows:
         k = json.dumps(f, sort_keys=True); e = by.setdefault(k, [f if isinstance(f, dict) else json.loads(f or "{}"), a, 0])
@@ -850,13 +854,13 @@ def pool_tags(con, client, region, log, R=30, NEAR=4.0):
     import rasterio
     from rasterio.features import rasterize
     os.environ.setdefault("GDAL_DISABLE_READDIR_ON_OPEN", "EMPTY_DIR"); os.environ.setdefault("CPL_VSIL_CURL_ALLOWED_EXTENSIONS", ".tiff")
-    tags = con.execute("select id, x, y from pool_tags where region_id = %s and status = 'queued' order by id limit 200", (region,)).fetchall()
+    tags = con.execute("select id, x, y, created_by from pool_tags where region_id = %s and status = 'queued' order by id limit 200", (region,)).fetchall()
     if not tags: return "no pools waiting for analysis"
     reg_cal = con.execute("select pool_calibration from regions where id=%s", (region,)).fetchone()[0] or {}
     verified = _verified_pool_feats(con, region)
     client.imagery_allowance(1, 400_000 * len(tags))   # a window read is a few hundred kB (not a whole tile)
     res = {"found": 0, "matched": 0, "not_found": 0, "no_imagery": 0}
-    for tid_, x, y in tags:
+    for tid_, x, y, who in tags:
         if time.monotonic() > DEADLINE: raise Continue(f"time limit: {sum(res.values())} of {len(tags)} pools analysed")
         pt = f"SRID=2193;POINT({x} {y})"
         t = con.execute("""select t.capture_id, t.cog_url, c.calibration from imagery_tiles t left join imagery_captures c on c.id = t.capture_id
@@ -907,6 +911,10 @@ def pool_tags(con, client, region, log, R=30, NEAR=4.0):
                               %s, st_x(p.geom), st_y(p.geom), %s, st_asgeojson(st_simplify(s.geom, 0.5), 1)::jsonb -> 'coordinates'
                        from pool_candidates p left join sections s on s.parcel_id = p.section_id
                        where p.id = %s and not exists (select 1 from validation_items v where v.candidate_id = p.id)""", (region, url, cid))
+        # tagging a pool asserts it is one: the tagger's label 'pool' (they can change it in the item pane)
+        if who:
+            con.execute("""insert into validation_labels (item_id, user_id, label) select v.id, %s, 'pool' from validation_items v where v.candidate_id = %s
+                           order by v.id limit 1 on conflict do nothing""", (who, cid))
         con.execute("update pool_tags set status=%s, candidate_id=%s, note=%s, processed_at=now() where id=%s", (status, cid, note, tid_))
         res[status] += 1
         client.ledger.add("linz_imagery_s3", 0, nbytes=400_000)
@@ -915,21 +923,46 @@ def pool_tags(con, client, region, log, R=30, NEAR=4.0):
 
 
 def pool_retune(con, client, region, log):
-    """'Find more pools like these': detection rules tuned to the region's verified pools (stored as regions.pool_calibration), and
-    every analysed tile of the region queued again for a pools-only re-scan (section tallies kept; known candidates not repeated)."""
-    verified = _verified_pool_feats(con, region)
+    """'Find more pools like these': detection rules tuned to the pools validated as pools (stored as regions.pool_calibration),
+    then the tiles of the chosen suburbs (job params 'suburbs'; none: the whole region) queued for a pools-only re-scan (section
+    tallies kept; known candidates not repeated). Pools validated in the chosen suburbs are used when there are 5 or more,
+    so the tuning follows the pools picked there; otherwise the region's."""
+    subs = [int(s) for s in (PARAMS.get("suburbs") or [])]
+    verified = _verified_pool_feats(con, region, subs) if subs else []
+    scope = "the chosen suburbs"
+    if len(verified) < 5: verified, scope = _verified_pool_feats(con, region), "the region"
     caps = con.execute("""select distinct c.calibration from imagery_tiles t left join imagery_captures c on c.id = t.capture_id where t.region_id = %s""", (region,)).fetchall()
     base = {**POOL_CAL}
     for (c,) in caps:   # tuned from the loosest of the region's capture rules, so tuning never tightens any capture
         for k, v in (c or {}).items():
             if k in base and isinstance(v, (int, float)): base[k] = max(base[k], v) if k == "pool_max_m2" else min(base[k], v)
     tuned = _tuned_cal(base, verified)
-    if not tuned: return f"{len(verified)} verified pool(s) in the region: at least 5 needed to tune; nothing re-scanned"
+    if not tuned: return f"{len(verified)} validated pool(s): at least 5 needed to tune; nothing re-scanned"
     con.execute("update regions set pool_calibration = %s where id = %s", (json.dumps(tuned), region))
-    n = con.execute("update imagery_tiles set processed_at = null, pools_only = true where region_id = %s and processed_at is not null", (region,)).rowcount
+    if subs:
+        n = con.execute("""update imagery_tiles t set processed_at = null, pools_only = true where t.region_id = %s and t.processed_at is not null
+                           and exists (select 1 from sections s where s.region_id = %s and s.suburb_id = any(%s) and s.geom && t.geom and st_intersects(s.geom, t.geom))""",
+                        (region, region, subs)).rowcount
+    else:
+        n = con.execute("update imagery_tiles set processed_at = null, pools_only = true where region_id = %s and processed_at is not null", (region,)).rowcount
     changed = ", ".join(f"{k} {base[k]}→{v}" for k, v in tuned.items() if v != base[k]) or "no threshold changed"
-    return f"rules tuned to {len(verified)} verified pools ({changed}); {n:,} tiles queued for a pools-only re-scan"
+    return (f"rules tuned to {len(verified)} validated pools in {scope} ({changed}); {n:,} tiles of "
+            f"{f'{len(subs)} chosen suburb(s)' if subs else 'the region'} queued for a pools-only re-scan")
+
+
+def retune_review(con, client, region, log, max_n=300):
+    """New candidates from a pools-only re-scan (features 'rescan') are flagged for review (validation items, grp 'retune'),
+    most likely pools first (learned check, else the tuned rules), at most 300 a run."""
+    n = con.execute("""insert into validation_items (task, capture_id, candidate_id, section_id, grp, tool_verdict, region_id, x, y, cog_url, outline)
+                       select 'pool', p.capture_id, p.id, p.section_id, 'retune', case when coalesce(p.model_pool, p.tool_pool) then 'pool' else 'not_pool' end,
+                              %(r)s, st_x(p.geom), st_y(p.geom), t.cog_url, st_asgeojson(st_simplify(s.geom, 0.5), 1)::jsonb -> 'coordinates'
+                       from pool_candidates p join sections s on s.parcel_id = p.section_id and s.region_id = %(r)s
+                       join lateral (select t.cog_url from imagery_tiles t where t.region_id = %(r)s and t.capture_id = p.capture_id and st_intersects(t.geom, p.geom)
+                                     order by t.tile_id limit 1) t on true
+                       where p.features ? 'rescan' and not exists (select 1 from validation_items v where v.candidate_id = p.id)
+                       order by coalesce(p.p_model, case when p.tool_pool then 0.6 else 0.3 end) desc, p.id limit %(n)s""", dict(r=region, n=max_n)).rowcount
+    return f"{n} new candidate(s) flagged for review (Review tab of the region map)" if n else "no new candidates found by the re-scan"
 
 
 STEPS = {"linz": linz, "publish_partial": publish_partial, "imagery_index": imagery_index, "imagery": imagery, "model": model, "publish_new": publish_new,
-         "pool_tags": pool_tags, "pool_retune": pool_retune}
+         "pool_tags": pool_tags, "pool_retune": pool_retune, "retune_review": retune_review}
