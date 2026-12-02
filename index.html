@@ -2126,6 +2126,11 @@ async function refreshProgress() {
     PROG.batches = await q(sb.from("batches").select("id,name,ta_codes,status,created_at").order("id", { ascending: false }).limit(5));
     const ids = PROG.batches.map((b) => b.id);
     PROG.jobs = ids.length ? await q(sb.from("jobs").select("id,region_id,status,reason,batch_id,params,not_before,created_at,finished_at").in("batch_id", ids).order("id")) : [];
+    // jobs queued outside a batch (Refresh a region, Explore's "Request again"): the study's regions, while active and for a day after
+    const rids = (typeof studyIndex === "function" ? studyIndex() : []).map((r) => r.id);
+    let solo = rids.length ? await q(sb.from("jobs").select("id,region_id,status,reason,batch_id,params,not_before,created_at,finished_at").is("batch_id", null).in("region_id", rids).order("id", { ascending: false }).limit(40)) : [];
+    solo = solo.filter((j) => ACTIVE.has(j.status) || j.status === "failed" || (j.finished_at && Date.now() - new Date(j.finished_at).getTime() < 864e5)).reverse();
+    if (solo.length) { PROG.batches = [{ id: null, name: "Region jobs (outside batches)", created_at: solo[solo.length - 1].created_at, solo: true }, ...PROG.batches]; PROG.jobs.push(...solo); }
     const jids = PROG.jobs.map((j) => j.id);
     PROG.runs = jids.length ? await q(sb.from("job_runs").select("job_id,step,status,log,started_at,progress,detail,updated_at").in("job_id", jids).order("id")) : [];
     PROG.at = new Date();
@@ -2176,7 +2181,7 @@ function progressLive() {
         const done = steps.filter((st) => last[st] && (last[st].status === "done" || last[st].status === "skipped")).length; return { j, steps, last, runs, done }; });
       const tot = per.reduce((t, p) => t + Math.max(1, p.steps.length), 0), dn = per.reduce((t, p) => t + (p.j.status === "done" ? Math.max(1, p.steps.length) : p.done), 0), pct = tot ? Math.round(100 * dn / tot) : 0;
       const failed = jobs.filter((j) => j.status === "failed");
-      return `<div style="margin:8px 0"><div class="row small" style="justify-content:space-between"><span><b>${esc(b.name || "Batch " + b.id)}</b> <span class="muted">${esc(new Date(b.created_at).toLocaleString())}</span></span><span>${pct}% · ${jobs.filter((j) => j.status === "done").length}/${jobs.length} regions done${failed.length ? ` · <button class="btn" type="button" data-retry-batch="${b.id}" style="padding:0 8px" title="Queue the failed regions again (finished steps are skipped) and start the worker">↻ Retry failed (${failed.length})</button>` : ""}${jobs.some((j) => j.status !== "done") ? ` · <button class="btn" type="button" data-bcomp-edit="${b.id}" style="padding:0 8px" title="Change which components this batch's unfinished regions still run (e.g. skip climate)">✎ Components</button>` : ""}${jobs.some((j) => j.status !== "done") ? ` · <button class="btn" type="button" data-publish-batch="${b.id}" style="padding:0 8px" title="Publish the suburb statistics stored so far for every unfinished region of this batch, so they open in Explore (partly loaded) while the rest is prepared">⤴ Publish what's loaded so far</button>` : ""}</span></div>
+      return `<div style="margin:8px 0"><div class="row small" style="justify-content:space-between"><span><b>${esc(b.name || "Batch " + b.id)}</b> <span class="muted">${esc(new Date(b.created_at).toLocaleString())}</span></span><span>${pct}% · ${jobs.filter((j) => j.status === "done").length}/${jobs.length} regions done${failed.length ? ` · <button class="btn" type="button" data-retry-batch="${b.id}" style="padding:0 8px" title="Queue the failed regions again (finished steps are skipped) and start the worker">↻ Retry failed (${failed.length})</button>` : ""}${!b.solo && jobs.some((j) => j.status !== "done") ? ` · <button class="btn" type="button" data-bcomp-edit="${b.id}" style="padding:0 8px" title="Change which components this batch's unfinished regions still run (e.g. skip climate)">✎ Components</button>` : ""}${!b.solo && jobs.some((j) => j.status !== "done") ? ` · <button class="btn" type="button" data-publish-batch="${b.id}" style="padding:0 8px" title="Publish the suburb statistics stored so far for every unfinished region of this batch, so they open in Explore (partly loaded) while the rest is prepared">⤴ Publish what's loaded so far</button>` : ""}</span></div>
         ${PROG.edit === b.id ? batchEditHTML(b) : ""}
         <div class="bar-out" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Batch progress" style="height:8px;margin:4px 0"><div class="bar-in" style="width:${pct}%"></div></div>
         <table class="small" style="width:100%"><tbody>${per.map(({ j, steps, last, runs }) => { const reg = regLabel(j.region_id, (BATCH.regions.find((r) => r.id === j.region_id) || {}).name || j.region_id), lr = runs[runs.length - 1];
@@ -5046,7 +5051,8 @@ document.addEventListener("click", async (e) => { const b = e.target && e.target
   const dlg = $("#rg-reload"), ids = dlg ? JSON.parse(dlg.dataset.regions || "[]") : [], comp = dlg && dlg.dataset.comp; if (dlg && dlg.close) dlg.close(); else if (dlg) dlg.removeAttribute("open");
   if (b.dataset.rgre !== "yes" || !ids.length || !REQ_STEPS[comp]) return;
   try { await q(sb.from("jobs").insert(ids.map((k) => ({ type: "refresh", region_id: k, params: { steps: REQ_STEPS[comp] }, status: "queued" }))));
-    toastMsg(`Queued ${REQ_NAME[comp]} for ${ids.length} region${ids.length === 1 ? "" : "s"}: follow ${ids.length === 1 ? "it" : "them"} on 3 · Load`); if (typeof refreshJobs === "function") refreshJobs(); }
+    toastMsg(`Queued ${REQ_NAME[comp]} for ${ids.length} region${ids.length === 1 ? "" : "s"}: the worker is starting; follow ${ids.length === 1 ? "it" : "them"} on 3 · Load`); if (typeof refreshJobs === "function") refreshJobs();
+    if (typeof kickWorker === "function") kickWorker(true); if (typeof PROG === "object") PROG.at = null; }
   catch (err) { toastMsg("Not queued: " + err.message); } });
 // what each loaded region is missing: a component counts as missing when none of its suburbs with housing has that data
 function regionGapsOf(k) {
