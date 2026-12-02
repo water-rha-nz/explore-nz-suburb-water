@@ -1140,7 +1140,7 @@ async function showLabel() {
     <div class="grid ${img2 ? "g2" : ""}" style="max-width:${img2 ? 720 : 380}px"><div style="position:relative"><img src="${img}" alt="Validation chip" style="width:100%;border-radius:8px;display:block">${it.task === "pool" ? '<span style="position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border:2px solid #ff3b30;border-radius:50%"></span>' : ""}</div>
     ${img2 ? `<img src="${img2}" alt="Vegetation overlay" style="width:100%;border-radius:8px;display:block">` : ""}</div>
     <div class="keys" style="margin-top:10px">${Object.entries(keys).map(([k, v]) => `<button class="key ${{ ArrowUp: "k-up", ArrowLeft: "k-left", ArrowDown: "k-down", ArrowRight: "k-right" }[k]}" data-label="${v}" type="button"><kbd>${{ ArrowUp: "↑", ArrowLeft: "←", ArrowDown: "↓", ArrowRight: "→" }[k]}</kbd><span class="small">${KEYTXT[v]}</span></button>`).join("")}</div>
-    <p class="small muted">Arrow keys label and advance; Backspace goes back. Labels are saved to your account.</p>`;
+    <p class="small muted">Arrow keys label and advance; Backspace goes back; Ctrl+Z (⌘Z) undoes your last label. Labels are saved to your account.</p>`;
 }
 async function saveLabel(label) {
   const it = LIVE.labelQueue[LIVE.labelPos]; if (!it) return;
@@ -5025,7 +5025,9 @@ document.addEventListener("click", async (e) => {
   const t = e.target; if (!t || !t.closest) return;
   const tb = t.closest("[data-extab]"); if (tb) { SELV.tab = tb.dataset.extab; store.set("ex-tab", SELV.tab); return selRedraw(); }
   const lb = t.closest("[data-sellab]"); if (lb && SELV.sel) { lb.disabled = true;
-    try { await q(sb.rpc("label_map_item", { p_task: SELV.sel.task, p_id: SELV.sel.id, p_label: lb.dataset.sellab })); toastMsg("Label saved");
+    try { const prev = SELV.info ? SELV.info.my_label || null : null, sel = { ...SELV.sel };
+      const r = await q(sb.rpc("label_map_item", { p_task: SELV.sel.task, p_id: SELV.sel.id, p_label: lb.dataset.sellab })); toastMsg("Label saved · Ctrl+Z to undo");
+      if (typeof undoPush === "function" && r && r.item_id) undoPush({ item_id: r.item_id, prev, label: lb.dataset.sellab, kind: "item", sel });
       SELV.info = await q(sb.rpc("map_item_info", { p_task: SELV.sel.task, p_id: SELV.sel.id })); } catch (err) { toastMsg("Not saved: " + err.message); }
     return selRedraw(); }
   const sd = t.closest("[data-sel]"); if (sd && !window._dragMoved) { const [task, id] = sd.dataset.sel.split("|"); selectItem(task, id); }
@@ -5225,7 +5227,9 @@ function rgScopeSuburbs(k) {
   return g.suburbs.filter((s) => resident(s) && Array.isArray(s.geom) && sc.tile({ bb: nz(bboxOf(s)) })).map((s) => s.linz_id);
 }
 async function validateAsPool(id) {
-  try { await q(sb.rpc("label_map_item", { p_task: "pool", p_id: +id, p_label: "pool" })); toastMsg("Validated as a pool"); } catch (err) { toastMsg("Not saved: " + err.message); }
+  try { let prev = null; try { prev = ((await q(sb.rpc("map_item_info", { p_task: "pool", p_id: +id }))) || {}).my_label || null; } catch (_) { /* unknown: undo removes the label */ }
+    const r = await q(sb.rpc("label_map_item", { p_task: "pool", p_id: +id, p_label: "pool" })); toastMsg("Validated as a pool · Ctrl+Z to undo");
+    if (r && r.item_id) undoPush({ item_id: r.item_id, prev, label: "pool", kind: "item", sel: { task: "pool", id: +id } }); } catch (err) { toastMsg("Not saved: " + err.message); }
   await selectItem("pool", id);
 }
 document.addEventListener("click", async (e) => {
@@ -5279,6 +5283,7 @@ async function rvLabel(label) {
   const it = rvCur(); if (!it) return;
   try { await q(sb.from("validation_labels").upsert({ item_id: it.id, user_id: SESSION.user.id, label }, { onConflict: "item_id,user_id" })); }
   catch (err) { return toastMsg("Not saved: " + err.message); }
+  undoPush({ item_id: it.id, prev: it.my_label || null, label, kind: "review", it, k: ptRegion(), pos: RV.pos });
   RV.items[ptRegion()].splice(RV.pos, 1); if (RV.pos >= RV.items[ptRegion()].length) RV.pos = Math.max(0, RV.items[ptRegion()].length - 1);
   ptButtons(); rvShow();
 }
@@ -5295,7 +5300,7 @@ function reviewHTML() {
   return `<div class="row" style="justify-content:space-between;align-items:baseline;gap:6px;flex-wrap:wrap"><h3 style="margin:0">Validate pools</h3><span class="small muted">${RV.pos + 1} of ${list.length} left${flagged ? ` · ${flagged} found by the re-search` : ""}</span></div>
     <p class="small muted" style="margin:2px 0 6px">Item #${it.id} · ${esc(RV_GRP[it.grp] || "sampled for review")} · tool says ${esc(it.tool_verdict === "pool" ? "pool" : it.tool_verdict === "uncertain" ? "unsure" : "not a pool")} · candidate in the red circle; the map shows it</p>
     ${chip}${quickKeysHTML("pool", "rvlab")}
-    <p class="small muted" style="margin:4px 0 0">Arrow keys label and move to the next; Backspace goes back. <button type="button" class="btn" style="padding:0 6px" id="rv-skip">Skip</button></p>`;
+    <p class="small muted" style="margin:4px 0 0">Arrow keys label and move to the next; Backspace goes back; Ctrl+Z (⌘Z) undoes the last label. <button type="button" class="btn" style="padding:0 6px" id="rv-skip">Skip</button>${undoBtnHTML()}</p>`;
 }
 document.addEventListener("click", (e) => { const t = e.target; if (!t || !t.closest) return;
   const b = t.closest("[data-rvlab]"); if (b) { rvLabel(b.dataset.rvlab); return; }
@@ -5366,6 +5371,36 @@ selectItem = async function (task, id) { const keep = SELV.sel && SELV.sel.tag &
 document.addEventListener("click", (e) => { const b = e.target && e.target.closest && e.target.closest("[data-sellab]"); if (b && SELV.sel && SELV.sel.tag) setTimeout(() => ptLoad(ptRegion(), true), 1500); });
 // ↻ Refresh region data also reloads the tags, jobs and review queue
 { const f = refreshRegionData; refreshRegionData = async function (k) { const r = await f(k); RV.items[k] = null; await ptLoad(k, true); ptJobs(k); return r; }; }
+
+// ---- undo (docs/SPEC.md section 54): Ctrl+Z / ⌘Z (or the Undo button) takes back your last pool or garden label, whether given
+// in Validate pools, the Selected item pane, Add pool mode or Validate's capture labelling: the label you had before is put back,
+// or yours is removed (your own labels only; row-level security). Up to 50 steps, kept for the page session.
+const UNDO = [];
+function undoPush(e) { UNDO.push(e); if (UNDO.length > 50) UNDO.shift(); }
+const undoBtnHTML = () => UNDO.length ? ` <button type="button" class="btn" style="padding:0 6px" id="undo-label" title="Undo your last label (Ctrl+Z / ⌘Z)">↶ Undo ${esc(KEYTXT[UNDO[UNDO.length - 1].label] || UNDO[UNDO.length - 1].label)}</button>` : "";
+async function undoLabel() {
+  const e = UNDO.pop(); if (!e) return toastMsg("Nothing to undo");
+  try { if (e.prev) await q(sb.from("validation_labels").upsert({ item_id: e.item_id, user_id: SESSION.user.id, label: e.prev }, { onConflict: "item_id,user_id" }));
+        else await q(sb.from("validation_labels").delete().eq("item_id", e.item_id).eq("user_id", SESSION.user.id)); }
+  catch (err) { UNDO.push(e); return toastMsg("Couldn't undo: " + err.message); }
+  toastMsg(`Undone: ${KEYTXT[e.label] || e.label} on item #${e.item_id}${e.prev ? ` (back to ${KEYTXT[e.prev] || e.prev})` : ""}`);
+  if (e.kind === "review") { const list = RV.items[e.k] || (RV.items[e.k] = []); if (!list.includes(e.it)) list.splice(Math.min(e.pos, list.length), 0, e.it);
+    e.it.my_label = e.prev; if (e.k === ptRegion()) { RV.pos = list.indexOf(e.it); SELV.tab = "review"; store.set("ex-tab", "review"); } ptButtons(); rvShow(); return; }
+  if (e.kind === "capture") { if (typeof LIVE === "object" && LIVE.labelQueue) { const i = LIVE.labelQueue.indexOf(e.it); if (i >= 0) { LIVE.labelPos = i; LIVE.labelling = true; showLabel(); } } return; }
+  if (e.kind === "item" && e.sel) { if (SELV.sel && SELV.sel.task === e.sel.task && SELV.sel.id === e.sel.id) { try { SELV.info = await q(sb.rpc("map_item_info", { p_task: e.sel.task, p_id: e.sel.id })); } catch (_) {} selRedraw(); }
+    else selectItem(e.sel.task, e.sel.id); if (SELV.sel && SELV.sel.tag) ptLoad(ptRegion(), true); }
+}
+document.addEventListener("keydown", (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || String(e.key).toLowerCase() !== "z") return;
+  if (e.target && e.target.matches && e.target.matches("input,select,textarea,[contenteditable]")) return;   // text fields keep their own undo
+  if (!UNDO.length) return; e.preventDefault(); undoLabel();
+});
+document.addEventListener("click", (e) => { if (e.target && e.target.closest && e.target.closest("#undo-label")) { e.preventDefault(); undoLabel(); } });
+// the item pane shows the Undo button too
+{ const f = itemPaneHTML; itemPaneHTML = function () { const h = f(); return UNDO.length && can("labeller") && SELV.sel ? h.replace(/(Arrow keys label this (?:pool|garden)[^<]*(?:<b>[^<]*<\/b>\))?\.)<\/p>/, `$1${undoBtnHTML()}</p>`) : h; }; }
+// Validate's capture labelling: its labels can be undone too (the item comes back to label again)
+{ const f = saveLabel; saveLabel = async function (label) { const it = LIVE.labelQueue[LIVE.labelPos], pos = LIVE.labelPos, n = LIVE.labelPos; await f(label);
+    if (it && LIVE.labelPos === n + 1) { undoPush({ item_id: it.id, prev: it.my_label || null, label, kind: "capture", it, pos }); it.my_label = label; } }; }
 
 // ---------------------------------------------------------------- DTable: one table component for the whole app (docs/SPEC.md section 50)
 // Data-driven: a table is DT.html(key, specFn) where specFn() returns { cols, rows, opts }. Shared behaviour:

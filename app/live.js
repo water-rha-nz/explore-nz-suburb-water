@@ -501,7 +501,7 @@ async function showLabel() {
     <div class="grid ${img2 ? "g2" : ""}" style="max-width:${img2 ? 720 : 380}px"><div style="position:relative"><img src="${img}" alt="Validation chip" style="width:100%;border-radius:8px;display:block">${it.task === "pool" ? '<span style="position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border:2px solid #ff3b30;border-radius:50%"></span>' : ""}</div>
     ${img2 ? `<img src="${img2}" alt="Vegetation overlay" style="width:100%;border-radius:8px;display:block">` : ""}</div>
     <div class="keys" style="margin-top:10px">${Object.entries(keys).map(([k, v]) => `<button class="key ${{ ArrowUp: "k-up", ArrowLeft: "k-left", ArrowDown: "k-down", ArrowRight: "k-right" }[k]}" data-label="${v}" type="button"><kbd>${{ ArrowUp: "↑", ArrowLeft: "←", ArrowDown: "↓", ArrowRight: "→" }[k]}</kbd><span class="small">${KEYTXT[v]}</span></button>`).join("")}</div>
-    <p class="small muted">Arrow keys label and advance; Backspace goes back. Labels are saved to your account.</p>`;
+    <p class="small muted">Arrow keys label and advance; Backspace goes back; Ctrl+Z (⌘Z) undoes your last label. Labels are saved to your account.</p>`;
 }
 async function saveLabel(label) {
   const it = LIVE.labelQueue[LIVE.labelPos]; if (!it) return;

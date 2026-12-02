@@ -108,6 +108,9 @@ with sync_playwright() as p:
                 el = pg.query_selector("#ex-compare"); el and el.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_validate_pools.png"))
                 n0 = pg.evaluate("(RV.items[ptRegion()] || []).length"); pg.keyboard.press("ArrowRight"); pg.wait_for_timeout(1200)
                 errors.append(f"review queue {n0} -> " + str(pg.evaluate("(RV.items[ptRegion()] || []).length")) + " tab " + pg.evaluate("SELV.tab"))
+                el = pg.query_selector("#ex-compare"); el and el.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_validate_pools_undo.png"))
+                pg.keyboard.press("Control+z"); pg.wait_for_timeout(1200)
+                errors.append("after undo: " + str(pg.evaluate("(RV.items[ptRegion()] || []).length")) + " pos " + str(pg.evaluate("RV.pos")) + " undo left " + str(pg.evaluate("UNDO.length")))
         if st == "context" and pg.query_selector("[data-cx-row]"):   # suburb detail: click the first suburb row
             pg.click("[data-cx-row]"); pg.wait_for_timeout(800)
             pg.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_detail.png"), full_page=True)
