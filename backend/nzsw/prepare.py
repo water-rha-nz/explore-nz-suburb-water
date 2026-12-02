@@ -661,8 +661,9 @@ def publish_new(con, client, region, log):
                           left join suburb_climate_cell sc on sc.linz_id = su.linz_id
                           where su.region_id = %s group by 1,2,3,4,5,9""", (region,)).fetchall()
     cap = (con.execute("select imagery_captures[1] from regions where id=%s", (region,)).fetchone() or [None])[0]
-    # PRVDR: the one chosen in the batch configuration, else the TA's provider
-    prv = con.execute("""select coalesce(r.prvdr, t.prvdrs[1]) from regions r left join territorial_authorities t on t.code = r.ta_code where r.id=%s""", (region,)).fetchone()
+    # PRVDR: the territory's own provider (public reference data). A user's own choice for the region (region_prvdr) is private
+    # to them and applied in their browser, never published
+    prv = con.execute("""select (select p.prvdr from providers p where p.prvdr = t.prvdrs[1]) from regions r left join territorial_authorities t on t.code = r.ta_code where r.id=%s""", (region,)).fetchone()
     bins_s = [0, 300, 450, 600, 750, 900, 1100, 1400, 2000, 4000]; bins_g = [0, 50, 100, 200, 300, 400, 600, 800, 1200, 2000]
     for lid, name, typ, ta, km2, n, titles, med, cell in rows:
         dens = (titles or 0) / km2 if km2 else 0

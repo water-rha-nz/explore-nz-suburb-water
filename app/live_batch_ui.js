@@ -237,7 +237,7 @@ async function loadBatchData() {
   if (can("editor")) {
     BATCH.configs = await q(sb.from("batch_configs").select("id,name,ta_codes,keep_mode,prvdr_by_ta,prvdr_manual,scope_by_ta,prvdr_matches,allocations,suburb_picks,timelines,prvdr_acronyms,updated_at").order("updated_at", { ascending: false }));
     BATCH.batches = await q(sb.from("batches").select("id,name,ta_codes,keep_mode,status,created_at").order("id", { ascending: false }).limit(10));
-    BATCH.regions = await q(sb.from("regions").select("id,name,ta_code,status,scope,batch_id,prvdr"));
+    BATCH.regions = await withMyPrvdr(await q(sb.from("regions").select("id,name,ta_code,status,scope,batch_id")));
     const ids = BATCH.regions.filter((r) => r.batch_id).map((r) => r.id);
     BATCH.jobs = ids.length ? await q(sb.from("jobs").select("id,region_id,status,reason,batch_id,created_at").in("region_id", ids).order("id", { ascending: false })) : [];
   }
@@ -985,13 +985,16 @@ async function queueBatch() {
     const t = taOf(c), r = v[c], s = sc[c], p = prvdrFor(c);
     const existing = BATCH.regions.find((x) => x.ta_code === c); const id = existing ? existing.id : "ta-" + c;
     const scope = r.scoped ? [...new Set(r.matched.map((m) => m.linz.name))] : null;
-    await q(sb.from("regions").upsert({ id, name: t.name + (scope ? ` (${scope.length} suburbs)` : ""), territorial_authorities: [t.name], ta_code: c, scope, prvdr: p, timeline: tlFor(c), status: existing ? existing.status : "draft", batch_id: b.id }));
+    await q(sb.from("regions").upsert({ id, name: t.name + (scope ? ` (${scope.length} suburbs)` : ""), territorial_authorities: [t.name], ta_code: c, scope, timeline: tlFor(c), status: existing ? existing.status : "draft", batch_id: b.id }));
+    // the PRVDR chosen is this user's own (region_prvdr; private to them), not the shared region's
+    if (p) await q(sb.from("region_prvdr").upsert({ region_id: id, prvdr: p, config_id: (BATCH.config && BATCH.config.id) || null, updated_at: new Date().toISOString() }, { onConflict: "region_id,user_id" }));
+    else await q(sb.from("region_prvdr").delete().eq("region_id", id));
     const pairs = (r.pairs || []).filter((m) => m.row || m.manual);
     if (pairs.length || (s && s.rows.length)) {
       const old = await q(sb.from("m_suburbs").select("id").eq("region_id", id).not("source_file", "is", null));
       if (old.length) await q(sb.from("m_suburbs").delete().in("id", old.map((o) => o.id)));
       const rows = [...new Map(pairs.map((m) => { const x = m.row || {};
-        return [`${norm(m.mname)}|${norm(m.linz.name)}`, { region_id: id, m_suburb: m.mname, m_territory: x.territory || t.name, prvdr: x.prvdr || p, other_spellings: x.spellings || null, linz_ref: m.linz.name, source_file: m.manual ? "allocation" : x.file }]; })).values()];
+        return [`${norm(m.mname)}|${norm(m.linz.name)}`, { region_id: id, m_suburb: m.mname, m_territory: x.territory || t.name, other_spellings: x.spellings || null, linz_ref: m.linz.name, source_file: m.manual ? "allocation" : x.file }]; })).values()];
       if (rows.length) await q(sb.from("m_suburbs").insert(rows));
     }
     await q(sb.from("jobs").insert({ type: "prepare", region_id: id, batch_id: b.id, status: "queued", params: { steps, components: [...BATCH.components], timeline: tlFor(c) } }));

@@ -739,14 +739,21 @@ async function loadRegion(r, progress) {
   const cap = caps[0] || {};
   const published_at = mets.map((m) => m.updated_at).filter(Boolean).sort().slice(-1)[0] || null;
   return { label: r.name, published_at, cap_date: cap.capture_date || cap.date || cap.year || null, ta: (r.territorial_authorities || [])[0], imagery: cap.id ? `${cap.id} (LINZ, ${cap.bands || "RGB+NIR"})` : "–", imagery_prefix: cap.s3_prefix || "",
-    capture_id: cap.id, ta_code: r.ta_code, timeline: r.timeline || {}, provider: (mets[0] || {}).prvdr || st.provider, lonlat: st.lonlat || null, status: r.status, suburbs,
+    capture_id: cap.id, ta_code: r.ta_code, timeline: r.timeline || {}, provider: r.prvdr || (mets[0] || {}).prvdr || st.provider, lonlat: st.lonlat || null, status: r.status, suburbs,
     sa2: sa2o.map((a) => ({ code: a.id, name: a.name, geom: multi(a.geom), census: censusOf(cm.filter((c) => c.sa2_code === a.id)) })),
     climate_cells, validation: (vs[0] || {}).stats || st.validation, validation_tiles: st.validation_tiles || {}, validation_items: st.validation_items || [],
     source_plan: st.source_plan, area_check: st.area_check };
 }
+// PRVDR is each user's own choice (region_prvdr, row-level security: only the user's rows come back); it is merged into the
+// region rows as r.prvdr. Published figures carry only the territory's own provider.
+async function withMyPrvdr(rows) {
+  let mine = []; try { mine = await q(sb.from("region_prvdr").select("region_id,prvdr")); } catch (e) { console.warn("own PRVDR unavailable:", e.message); }
+  const m = new Map(mine.map((x) => [x.region_id, x.prvdr])); for (const r of rows || []) r.prvdr = m.get(r.id) || null; return rows;
+}
 // sign-in loads only an index of the regions (one row each); a region's suburbs, census and climate load when needed
 async function loadAll() {
-  const regions = await q(sb.from("regions").select("id,name,territorial_authorities,suburb_names,imagery_captures,status,created_at,ta_code,scope,batch_id,prvdr,timeline").order("id"));
+  const regions = await q(sb.from("regions").select("id,name,territorial_authorities,suburb_names,imagery_captures,status,created_at,ta_code,scope,batch_id,timeline").order("id"));
+  await withMyPrvdr(regions);
   const rates = await q(sb.from("water_rates").select("prvdr,ta_code,valid_from,charging_type,fixed_pa,volumetric_pa,threshold_lpd,threshold_rule,threshold_meaning,water_only,date_est,note,source_url,providers(name)"));
   const d = { generated: today(), regions: {}, nz_regions: STATIC.nz_regions, limits: STATIC.limits, index_regions: STATIC.index_regions,
     water_rates: rates.map((r) => ({ PROVIDER: r.prvdr, TA_CODE: r.ta_code, VALID_FROM: r.valid_from, name: (r.providers || {}).name || r.prvdr, CHARGING_TYPE: r.charging_type, FIXED_PA: r.fixed_pa, VOLUMETRIC_PA: r.volumetric_pa,
@@ -791,7 +798,7 @@ document.addEventListener("change", async (e) => {
     const old = await q(sb.from("m_suburb_links").select("m_suburb_id").eq("linz_id", s.linz_id));
     if (old.length) await q(sb.from("m_suburbs").delete().in("id", old.map((o) => o.m_suburb_id)));
     if (name && name !== s.name) {
-      const [m] = await q(sb.from("m_suburbs").insert({ region_id: region, m_suburb: name, m_territory: s.ta, prvdr: R().provider }).select("id"));
+      const [m] = await q(sb.from("m_suburbs").insert({ region_id: region, m_suburb: name, m_territory: s.ta }).select("id"));
       await q(sb.from("m_suburb_links").insert({ m_suburb_id: m.id, linz_id: s.linz_id, share_rule: "full" }));
     }
     toastMsg(`Saved M_SUBURB for ${s.name}`);
@@ -1512,7 +1519,7 @@ async function loadBatchData() {
   if (can("editor")) {
     BATCH.configs = await q(sb.from("batch_configs").select("id,name,ta_codes,keep_mode,prvdr_by_ta,prvdr_manual,scope_by_ta,prvdr_matches,allocations,suburb_picks,timelines,prvdr_acronyms,updated_at").order("updated_at", { ascending: false }));
     BATCH.batches = await q(sb.from("batches").select("id,name,ta_codes,keep_mode,status,created_at").order("id", { ascending: false }).limit(10));
-    BATCH.regions = await q(sb.from("regions").select("id,name,ta_code,status,scope,batch_id,prvdr"));
+    BATCH.regions = await withMyPrvdr(await q(sb.from("regions").select("id,name,ta_code,status,scope,batch_id")));
     const ids = BATCH.regions.filter((r) => r.batch_id).map((r) => r.id);
     BATCH.jobs = ids.length ? await q(sb.from("jobs").select("id,region_id,status,reason,batch_id,created_at").in("region_id", ids).order("id", { ascending: false })) : [];
   }
@@ -2260,13 +2267,16 @@ async function queueBatch() {
     const t = taOf(c), r = v[c], s = sc[c], p = prvdrFor(c);
     const existing = BATCH.regions.find((x) => x.ta_code === c); const id = existing ? existing.id : "ta-" + c;
     const scope = r.scoped ? [...new Set(r.matched.map((m) => m.linz.name))] : null;
-    await q(sb.from("regions").upsert({ id, name: t.name + (scope ? ` (${scope.length} suburbs)` : ""), territorial_authorities: [t.name], ta_code: c, scope, prvdr: p, timeline: tlFor(c), status: existing ? existing.status : "draft", batch_id: b.id }));
+    await q(sb.from("regions").upsert({ id, name: t.name + (scope ? ` (${scope.length} suburbs)` : ""), territorial_authorities: [t.name], ta_code: c, scope, timeline: tlFor(c), status: existing ? existing.status : "draft", batch_id: b.id }));
+    // the PRVDR chosen is this user's own (region_prvdr; private to them), not the shared region's
+    if (p) await q(sb.from("region_prvdr").upsert({ region_id: id, prvdr: p, config_id: (BATCH.config && BATCH.config.id) || null, updated_at: new Date().toISOString() }, { onConflict: "region_id,user_id" }));
+    else await q(sb.from("region_prvdr").delete().eq("region_id", id));
     const pairs = (r.pairs || []).filter((m) => m.row || m.manual);
     if (pairs.length || (s && s.rows.length)) {
       const old = await q(sb.from("m_suburbs").select("id").eq("region_id", id).not("source_file", "is", null));
       if (old.length) await q(sb.from("m_suburbs").delete().in("id", old.map((o) => o.id)));
       const rows = [...new Map(pairs.map((m) => { const x = m.row || {};
-        return [`${norm(m.mname)}|${norm(m.linz.name)}`, { region_id: id, m_suburb: m.mname, m_territory: x.territory || t.name, prvdr: x.prvdr || p, other_spellings: x.spellings || null, linz_ref: m.linz.name, source_file: m.manual ? "allocation" : x.file }]; })).values()];
+        return [`${norm(m.mname)}|${norm(m.linz.name)}`, { region_id: id, m_suburb: m.mname, m_territory: x.territory || t.name, other_spellings: x.spellings || null, linz_ref: m.linz.name, source_file: m.manual ? "allocation" : x.file }]; })).values()];
       if (rows.length) await q(sb.from("m_suburbs").insert(rows));
     }
     await q(sb.from("jobs").insert({ type: "prepare", region_id: id, batch_id: b.id, status: "queued", params: { steps, components: [...BATCH.components], timeline: tlFor(c) } }));
@@ -3256,8 +3266,8 @@ async function studyWorkbook(say) {
 
   // raw stored tables
   // regions: only the columns users may read (who created a region is not readable)
-  const regs = await soft("Regions", () => retry(() => q(sb.from("regions").select("id,name,territorial_authorities,suburb_names,imagery_captures,status,created_at,ta_code,scope,batch_id,prvdr,timeline").in("id", ids))));
-  add("Regions", objRows(regs), "Stored region rows: TAs, suburb names, imagery captures, status, provider, timeline.", "this app");
+  const regs = await soft("Regions", () => retry(() => q(sb.from("regions").select("id,name,territorial_authorities,suburb_names,imagery_captures,status,created_at,ta_code,scope,batch_id,timeline").in("id", ids)).then(withMyPrvdr)));
+  add("Regions", objRows(regs), "Stored region rows: TAs, suburb names, imagery captures, status, timeline; prvdr is your own choice (private to you).", "this app");
   const sm = await per("Suburb metrics", (k) => q(sb.from("suburb_metrics").select("*").eq("region_id", k)));
   add("Suburb metrics", objRows(sm), "Published suburb aggregates (one row per LINZ suburb): sections, titles, density, pools, gardens, climate cell.", "LINZ, imagery, Open-Meteo");
   const linz = ids.flatMap((k) => D.regions[k].suburbs.map((s) => s.linz_id));

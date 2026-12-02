@@ -117,8 +117,8 @@ async function studyWorkbook(say) {
 
   // raw stored tables
   // regions: only the columns users may read (who created a region is not readable)
-  const regs = await soft("Regions", () => retry(() => q(sb.from("regions").select("id,name,territorial_authorities,suburb_names,imagery_captures,status,created_at,ta_code,scope,batch_id,prvdr,timeline").in("id", ids))));
-  add("Regions", objRows(regs), "Stored region rows: TAs, suburb names, imagery captures, status, provider, timeline.", "this app");
+  const regs = await soft("Regions", () => retry(() => q(sb.from("regions").select("id,name,territorial_authorities,suburb_names,imagery_captures,status,created_at,ta_code,scope,batch_id,timeline").in("id", ids)).then(withMyPrvdr)));
+  add("Regions", objRows(regs), "Stored region rows: TAs, suburb names, imagery captures, status, timeline; prvdr is your own choice (private to you).", "this app");
   const sm = await per("Suburb metrics", (k) => q(sb.from("suburb_metrics").select("*").eq("region_id", k)));
   add("Suburb metrics", objRows(sm), "Published suburb aggregates (one row per LINZ suburb): sections, titles, density, pools, gardens, climate cell.", "LINZ, imagery, Open-Meteo");
   const linz = ids.flatMap((k) => D.regions[k].suburbs.map((s) => s.linz_id));
