@@ -4807,7 +4807,7 @@ function rgnMapHTML() {
   if (RGV.k !== region) { RGV.k = region; RGV.box = null; }
   const d = rgData(region); d.full = full;
   setTimeout(() => { const svg = $("#rg-map svg"); if (!svg) return; if (RGV.box) svg.setAttribute("viewBox", RGV.box.join(" ")); rgnLayers(svg, vbOf(svg)); rgLoadPools(region); }, 0);
-  return `<div class="card" id="rgmap"><div id="rg-scope-ui" style="margin-bottom:6px">${rgScopeUI()}</div><div class="row small" id="rg-btns" style="gap:6px;flex-wrap:wrap;margin-bottom:6px">${rgButtonsHTML()}</div>
+  return `<div class="card" id="rgmap"><div class="row" style="justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px"><div id="rg-scope-ui">${rgScopeUI()}</div><button type="button" class="btn" id="rg-refresh" title="Reload this region's published figures, pools and gardens from the database (after a job has finished)">↻ Refresh region data</button></div><div class="row small" id="rg-btns" style="gap:6px;flex-wrap:wrap;margin-bottom:6px">${rgButtonsHTML()}</div>
     <div id="rg-map">${zoomMap("rgn", layers, full).replace("</svg>", '<g id="rg-img" style="pointer-events:none"></g><g id="rg-veg" style="pointer-events:none"></g><g id="rg-sec" style="pointer-events:none"></g><g id="rg-pres"></g></svg>').replace('<button class="btn" type="button" data-zoom="sel">Selection</button>', "")}</div>
     <div class="legend">${sh.legend}</div><p class="small muted" id="rg-note" style="margin:4px 0 0">Colour: ${esc(m.label)} (${esc(m.src)}). The map stays within ${esc(regLabel(region, g.label))}.</p></div>`;
 }
@@ -4890,7 +4890,15 @@ async function rgDrawTile(t, Wpx, want) {
 async function rgLoad(kind) {
   const k = RGV.k, d = rgData(k); d.err.any = "";
   try {
-    if (kind === "pimg" && !(d.pools || []).length) return askRequeue([RGV.k], "imagery", "pool images");
+    if (kind === "pimg" && !(d.pools || []).length) {
+      // the pools held in memory may predate a job that has since finished: fetch them again before concluding there are none
+      d.pools = null; d.greens = null; d.dens = null; await rgLoadPools(k);
+      if (!(d.pools || []).length) {
+        let recent = null; try { recent = (await q(sb.from("jobs").select("status,finished_at,params").eq("region_id", k).order("id", { ascending: false }).limit(5)))
+          .find((j) => ((j.params || {}).steps || []).includes("imagery")); } catch (_) { /* no job information */ }
+        if (recent && ["queued", "scheduled", "running", "paused_quota"].includes(recent.status)) { toastMsg("An imagery job for this region is still " + recent.status.replace("_quota", "") + ": pool images become available when it finishes (see 3 · Load)"); return rgRedraw(); }
+        if (recent && recent.status === "done" && recent.finished_at && Date.now() - new Date(recent.finished_at).getTime() < 7 * 864e5) { d.err.any = "The imagery job finished but found no pools in this region's analysed sections."; return rgRedraw(); }
+        return askRequeue([RGV.k], "imagery", "pool images"); } }
     const sc = rgScope(k); if (sc.empty && kind !== "sec") { toastMsg("Choose at least one suburb"); return rgRedraw(); }
     if (kind === "pimg") await rgRun(k, kind, (d.pools || []).filter(sc.pool), (p) => new Promise((ok) => { if (MAPV.pchips[p.id] !== undefined) return ok(); queueChip(p, () => {}); const w = () => MAPV.pchips[p.id] !== undefined ? ok() : setTimeout(w, 120); w(); }), 1).then(() => { d.chipsDone = true; });
     else if (kind === "img" || kind === "veg") { const ts = await rgTiles(k);
@@ -5114,6 +5122,17 @@ document.addEventListener("click", (e) => { const r = e.target && e.target.close
   const W = Math.max(w, hgt / ar), H = W * ar; setView(svg, [b[0] + b[2] / 2 - W / 2, b[1] + b[3] / 2 - H / 2, W, H]);
   document.querySelectorAll("[data-rgloc]").forEach((x) => { x.style.background = +x.dataset.rgloc === id ? "var(--accent-soft)" : ""; });
   const card = $("#rgmap"); if (card && card.scrollIntoView) card.scrollIntoView({ behavior: "smooth", block: "center" }); });
+
+// reload a region after a job: drop its cached figures, pools, gardens and tiles, load it again and redraw
+async function refreshRegionData(k) {
+  const b = $("#rg-refresh"); if (b) { b.disabled = true; b.textContent = "Refreshing…"; }
+  try { delete D.regions[k]; if (D.empty) delete D.empty[k]; delete RGD[k]; MAPV.items = {}; MAPV.presence = {}; if (MAPV.tiles) delete MAPV.tiles[k];
+    if (DT && DT.st) for (const key of Object.keys(DT.cache || {})) delete DT.cache[key];
+    await ensureRegion(k); toastMsg(`${regLabel(k)} reloaded`); }
+  catch (e) { toastMsg("Couldn't reload: " + e.message); }
+  const y = scrollY; render(); scrollTo(0, y);
+}
+document.addEventListener("click", (e) => { if (e.target && e.target.id === "rg-refresh") refreshRegionData(RGV.k || region); });
 
 // ---------------------------------------------------------------- DTable: one table component for the whole app (docs/SPEC.md section 50)
 // Data-driven: a table is DT.html(key, specFn) where specFn() returns { cols, rows, opts }. Shared behaviour:
