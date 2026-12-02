@@ -4687,7 +4687,7 @@ function queueChip(p, onDone) {
 async function chipWorker() {
   MAPV.pchipBusy = true; let n = 0;
   while (MAPV.pchipQ.length) { const { p, onDone } = MAPV.pchipQ.shift();
-    try { const u = await tileFor(+p.x, +p.y); if (!u) { MAPV.pchips[p.id] = null; continue; }
+    try { const u = await tileFor(+p.x, +p.y); if (!u) throw new Error("no tile");   // (onDone still runs below)
       const S = 192, cv = document.createElement("canvas"); cv.width = cv.height = S; const ctx = cv.getContext("2d"); ctx.fillStyle = "#222"; ctx.fillRect(0, 0, S, S);
       const got = await cogDraw(u, [+p.x - 12, +p.y - 12, +p.x + 12, +p.y + 12], S, S, ctx); MAPV.pchips[p.id] = got ? cv.toDataURL("image/jpeg", 0.85) : null; }
     catch (e) { MAPV.pchips[p.id] = null; }
@@ -4714,7 +4714,7 @@ presenceLayer = function (svg, box, px) {
   return h;
 };
 document.addEventListener("click", (e) => {
-  const d = e.target && e.target.closest && e.target.closest("[data-pz]"); if (!d || window._dragMoved) return;
+  const d = e.target && e.target.closest && e.target.closest("[data-pz]"); if (!d || window._dragMoved || (typeof PT === "object" && PT.on && d.closest("#rg-map"))) return;
   const svg = d.closest("svg"); if (!svg) return; e.stopPropagation(); e.preventDefault();
   const b = vbOf(svg), x = +d.dataset.x, y = +d.dataset.y, ar = b[3] / b[2];
   const w = d.dataset.pz === "pool" ? 140 : Math.max(300, b[2] / 4);   // a pool: its tile at imagery zoom; a group: four times closer
@@ -5134,6 +5134,97 @@ async function refreshRegionData(k) {
   const y = scrollY; render(); scrollTo(0, y);
 }
 document.addEventListener("click", (e) => { if (e.target && e.target.id === "rg-refresh") refreshRegionData(RGV.k || region); });
+
+// ---- pools added by hand (docs/SPEC.md section 51): "＋ Add pool" puts the region map in tagging mode; a click saves the spot
+// (tag_pool) and queues its re-analysis (pool_tags -> model -> publish). Tags are drawn as rings (orange: waiting; blue: found,
+// to verify; grey: nothing found). Selecting one shows it in the item pane: what the analysis found, and the label buttons to
+// verify it. "Find more pools like these" (editors) tunes detection to the region's verified pools and re-scans it for pools.
+const PT = { on: false, tags: {}, t: null };
+const TAG_COL = { queued: "#eb6834", found: POOL_BLUE, matched: POOL_BLUE, not_found: "#8a8a8a", no_imagery: "#8a8a8a" };
+const TAG_TXT = { queued: "waiting for analysis", found: "found: verify it", matched: "matched a detected candidate: verify it", not_found: "no water body found here", no_imagery: "no imagery here" };
+async function ptLoad(k, quiet) {
+  if (!can("labeller") || !k) return;
+  try { PT.tags[k] = await q(sb.rpc("region_pool_tags", { p_region: k })); } catch (e) { if (!quiet) toastMsg("Added pools unavailable: " + e.message); return; }
+  const svg = liveRg(); if (svg && RGV.k === k) rgnLayers(svg, vbOf(svg));
+  if (SELV.sel && SELV.sel.tag) { const t = (PT.tags[k] || []).find((x) => x.id === SELV.sel.tag); if (t && t.candidate_id != null && SELV.sel.task !== "pool") selectTag(t); else selRedraw(); }
+  clearTimeout(PT.t); if ((PT.tags[k] || []).some((t) => t.status === "queued")) PT.t = setTimeout(() => ptLoad(k, true), 30000);   // until the job has run
+}
+const ptRegion = () => RGV.k || region;
+function selectTag(t) {
+  if (t.candidate_id != null) { selectItem("pool", t.candidate_id).then(() => {}); SELV.sel.tag = t.id; return; }
+  SELV.sel = { task: "tag", id: t.id, tag: t.id }; SELV.info = { ...t, task: "tag", region_id: ptRegion() }; SELV.chip = null; SELV.tab = "item"; store.set("ex-tab", "item"); selRedraw();
+  const p = { id: "tag" + t.id, x: t.x, y: t.y }; queueChip(p, () => { if (SELV.sel && SELV.sel.tag === t.id) { SELV.chip = MAPV.pchips[p.id] ? { img: MAPV.pchips[p.id] } : MAPV.pchips[p.id] === null ? { none: true } : null; selRedraw(); } });
+}
+const _rgButtonsHTML = rgButtonsHTML;
+rgButtonsHTML = function () {
+  let h = _rgButtonsHTML(); if (!can("labeller")) return h;
+  const tags = PT.tags[RGV.k] || [], waiting = tags.filter((t) => t.status === "queued").length;
+  h += ` <span style="border-left:1px solid var(--line);margin:0 2px"></span><button class="btn ${PT.on ? "primary" : ""}" type="button" id="pt-add" aria-pressed="${PT.on}" title="Click the map where a pool was missed: the imagery there is analysed again and the result shown for you to verify">${PT.on ? "Click the map to add a pool… (Esc to stop)" : "＋ Add pool"}</button>`;
+  if (tags.length) h += ` <span class="small muted">${tags.length} added${waiting ? `, ${waiting} waiting for analysis` : ""}</span>`;
+  if (can("editor")) h += ` <button class="btn" type="button" id="pt-retune" title="Tune pool detection to this region's verified pools (5 or more) and re-scan the region for pools it missed (queues a job)">Find more pools like these</button>`;
+  return h;
+};
+const svgPt = (svg, e) => { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; const m = svg.getScreenCTM(); if (!m) return null; const r = p.matrixTransform(m.inverse()); return [r.x, -r.y]; };
+function ptMode(on) { PT.on = on; const svg = liveRg(); if (svg) svg.style.cursor = on ? "crosshair" : ""; const b = $("#rg-btns"); if (b) b.innerHTML = rgButtonsHTML(); }
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && PT.on) ptMode(false); });
+document.addEventListener("click", async (e) => {
+  const t = e.target; if (!t || !t.closest) return;
+  if (t.closest("#pt-add")) { e.preventDefault(); ptMode(!PT.on); if (PT.on) toastMsg("Click the spot where a pool was missed (zoom in first for accuracy)"); return; }
+  if (t.closest("#pt-retune")) { e.preventDefault(); const k = ptRegion();
+    if (!confirm(`Tune pool detection to ${regLabel(k)}'s verified pools and re-scan the region for pools it missed?\n\nThis queues a job (pool_retune → imagery → model → publish); the re-scan reads the region's imagery again, within the daily imagery budget.`)) return;
+    try { const r = await q(sb.rpc("retune_pools", { p_region: k })); toastMsg(`Queued: tuned to ${r.verified_pools} verified pools; follow it on 3 · Load`); if (typeof kickWorker === "function") kickWorker(true); }
+    catch (err) { toastMsg("Not queued: " + err.message); } return; }
+  const svg = t.closest("#rg-map svg");
+  if (PT.on && svg && !t.closest("button") && !window._dragMoved) { e.preventDefault(); e.stopPropagation();
+    const p = svgPt(svg, e), k = ptRegion(); if (!p) return;
+    try { const r = await q(sb.rpc("tag_pool", { p_region: k, p_x: Math.round(p[0] * 100) / 100, p_y: Math.round(p[1] * 100) / 100 }));
+      (PT.tags[k] = PT.tags[k] || []).push({ id: r.id, x: p[0], y: p[1], status: "queued", mine: true });
+      toastMsg(r.job_queued ? "Pool added: the imagery here will be analysed again (job queued; the worker is starting)" : "Pool added to the analysis already queued for this region");
+      if (r.job_queued && typeof kickWorker === "function") kickWorker(true);
+      selectTag(PT.tags[k][PT.tags[k].length - 1]); ptLoad(k, true); }
+    catch (err) { toastMsg("Not added: " + err.message); }
+    const b = $("#rg-btns"); if (b) b.innerHTML = rgButtonsHTML(); return; }
+  const tg = t.closest("[data-pt]"); if (tg && !window._dragMoved) { e.stopPropagation(); const tag = (PT.tags[ptRegion()] || []).find((x) => x.id === +tg.dataset.pt); if (tag) selectTag(tag); return; }
+  const rm = t.closest("[data-ptdel]"); if (rm) { if (!confirm("Remove this added pool? (A candidate it found stays, with its labels.)")) return;
+    try { await q(sb.rpc("delete_pool_tag", { p_id: +rm.dataset.ptdel })); SELV.sel = null; SELV.info = undefined; await ptLoad(ptRegion(), true); selRedraw(); } catch (err) { toastMsg("Not removed: " + err.message); } }
+}, true);
+// tags on the region map
+const _rgnLayersPT = rgnLayers;
+rgnLayers = function (svg, box) {
+  _rgnLayersPT(svg, box);
+  if (!svg || !svg.isConnected) return; const g = svg.querySelector("#rg-pres"); if (!g) return;
+  if (PT.tags[RGV.k] === undefined && can("labeller")) { PT.tags[RGV.k] = []; ptLoad(RGV.k, true); }
+  svg.style.cursor = PT.on ? "crosshair" : "";
+  const px = box[2] / Math.max(1, svg.getBoundingClientRect().width || 800), r = 9 * px; let h = "";
+  for (const t of PT.tags[RGV.k] || []) { const c = TAG_COL[t.status] || "#8a8a8a", sel = SELV.sel && SELV.sel.tag === t.id;
+    h += `<g data-pt="${t.id}" style="cursor:pointer"><circle cx="${t.x}" cy="${-t.y}" r="${r}" fill="rgba(255,255,255,.15)" stroke="${c}" stroke-width="${(sel ? 3.5 : 2.5) * px}" ${t.status === "queued" ? `stroke-dasharray="${3 * px} ${2 * px}"` : ""}/>`
+      + `<path d="M${t.x - r * 0.5} ${-t.y}h${r}M${t.x} ${-t.y - r * 0.5}v${r}" stroke="${c}" stroke-width="${2 * px}"/><title>Added pool: ${esc(TAG_TXT[t.status] || t.status)}${t.verified ? " (verified)" : ""}</title></g>`; }
+  g.insertAdjacentHTML("beforeend", h);
+};
+// item pane: an added pool still waiting (or with nothing found) shows its state; one with a candidate shows the candidate,
+// headed by what the analysis found
+const _itemPaneHTML = itemPaneHTML;
+itemPaneHTML = function () {
+  const s = SELV.sel; if (!s || !s.tag) return _itemPaneHTML();
+  const t = (PT.tags[ptRegion()] || []).find((x) => x.id === s.tag) || (SELV.info && SELV.info.task === "tag" ? SELV.info : null); if (!t) return _itemPaneHTML();
+  const head = `<div class="note" style="margin:0 0 8px"><b>Added pool #${t.id}</b>: ${esc(TAG_TXT[t.status] || t.status)}${t.note ? ` <span class="small muted">(${esc(t.note)})</span>` : ""}
+    ${t.mine || can("editor") ? ` <button type="button" class="btn" style="padding:0 6px" data-ptdel="${t.id}">Remove</button>` : ""}</div>`;
+  if (s.task === "pool") return head + _itemPaneHTML();
+  const chip = SELV.chip && SELV.chip.img ? `<img src="${SELV.chip.img}" alt="Aerial view of the spot" style="width:210px;border-radius:6px">` : SELV.chip && SELV.chip.none ? `<p class="small muted">No aerial image here.</p>` : `<p class="small muted">Image loading…</p>`;
+  const what = t.status === "queued" ? "The worker analyses the imagery around this spot again: first with the capture's rules, then with rules tuned to this region's verified pools, then loosely. When it has run, the water body found here appears below for you to verify (Pool / Not pool)."
+    : "Nothing pool-like was found here. If there is a pool, it may be covered, empty, shaded or under trees; remove this tag, or leave it as a record.";
+  return `<div class="row" style="justify-content:space-between;align-items:baseline;gap:6px"><h3 style="margin:0">Added pool</h3><span class="small muted">${esc(regLabel(ptRegion()))}</span></div>${head}
+    <div class="grid g2" style="gap:12px;align-items:start"><div>${chip}</div><p class="small">${esc(what)}</p></div>`;
+};
+// the selected candidate keeps its tag (so the pane stays headed by it after labelling)
+const _selectItemPT = selectItem;
+selectItem = async function (task, id) { const keep = SELV.sel && SELV.sel.tag && task === "pool" ? (PT.tags[ptRegion()] || []).find((t) => t.id === SELV.sel.tag && t.candidate_id === +id) : null;
+  const p = _selectItemPT(task, id); if (keep) SELV.sel.tag = keep.id; else { const m = task === "pool" && (PT.tags[ptRegion()] || []).find((t) => t.candidate_id === +id); if (m) SELV.sel.tag = m.id; }
+  return p; };
+// a label saved on a tagged candidate refreshes the tags (verified)
+document.addEventListener("click", (e) => { const b = e.target && e.target.closest && e.target.closest("[data-sellab]"); if (b && SELV.sel && SELV.sel.tag) setTimeout(() => ptLoad(ptRegion(), true), 1500); });
+// ↻ Refresh region data also reloads the tags
+{ const f = refreshRegionData; refreshRegionData = async function (k) { const r = await f(k); await ptLoad(k, true); return r; }; }
 
 // ---------------------------------------------------------------- DTable: one table component for the whole app (docs/SPEC.md section 50)
 // Data-driven: a table is DT.html(key, specFn) where specFn() returns { cols, rows, opts }. Shared behaviour:

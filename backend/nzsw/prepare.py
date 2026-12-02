@@ -421,13 +421,18 @@ def _imagery_index_folders(con, client, region, log, R, reg_box):
     return _index_ranked(con, region, log, [(coll.split("/")[-1], coll, year, res, items) for year, res, coll, items in cands])
 
 # ---------------------------------------------------------------- imagery (pools, vegetation)
+POOL_CAL = dict(ndwi_min=0.15, blue_over_red=12, bright_min=55, ndvi_veg=0.2, nir_veg_min=40, pool_g_min=130, pool_b_min=130, pool_ndwi_min=0.4,
+                pool_min_m2=6, pool_max_m2=250, solidity_min=0.8, rectfill_min=0.55)
+# loosest rules for a pool added by hand (someone saw a pool there): any blue-ish water body of pool size
+POOL_CAL_LOOSE = dict(ndwi_min=0.0, blue_over_red=4, bright_min=35, pool_min_m2=3, pool_max_m2=400)
+
+
 def imagery(con, client, region, log):
     import cv2, rasterio
     from rasterio.features import rasterize
     os.environ.setdefault("GDAL_DISABLE_READDIR_ON_OPEN", "EMPTY_DIR")
     os.environ.setdefault("CPL_VSIL_CURL_ALLOWED_EXTENSIONS", ".tiff")
-    cal = dict(ndwi_min=0.15, blue_over_red=12, bright_min=55, ndvi_veg=0.2, nir_veg_min=40, pool_g_min=130, pool_b_min=130, pool_ndwi_min=0.4,
-               pool_min_m2=6, pool_max_m2=250, solidity_min=0.8, rectfill_min=0.55)
+    cal = dict(POOL_CAL)
     # tiles analysed before some of their sections were downloaded (a region loaded in parts, or LINZ finished after imagery) are
     # analysed again: those sections have no imagery results yet. A tile is re-opened only when such a section's suburb got its
     # sections after the tile was processed, so it can't repeat (after re-analysis, processed_at is later than the download)
@@ -441,7 +446,7 @@ def imagery(con, client, region, log):
         log(f"{reopened} tile(s) analysed before their sections were downloaded: analysed again")
     # best capture first (12.5 cm or finer, newest, finest; then coarser), so where captures overlap a section is analysed once,
     # from its best capture
-    todo = con.execute("""select t.capture_id, t.tile_id, t.cog_url from imagery_tiles t left join imagery_captures c on c.id = t.capture_id
+    todo = con.execute("""select t.capture_id, t.tile_id, t.cog_url, t.pools_only from imagery_tiles t left join imagery_captures c on c.id = t.capture_id
                           where t.region_id=%s and t.processed_at is null
                           order by (coalesce(c.resolution_m, 0.1) > 0.125), case when coalesce(c.resolution_m, 0.1) > 0.125 then c.resolution_m else 0 end,
                                    c.year desc nulls last, c.resolution_m, t.tile_id""", (region,)).fetchall()
@@ -452,7 +457,7 @@ def imagery(con, client, region, log):
         n = con.execute("select count(*) from imagery_tiles where region_id=%s", (region,)).fetchone()[0]
         if not n: return "no imagery for this region: pools and gardens skipped"
     else:
-        est = sum(int(client.request("linz_imagery_s3", "HEAD", u).headers.get("Content-Length", 0)) // 4 for _, _, u in todo[:3])
+        est = sum(int(client.request("linz_imagery_s3", "HEAD", u).headers.get("Content-Length", 0)) // 4 for _, _, u, _ in todo[:3])
         per_tile = max(1, est // max(1, min(3, len(todo))))
         # fit the part to the bytes left in today's imagery budget (a smaller part, not a paused job); pause only if not one tile fits
         room = L.effective("linz_imagery_s3")["bytes_day"] - client.ledger.bytes_today("linz_imagery_s3")
@@ -465,10 +470,11 @@ def imagery(con, client, region, log):
         client.imagery_allowance(len(todo), per_tile * len(todo))
     dropped = con.execute("select buildings_dropped_at is not null from regions where id=%s", (region,)).fetchone()[0]
     done, base_cal, cals = 0, dict(cal), {}
-    for cap, tid, url in todo:
-        if cap not in cals:   # each capture may have its own calibration
+    reg_cal = con.execute("select pool_calibration from regions where id=%s", (region,)).fetchone()[0] or {}
+    for cap, tid, url, pools_only in todo:
+        if cap not in cals:   # each capture may have its own calibration; rules tuned to the region's verified pools go over it
             c2 = con.execute("select calibration from imagery_captures where id=%s", (cap,)).fetchone()
-            cals[cap] = {**base_cal, **((c2 and c2[0]) or {})}
+            cals[cap] = {**base_cal, **((c2 and c2[0]) or {}), **reg_cal}
         cal = cals[cap]
         if time.monotonic() > DEADLINE:
             raise Continue(f"time limit: {before + done:,} of {n_all:,} tiles analysed ({done} this run); continues in the next run")
@@ -483,7 +489,7 @@ def imagery(con, client, region, log):
                 fb = _wfs(client, "linz_wfs", LINZ, 101290, bbox=f"{lo[1]},{lo[0]},{lo[3]},{lo[2]},urn:ogc:def:crs:EPSG::4326")
                 blds = [(g.wkb,) for g in fb.geometry if g is not None]
             if not secs:
-                con.execute("update imagery_tiles set processed_at=now() where capture_id=%s and tile_id=%s and region_id=%s", (cap, tid, region)); continue
+                con.execute("update imagery_tiles set processed_at=now(), pools_only=false where capture_id=%s and tile_id=%s and region_id=%s", (cap, tid, region)); continue
             sg = [(wkb.loads(bytes(g)), int(pid)) for pid, g in secs]; bg = [wkb.loads(bytes(g[0])).buffer(0.3) for g in blds]
             WIN, PAD = 4000, 100
             tallies, rows = {}, []
@@ -503,7 +509,7 @@ def imagery(con, client, region, log):
                     water = open_ & (ndwi > cal["ndwi_min"]) & (B - R_ > cal["blue_over_red"]) & ((R_ + G + B) / 3 > cal["bright_min"])
                     veg = open_ & (ndvi > cal["ndvi_veg"]) & (N >= cal["nir_veg_min"])
                     core = np.zeros((h, w), bool); core[y - ry0:min(src.height, y + WIN) - ry0, x - rx0:min(src.width, x + WIN) - rx0] = True
-                    for name, m in (("valid", valid), ("open", open_), ("veg", veg)):
+                    for name, m in ((() if pools_only else (("valid", valid), ("open", open_), ("veg", veg)))):
                         u, c = np.unique(ids[m & core], return_counts=True)
                         for i, n in zip(u, c):
                             if i: tallies.setdefault(int(i), {"valid": 0, "open": 0, "veg": 0})[name] += n * px
@@ -525,6 +531,12 @@ def imagery(con, client, region, log):
                         pid = int(np.bincount(ids[sl][bm]).argmax())
                         X, Y = tf * (cx, cy)
                         rows.append((cap, pid or None, float(X), float(Y), float(ar), json.dumps(f), tool))
+        if pools_only and rows:   # a re-scan for pools only: candidates already stored (within 2 m) aren't added again
+            have = con.execute("""select st_x(geom), st_y(geom) from pool_candidates where capture_id = %s and geom && st_makeenvelope(%s,%s,%s,%s,2193)""",
+                               (cap, l - 3, b - 3, r_ + 3, t + 3)).fetchall()
+            if have:
+                hv = np.array(have, float)
+                rows = [r for r in rows if np.min((hv[:, 0] - r[2]) ** 2 + (hv[:, 1] - r[3]) ** 2) > 4]
         with con.cursor() as cur:
             for pid, t in tallies.items():
                 cur.execute("""insert into section_imagery (section_id, capture_id, valid_m2, open_m2, veg_m2) values (%s,%s,%s,%s,%s)
@@ -534,7 +546,7 @@ def imagery(con, client, region, log):
             for r in rows:
                 cur.execute("""insert into pool_candidates (capture_id, section_id, geom, area_m2, features, tool_pool)
                                values (%s,%s, st_setsrid(st_makepoint(%s,%s),2193), %s,%s,%s)""", r)
-            cur.execute("update imagery_tiles set processed_at=now() where capture_id=%s and tile_id=%s and region_id=%s", (cap, tid, region))
+            cur.execute("update imagery_tiles set processed_at=now(), pools_only=false where capture_id=%s and tile_id=%s and region_id=%s", (cap, tid, region))
         client.ledger.add("linz_imagery_s3", 0, nbytes=per_tile)   # estimated bytes read for this tile, so the daily budget adds up
         done += 1
         log(f"tile {tid} ({done} of {len(todo)}): {len(tallies)} sections, {sum(1 for r in rows if r[-1])} pools / {len(rows)} candidates")
@@ -714,8 +726,9 @@ def model(con, client, region, log, n_uncertain=60):
                                     union all select c.item_id, r.label from review_chips c join review_labels r on r.token = c.token) l on l.item_id = v.id
                               where v.task = 'pool' and p.capture_id = %s""", (cap,)).fetchall()
         rows = [r for r in rows if r[4] in POOL_LABEL]
-        # held back: a quarter of the sampled items; labels given on the map (grp 'map', chosen by people, not sampled) only train
-        test = np.array([r[5] != "map" and int(hashlib.md5(str(r[0]).encode()).hexdigest(), 16) % 4 == 0 for r in rows], bool)
+        # held back: a quarter of the sampled items; labels given on the map or on pools added by hand (grp 'map' / 'tag', chosen by
+        # people, not sampled) only train
+        test = np.array([r[5] not in ("map", "tag") and int(hashlib.md5(str(r[0]).encode()).hexdigest(), 16) % 4 == 0 for r in rows], bool)
         y = np.array([POOL_LABEL[r[4]] for r in rows]); X = np.array([_pool_x(r[1], r[2]) for r in rows]) if rows else np.zeros((0, 10))
         tool = np.array([1 if r[3] else 0 for r in rows])
         tr = ~test
@@ -771,4 +784,151 @@ def publish_partial(con, client, region, log):
     return msg + ("; region open to explore (partly loaded)" if prev != "published" else "")
 
 
-STEPS = {"linz": linz, "publish_partial": publish_partial, "imagery_index": imagery_index, "imagery": imagery, "model": model, "publish_new": publish_new}
+def _verified_pool_feats(con, region):
+    """Features of the region's pools verified by people (labellers, map labels, blind review): label 'pool' by majority."""
+    rows = con.execute("""select p.features, p.area_m2, l.label from validation_items v join pool_candidates p on p.id = v.candidate_id
+                          join (select item_id, label from validation_labels
+                                union all select c.item_id, r.label from review_chips c join review_labels r on r.token = c.token) l on l.item_id = v.id
+                          where v.task = 'pool' and v.region_id = %s""", (region,)).fetchall()
+    by = {}
+    for f, a, lab in rows:
+        k = json.dumps(f, sort_keys=True); e = by.setdefault(k, [f if isinstance(f, dict) else json.loads(f or "{}"), a, 0])
+        e[2] += 1 if lab == "pool" else -1 if lab in ("not_pool", "water") else 0
+    return [(f, a) for f, a, v in by.values() if v > 0]
+
+
+def _tuned_cal(base, feats):
+    """Rules tuned to verified pools: each threshold lowered (or the area range widened) to just include the 5th percentile of the
+    verified pools' measured values, never tightened. None with fewer than 5 verified pools."""
+    if len(feats) < 5: return None
+    q = lambda vals, p: float(np.percentile(np.array(vals, float), p))
+    F = [f for f, _ in feats]; A = [float(a or 0) for _, a in feats]
+    t = dict(ndwi_min=min(base["ndwi_min"], round(q([f.get("ndwi", 0) for f in F], 5) - 0.05, 3)),
+             pool_ndwi_min=min(base["pool_ndwi_min"], round(q([f.get("ndwi", 0) for f in F], 5) - 0.02, 3)),
+             blue_over_red=min(base["blue_over_red"], round(q([f.get("b", 0) - f.get("r", 0) for f in F], 5) - 2)),
+             bright_min=min(base["bright_min"], round(q([(f.get("r", 0) + f.get("g", 0) + f.get("b", 0)) / 3 for f in F], 5) - 5)),
+             pool_g_min=min(base["pool_g_min"], round(q([f.get("g", 0) for f in F], 5) - 5)),
+             pool_b_min=min(base["pool_b_min"], round(q([f.get("b", 0) for f in F], 5) - 5)),
+             solidity_min=min(base["solidity_min"], round(q([f.get("solidity", 1) for f in F], 5) - 0.02, 3)),
+             rectfill_min=min(base["rectfill_min"], round(q([f.get("rectfill", 1) for f in F], 5) - 0.02, 3)),
+             pool_min_m2=min(base["pool_min_m2"], max(2, round(q(A, 2) * 0.8, 1))), pool_max_m2=max(base["pool_max_m2"], round(q(A, 98) * 1.2)))
+    return t
+
+
+def _water_bodies(a, tf, cal, roof=None):
+    """Pool-sized water bodies in a window of bands (R, G, B, NIR, alpha): [(x, y, area_m2, features, tool_pool, mask, offset)]."""
+    import cv2
+    R_, G, B, N, A = a[:5].astype(np.int16); px = abs(tf.a * tf.e)
+    open_ = (A > 0) & (roof == 0 if roof is not None else True)
+    nd = lambda p, q: (p - q) / np.maximum(p + q, 1)
+    ndwi = nd(G, N)
+    water = open_ & (ndwi > cal["ndwi_min"]) & (B - R_ > cal["blue_over_red"]) & ((R_ + G + B) / 3 > cal["bright_min"])
+    mm = cv2.morphologyEx(water.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    mm = cv2.morphologyEx(mm, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+    k, lab, st, cen = cv2.connectedComponentsWithStats(mm, connectivity=8); out = []
+    for i in range(1, k):
+        ar = st[i, cv2.CC_STAT_AREA] * px
+        if not (cal["pool_min_m2"] <= ar <= cal["pool_max_m2"]): continue
+        x0, y0, bw, bh = st[i, :4]; sl = (slice(y0, y0 + bh), slice(x0, x0 + bw)); bm = lab[sl] == i
+        cs, _ = cv2.findContours(bm.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE); cc = max(cs, key=cv2.contourArea)
+        hull = cv2.contourArea(cv2.convexHull(cc)) or 1; (_, _), (rw, rh), _ = cv2.minAreaRect(cc)
+        sol, rf = bm.sum() / hull, bm.sum() / max(rw * rh, 1)
+        f = dict(ndwi=float(ndwi[sl][bm].mean()), r=int(R_[sl][bm].mean()), g=int(G[sl][bm].mean()), b=int(B[sl][bm].mean()),
+                 n=int(N[sl][bm].mean()), solidity=float(sol), rectfill=float(rf))
+        tool = bool(sol >= cal["solidity_min"] and rf >= cal["rectfill_min"] and f["g"] >= cal["pool_g_min"] and f["b"] >= cal["pool_b_min"] and f["ndwi"] >= cal["pool_ndwi_min"])
+        X, Y = tf * tuple(cen[i])
+        out.append((float(X), float(Y), float(ar), f, tool, lab == i))
+    return out
+
+
+def pool_tags(con, client, region, log, R=30, NEAR=4.0):
+    """Pools added by hand on the region map (pool_tags, status 'queued'): the imagery around each point (a 60 m window of the
+    best capture covering it) is analysed again, first with the capture's rules, then with rules tuned to the region's verified
+    pools, then loosely; the water body under (or within 4 m of) the point becomes a candidate (or the existing candidate there is
+    used) and a validation item (grp 'tag') for the tagger to verify. Points with no water body are marked 'not_found'."""
+    import rasterio
+    from rasterio.features import rasterize
+    os.environ.setdefault("GDAL_DISABLE_READDIR_ON_OPEN", "EMPTY_DIR"); os.environ.setdefault("CPL_VSIL_CURL_ALLOWED_EXTENSIONS", ".tiff")
+    tags = con.execute("select id, x, y from pool_tags where region_id = %s and status = 'queued' order by id limit 200", (region,)).fetchall()
+    if not tags: return "no pools waiting for analysis"
+    reg_cal = con.execute("select pool_calibration from regions where id=%s", (region,)).fetchone()[0] or {}
+    verified = _verified_pool_feats(con, region)
+    client.imagery_allowance(1, 400_000 * len(tags))   # a window read is a few hundred kB (not a whole tile)
+    res = {"found": 0, "matched": 0, "not_found": 0, "no_imagery": 0}
+    for tid_, x, y in tags:
+        if time.monotonic() > DEADLINE: raise Continue(f"time limit: {sum(res.values())} of {len(tags)} pools analysed")
+        pt = f"SRID=2193;POINT({x} {y})"
+        t = con.execute("""select t.capture_id, t.cog_url, c.calibration from imagery_tiles t left join imagery_captures c on c.id = t.capture_id
+                           where t.region_id = %s and st_intersects(t.geom, st_geomfromewkt(%s))
+                           order by (coalesce(c.resolution_m, 0.1) > 0.125), c.year desc nulls last, c.resolution_m limit 1""", (region, pt)).fetchone()
+        if not t:
+            con.execute("update pool_tags set status='no_imagery', note='no imagery tile covers this point', processed_at=now() where id=%s", (tid_,))
+            res["no_imagery"] += 1; continue
+        cap, url, ccal = t
+        # an existing candidate at the point: use it (it was detected but may have been judged not a pool)
+        ex = con.execute("""select p.id from pool_candidates p where p.capture_id = %s and p.geom && st_expand(st_geomfromewkt(%s), %s)
+                            order by p.geom <-> st_geomfromewkt(%s) limit 1""", (cap, pt, NEAR, pt)).fetchone()
+        cid, status, note = (ex[0], "matched", "an existing candidate is at this point") if ex else (None, None, None)
+        if not cid:
+            base = {**POOL_CAL, **(ccal or {}), **reg_cal}
+            levels = [("capture rules", base)]
+            tuned = _tuned_cal(base, verified)
+            if tuned: levels.append((f"rules tuned to {len(verified)} verified pools in the region", {**base, **tuned}))
+            levels.append(("loose rules", {**base, **POOL_CAL_LOOSE}))
+            with rasterio.open("/vsicurl/" + url, OVERVIEW_LEVEL=0) as src:
+                win = rasterio.windows.from_bounds(x - R, y - R, x + R, y + R, src.transform).round_offsets().round_lengths()
+                win = win.intersection(rasterio.windows.Window(0, 0, src.width, src.height))
+                a = src.read(window=win); tf = src.window_transform(win)
+            blds = con.execute("select st_asbinary(geom) from buildings where st_intersects(geom, st_expand(st_geomfromewkt(%s), %s))", (pt, R)).fetchall()
+            roof = rasterize(((wkb.loads(bytes(g[0])).buffer(0.3), 1) for g in blds), out_shape=a.shape[1:], transform=tf, fill=0, dtype="uint8") if blds else None
+            col, row = ~tf * (x, y); col, row = int(col), int(row)
+            hit = None
+            if a.shape[0] >= 5:
+                for name, cal in levels:
+                    bodies = _water_bodies(a, tf, cal, roof)
+                    on = [b for b in bodies if 0 <= row < b[5].shape[0] and 0 <= col < b[5].shape[1] and b[5][row, col]]
+                    near = sorted(bodies, key=lambda b: (b[0] - x) ** 2 + (b[1] - y) ** 2)
+                    hit = on[0] if on else (near[0] if near and (near[0][0] - x) ** 2 + (near[0][1] - y) ** 2 <= NEAR ** 2 else None)
+                    if hit: break
+            if not hit:
+                con.execute("update pool_tags set status='not_found', note=%s, processed_at=now() where id=%s",
+                            ("no water body of pool size found at this point (covered, empty, shaded or outside the imagery?)" if a.shape[0] >= 5 else "imagery has no near-infrared band here", tid_))
+                res["not_found"] += 1; continue
+            X, Y, ar, f, tool, _ = hit; f = {**f, "tile": url.rsplit("/", 1)[-1].split(".")[0], "tagged": True, "found_by": name}
+            sec = con.execute("select parcel_id from sections where region_id = %s and st_intersects(geom, st_setsrid(st_makepoint(%s,%s),2193)) limit 1", (region, X, Y)).fetchone()
+            cid = con.execute("""insert into pool_candidates (capture_id, section_id, geom, area_m2, features, tool_pool)
+                                 values (%s,%s, st_setsrid(st_makepoint(%s,%s),2193), %s,%s,%s) returning id""",
+                              (cap, sec and sec[0], X, Y, ar, json.dumps(f), tool)).fetchone()[0]
+            status, note = "found", f"found with the {name}: ≈{ar:.0f} m²" + ("" if tool else "; the fixed rules don't call it a pool")
+        # a validation item for the tagger to verify (unless the candidate already has one)
+        con.execute("""insert into validation_items (task, capture_id, candidate_id, section_id, grp, tool_verdict, region_id, x, y, cog_url, outline)
+                       select 'pool', p.capture_id, p.id, p.section_id, 'tag', case when coalesce(p.model_pool, p.tool_pool) then 'pool' else 'not_pool' end,
+                              %s, st_x(p.geom), st_y(p.geom), %s, st_asgeojson(st_simplify(s.geom, 0.5), 1)::jsonb -> 'coordinates'
+                       from pool_candidates p left join sections s on s.parcel_id = p.section_id
+                       where p.id = %s and not exists (select 1 from validation_items v where v.candidate_id = p.id)""", (region, url, cid))
+        con.execute("update pool_tags set status=%s, candidate_id=%s, note=%s, processed_at=now() where id=%s", (status, cid, note, tid_))
+        res[status] += 1
+        client.ledger.add("linz_imagery_s3", 0, nbytes=400_000)
+    return (f"{len(tags)} pool(s) added by hand analysed: {res['found']} found (new candidates), {res['matched']} matched an existing candidate, "
+            f"{res['not_found']} no water body found, {res['no_imagery']} no imagery; verify them on the region map")
+
+
+def pool_retune(con, client, region, log):
+    """'Find more pools like these': detection rules tuned to the region's verified pools (stored as regions.pool_calibration), and
+    every analysed tile of the region queued again for a pools-only re-scan (section tallies kept; known candidates not repeated)."""
+    verified = _verified_pool_feats(con, region)
+    caps = con.execute("""select distinct c.calibration from imagery_tiles t left join imagery_captures c on c.id = t.capture_id where t.region_id = %s""", (region,)).fetchall()
+    base = {**POOL_CAL}
+    for (c,) in caps:   # tuned from the loosest of the region's capture rules, so tuning never tightens any capture
+        for k, v in (c or {}).items():
+            if k in base and isinstance(v, (int, float)): base[k] = max(base[k], v) if k == "pool_max_m2" else min(base[k], v)
+    tuned = _tuned_cal(base, verified)
+    if not tuned: return f"{len(verified)} verified pool(s) in the region: at least 5 needed to tune; nothing re-scanned"
+    con.execute("update regions set pool_calibration = %s where id = %s", (json.dumps(tuned), region))
+    n = con.execute("update imagery_tiles set processed_at = null, pools_only = true where region_id = %s and processed_at is not null", (region,)).rowcount
+    changed = ", ".join(f"{k} {base[k]}→{v}" for k, v in tuned.items() if v != base[k]) or "no threshold changed"
+    return f"rules tuned to {len(verified)} verified pools ({changed}); {n:,} tiles queued for a pools-only re-scan"
+
+
+STEPS = {"linz": linz, "publish_partial": publish_partial, "imagery_index": imagery_index, "imagery": imagery, "model": model, "publish_new": publish_new,
+         "pool_tags": pool_tags, "pool_retune": pool_retune}
