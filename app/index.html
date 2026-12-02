@@ -5048,8 +5048,15 @@ function askRequeue(ids, comp, what) {
   dlg.dataset.regions = JSON.stringify(ids); dlg.dataset.comp = comp; if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", "");
 }
 document.addEventListener("click", async (e) => { const b = e.target && e.target.closest && e.target.closest("[data-rgre]"); if (!b) return;
-  const dlg = $("#rg-reload"), ids = dlg ? JSON.parse(dlg.dataset.regions || "[]") : [], comp = dlg && dlg.dataset.comp; if (dlg && dlg.close) dlg.close(); else if (dlg) dlg.removeAttribute("open");
+  const dlg = $("#rg-reload"), comp = dlg && dlg.dataset.comp; let ids = dlg ? JSON.parse(dlg.dataset.regions || "[]") : []; if (dlg && dlg.close) dlg.close(); else if (dlg) dlg.removeAttribute("open");
   if (b.dataset.rgre !== "yes" || !ids.length || !REQ_STEPS[comp]) return;
+  // regions that already have an unfinished job covering these steps aren't queued again (each click used to add a copy)
+  let todo = ids;
+  try { const open = await q(sb.from("jobs").select("region_id,params,status").in("region_id", ids).in("status", ["queued", "scheduled", "running", "paused_quota"]));
+    const covered = new Set(open.filter((j) => REQ_STEPS[comp].every((st) => ((j.params || {}).steps || []).includes(st))).map((j) => j.region_id));
+    todo = ids.filter((k) => !covered.has(k));
+    if (!todo.length) { toastMsg(`Already queued: ${ids.map((k) => regLabel(k)).join(", ")} ${ids.length === 1 ? "has" : "have"} an unfinished job for ${REQ_NAME[comp]} (see 3 · Load)`); return; } } catch (_) { /* check unavailable: queue as asked */ }
+  ids = todo;
   try { await q(sb.from("jobs").insert(ids.map((k) => ({ type: "refresh", region_id: k, params: { steps: REQ_STEPS[comp] }, status: "queued" }))));
     toastMsg(`Queued ${REQ_NAME[comp]} for ${ids.length} region${ids.length === 1 ? "" : "s"}: the worker is starting; follow ${ids.length === 1 ? "it" : "them"} on 3 · Load`); if (typeof refreshJobs === "function") refreshJobs();
     if (typeof kickWorker === "function") kickWorker(true); if (typeof PROG === "object") PROG.at = null; }
