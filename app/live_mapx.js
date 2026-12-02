@@ -533,7 +533,7 @@ rgButtonsHTML = function () {
   const running = (PT.jobs[k] || []).some((j) => !j.finished_at);
   const item = (inner) => `<div style="padding:3px 0">${inner}</div>`;
   const menu = [item(rgBtn("pimg", "pool images")),
-    can("labeller") ? item(`<button class="btn ${PT.on ? "primary" : ""}" type="button" id="pt-add" aria-pressed="${PT.on}" title="Click the map where a pool was missed (the imagery there is analysed again), or on a detected pool to validate it as a pool">${PT.on ? "Adding pools… (Esc to stop)" : "+ Add pool"}</button>${tags.length ? ` <span class="small muted">${tags.length} added${waiting ? `, ${waiting} waiting` : ""}</span>` : ""}`) : "",
+    can("labeller") ? item(`<button class="btn ${PT.on ? "primary" : ""}" type="button" id="pt-add" aria-pressed="${PT.on}" title="Click the map where a pool was missed (the imagery there is analysed again), or on a detected pool to validate it as a pool">${PT.on ? "Adding pools… (Esc to stop; middle-drag pans)" : "+ Add pool"}</button>${tags.length ? ` <span class="small muted">${tags.length} added${waiting ? `, ${waiting} waiting` : ""}</span>` : ""}`) : "",
     can("labeller") ? item(`<button class="btn ${SELV.tab === "review" ? "primary" : ""}" type="button" id="rv-open" title="Label the region's pools one by one with the arrow keys (re-search finds first)">Validate pools${rv ? ` (${rv.length})` : ""}</button>`) : "",
     can("editor") ? item(`<button class="btn" type="button" id="pt-retune" ${running && (PT.jobs[k] || []).some((j) => j.type === "pool_retune" && !j.finished_at) ? "disabled" : ""} title="Re-search ${esc(rgScope(k).label)} for pools with detection tuned to the pools validated as pools (queues a job)">Find more pools like these</button>`) : ""].join("");
   const badge = PT.on ? " · adding" : running ? " · working…" : "";
@@ -560,7 +560,7 @@ async function validateAsPool(id) {
 }
 document.addEventListener("click", async (e) => {
   const t = e.target; if (!t || !t.closest) return;
-  if (t.closest("#pt-add")) { e.preventDefault(); ptMode(!PT.on); if (PT.on) toastMsg("Click where a pool was missed, or on a detected pool to validate it as a pool"); return; }
+  if (t.closest("#pt-add")) { e.preventDefault(); ptMode(!PT.on); if (PT.on) toastMsg("Click where a pool was missed, or on a detected pool to validate it as a pool; drag (or middle-button drag) to pan"); return; }
   if (t.closest("#rv-open")) { e.preventDefault(); PT.menu = false; SELV.tab = "review"; store.set("ex-tab", "review"); rvLoad(ptRegion()); selRedraw(); ptButtons(); return; }
   if (t.closest("#pt-retune")) { e.preventDefault(); const k = ptRegion(), subs = rgScopeSuburbs(k);
     if (subs && !subs.length) return toastMsg("No suburbs chosen: choose suburbs under Load images for, or choose All suburbs");
