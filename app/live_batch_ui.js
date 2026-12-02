@@ -279,9 +279,11 @@ document.addEventListener("wheel", (e) => {
   setView(svg, [px - (px - b[0]) * k, py - (py - b[1]) * k, b[2] * k, b[3] * k]);
 }, { passive: false });
 document.addEventListener("pointerdown", (e) => {
-  const svg = e.target.closest && e.target.closest(".zmap svg"); if (!svg || e.button !== 0) return;
+  // left button, or the middle button (pans even where a left click does something else, e.g. the region map's Add pool mode)
+  const svg = e.target.closest && e.target.closest(".zmap svg"); if (!svg || (e.button !== 0 && e.button !== 1)) return;
   const r = svg.getBoundingClientRect(), b = vbOf(svg);
-  DRAG = { svg, x: e.clientX, y: e.clientY, b, k: Math.max(b[2] / r.width, b[3] / r.height), moved: false, id: e.pointerId };
+  DRAG = { svg, x: e.clientX, y: e.clientY, b, k: Math.max(b[2] / r.width, b[3] / r.height), moved: false, id: e.pointerId, cur: svg.style.cursor, mid: e.button === 1 };
+  if (DRAG.mid) { DRAG.moved = true; svg.style.cursor = "grabbing"; try { svg.setPointerCapture(e.pointerId); } catch (_) { /* not supported */ } }
   e.preventDefault();   // no text selection or native image drag while panning
 });
 document.addEventListener("pointermove", (e) => {
@@ -298,10 +300,13 @@ function endDrag() {
   const d = DRAG; DRAG = null; if (!d) return;
   if (d.raf) cancelAnimationFrame(d.raf);
   try { d.svg.releasePointerCapture(d.id); } catch (_) { /* not captured */ }
-  d.svg.style.cursor = "";
+  d.svg.style.cursor = d.cur || "";
   if (d.moved) { window._dragMoved = true; setTimeout(() => { window._dragMoved = false; }, 0); if (d.box) setView(d.svg, d.box); }
 }
 for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) document.addEventListener(ev, endDrag);
+// the middle button on a map pans instead of starting the browser's autoscroll (or opening a link)
+document.addEventListener("mousedown", (e) => { if (e.button === 1 && e.target.closest && e.target.closest(".zmap svg")) e.preventDefault(); });
+document.addEventListener("auxclick", (e) => { if (e.button === 1 && e.target.closest && e.target.closest(".zmap svg")) e.preventDefault(); });
 if (window.addEventListener) window.addEventListener("blur", endDrag);
 document.addEventListener("dragstart", (e) => { if (e.target.closest && e.target.closest(".zmap")) e.preventDefault(); });
 function setView(svg, box) { svg.setAttribute("viewBox", box.join(" ")); BATCH.view = { id: svg.closest(".zmap").dataset.zmap, box }; if (window.onZoomMap) window.onZoomMap(svg, box); }

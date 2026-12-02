@@ -14,6 +14,7 @@ on:
       steps: { description: "Steps", required: false, default: "climate,census,publish" }
       slot: { description: "Manual slot (1 or 2): a run in another slot runs alongside", required: false, default: "1" }
       chain: { description: "Follow-up runs so far (set by the workflow itself)", required: false, default: "0" }
+      diagnose: { description: "Print anonymous pool-detection diagnostics instead of running jobs (pools)", required: false, default: "" }
 # one scheduled run and one manually started run may overlap (at most six workers); claim_job gives each job to one worker
 concurrency: { group: "worker-${{ github.event_name == 'workflow_dispatch' && format('manual-{0}', inputs.slot || '1') || 'scheduled' }}", cancel-in-progress: false }
 permissions: { contents: read }
@@ -42,10 +43,14 @@ jobs:
       - name: Queue daily climate top-ups
         if: github.event.schedule == '15 14 * * *' && matrix.leg == 1
         run: python -m nzsw.cli enqueue-published
+      - name: Pool-detection diagnostics (manual; anonymous aggregates)
+        if: github.event_name == 'workflow_dispatch' && inputs.diagnose == 'pools' && matrix.leg == 1
+        run: python -m nzsw.cli pool-diagnose
       - name: Run one region (manual)
         if: github.event_name == 'workflow_dispatch' && inputs.region != '' && matrix.leg == 1
         run: python -m nzsw.cli run "${{ inputs.region }}" --steps "${{ inputs.steps }}"
       - name: Claim and run queued jobs
+        if: inputs.diagnose != 'pools'
         run: |
           sleep $(( (${{ matrix.leg }} - 1) * 20 ))   # stagger the legs' first requests
           python -m nzsw.cli worker

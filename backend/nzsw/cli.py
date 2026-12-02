@@ -120,6 +120,56 @@ def run_steps(con, region, steps, job_id=None, log=print, params=None):
     return "done", results
 
 
+def pool_diagnose(con):
+    """Why validated pools are or aren't counted, per region with pools validated on the map, added by hand or found by a
+    re-search: anonymous aggregates only (the region as a salted token; no coordinates, ids, labellers or file contents)."""
+    regs = [r[0] for r in con.execute("""select distinct region_id from validation_items where task = 'pool' and grp in ('map', 'tag', 'retune') and region_id is not null
+                                         union select distinct region_id from pool_tags""").fetchall()]
+    labs = """(select item_id, label from validation_labels union all select c.item_id, r.label from review_chips c join review_labels r on r.token = c.token)"""
+    for reg in regs:
+        print(f"== region {token(reg)}")
+        tags = con.execute("select status, coalesce(p.features ->> 'found_by', '-'), count(*) from pool_tags t left join pool_candidates p on p.id = t.candidate_id where t.region_id = %s group by 1, 2 order by 1, 2", (reg,)).fetchall()
+        print("added by hand: " + ("; ".join(f"{s} / {fb}: {n}" for s, fb, n in tags) or "none"))
+        rows = con.execute(f"""select p.features, p.area_m2, p.tool_pool, p.model_pool, p.p_model, v.grp,
+                                      sum(case when l.label = 'pool' then 1 when l.label in ('not_pool', 'water') then -1 else 0 end) vote
+                               from validation_items v join pool_candidates p on p.id = v.candidate_id join {labs} l on l.item_id = v.id
+                               where v.task = 'pool' and v.region_id = %s group by p.id, v.grp""", (reg,)).fetchall()
+        cal = {**prepare.POOL_CAL}
+        c2 = con.execute("select c.calibration from imagery_captures c where c.id = (select imagery_captures[1] from regions where id = %s)", (reg,)).fetchone()
+        rc = con.execute("select pool_calibration from regions where id = %s", (reg,)).fetchone()
+        cal.update((c2 and c2[0]) or {}); base = dict(cal); cal.update((rc and rc[0]) or {})
+        print("rules in use: " + ", ".join(f"{k} {v}" + (f" (capture {base[k]})" if base.get(k) != v else "") for k, v in cal.items()))
+        for grp_name, sel in (("all", lambda g: True), ("map/tag/retune", lambda g: g in ("map", "tag", "retune"))):
+            P = [r for r in rows if r[6] > 0 and sel(r[5])]; N = [r for r in rows if r[6] < 0 and sel(r[5])]
+            if not P and not N: continue
+            counted = sum(1 for r in P if (r[3] if r[3] is not None else r[2]))
+            fp = sum(1 for r in N if (r[3] if r[3] is not None else r[2]))
+            print(f"[{grp_name}] validated pools {len(P)}: counted {counted} ({100 * counted / max(1, len(P)):.0f}%), "
+                  f"rejected by fixed rules {sum(1 for r in P if not r[2])}, rejected by learned check {sum(1 for r in P if r[3] is False)}, "
+                  f"learned check overrode a rule pass {sum(1 for r in P if r[2] and r[3] is False)}; validated not-pools {len(N)}: counted {fp}")
+            F = lambda r: r[0] if isinstance(r[0], dict) else json.loads(r[0] or "{}")
+            rules = dict(pool_ndwi_min=lambda f, a: f.get("ndwi", 0) >= cal["pool_ndwi_min"], pool_g_min=lambda f, a: f.get("g", 0) >= cal["pool_g_min"],
+                         pool_b_min=lambda f, a: f.get("b", 0) >= cal["pool_b_min"], solidity_min=lambda f, a: f.get("solidity", 0) >= cal["solidity_min"],
+                         rectfill_min=lambda f, a: f.get("rectfill", 0) >= cal["rectfill_min"])
+            rej = [r for r in P if not r[2]]
+            if rej: print("   rules failed by the validated pools the fixed rules reject: " + ", ".join(f"{k} {sum(1 for r in rej if not fn(F(r), r[1]))}" for k, fn in rules.items()))
+            def pct(xs):
+                xs = sorted(x for x in xs if x is not None)
+                return "-" if not xs else "/".join(f"{xs[min(len(xs) - 1, int(q * len(xs)))]:.2f}" if isinstance(xs[0], float) else str(xs[min(len(xs) - 1, int(q * len(xs)))]) for q in (0.1, 0.5, 0.9))
+            feats = dict(ndwi=lambda f, a: float(f.get("ndwi", 0)), r=lambda f, a: int(f.get("r", 0)), g=lambda f, a: int(f.get("g", 0)), b=lambda f, a: int(f.get("b", 0)),
+                         nir=lambda f, a: int(f.get("n", 0)), b_minus_r=lambda f, a: int(f.get("b", 0)) - int(f.get("r", 0)),
+                         bright=lambda f, a: int((f.get("r", 0) + f.get("g", 0) + f.get("b", 0)) / 3), solidity=lambda f, a: float(f.get("solidity", 0)),
+                         rectfill=lambda f, a: float(f.get("rectfill", 0)), area=lambda f, a: float(a or 0), p_model=None)
+            for nm, S in (("pools counted", [r for r in P if (r[3] if r[3] is not None else r[2])]), ("pools missed", [r for r in P if not (r[3] if r[3] is not None else r[2])]), ("not-pools", N)):
+                if S: print(f"   p10/p50/p90 {nm} (n={len(S)}): " + "; ".join(f"{k} {pct([fn(F(r), r[1]) for r in S]) if fn else pct([float(r[4]) if r[4] is not None else None for r in S])}" for k, fn in feats.items()))
+        cands = con.execute("""select count(*), count(*) filter (where coalesce(p.model_pool, p.tool_pool)), count(*) filter (where p.tool_pool), count(*) filter (where p.model_pool is not null)
+                               from pool_candidates p join sections s on s.parcel_id = p.section_id where s.region_id = %s""", (reg,)).fetchone()
+        print(f"candidates {cands[0]:,}: counted as pools {cands[1]:,}, pass fixed rules {cands[2]:,}, scored by learned check {cands[3]:,}")
+        for cap, applied, n_tr, n_te, m in con.execute("select m.capture_id, m.applied, m.n_train, m.n_test, m.metrics from pool_models m where m.capture_id in (select distinct capture_id from imagery_tiles where region_id = %s)", (reg,)).fetchall():
+            m = m or {}; f2 = lambda v: "-" if v is None else f"{100 * v:.0f}%"
+            print(f"learned check: applied {applied}, train {n_tr}, held back {n_te}; held-back precision/recall rules {f2(m.get('tool_precision'))}/{f2(m.get('tool_recall'))}, model {f2(m.get('model_precision'))}/{f2(m.get('model_recall'))}")
+
+
 def requeue_stale(con, hours=3):
     """Jobs left 'running' by a run that was stopped (e.g. a timed-out GitHub job) with no activity for `hours` (longer than
     any run) are queued again; finished steps are skipped when they resume."""
@@ -164,6 +214,7 @@ def main(argv=None):
         p = sub.add_parser(c); p.add_argument("region"); p.add_argument("--steps", default=",".join(DEFAULT_STEPS))
     e = sub.add_parser("enqueue-published"); e.add_argument("--steps", default="climate,publish")
     sub.add_parser("pending")
+    sub.add_parser("pool-diagnose")
     a = ap.parse_args(argv)
     con = connect()
     if a.cmd == "worker":
@@ -197,6 +248,8 @@ def main(argv=None):
         if out:
             with open(out, "a") as f:
                 f.write(f"more={'true' if n else 'false'}\n")
+    elif a.cmd == "pool-diagnose":   # anonymous aggregates only: region tokens, counts, rule failures, feature percentiles
+        pool_diagnose(con)
     elif a.cmd == "enqueue-published":   # daily cron: one small job per published region, run one at a time
         n = 0
         for (rid,) in con.execute("select id from regions where status='published' order by id").fetchall():

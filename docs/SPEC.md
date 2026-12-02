@@ -956,3 +956,13 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
 - **Ctrl+Z** (⌘Z on a Mac), or the *↶ Undo …* button, takes back your last pool or garden label. It covers *Validate pools*, the *Selected item* pane, Add pool mode (a detected pool clicked) and Validate's capture labelling. Text fields keep their own undo.
 - Undo restores the label you had before, or deletes yours if there was none. Only your own labels are touched (row-level security). Repeated presses step back through up to 50 labels from the current page session.
 - After an undo, the item comes back where you can label it again: at its place in the *Validate pools* queue, as the current capture item, or refreshed in the item pane.
+
+## 55. Middle-button pan; pool-detection diagnostics
+
+- Maps pan with a middle-button drag as well as a left-button drag. A middle-button press on a map doesn't start the browser's autoscroll, and it never tags a pool or selects anything, so it is the way to move around in Add pool mode.
+- `python -m nzsw.cli pool-diagnose`, also run from Actions → worker → *Run workflow* with *diagnose* = `pools`, prints anonymous aggregates for each region that has pools validated on the map, added by hand or found by a re-search. The region appears only as a salted token: no coordinates, ids, labellers or file contents. The output covers:
+  - added pools by outcome and by the rules that found them;
+  - validated pools that are counted versus those rejected by the fixed rules or by the learned check, and which rule each rejected pool fails;
+  - 10th, 50th and 90th percentiles of the measured features for pools counted, pools missed and not-pools;
+  - the rules in use;
+  - the learned check's held-back precision and recall.
