@@ -428,6 +428,17 @@ def imagery(con, client, region, log):
     os.environ.setdefault("CPL_VSIL_CURL_ALLOWED_EXTENSIONS", ".tiff")
     cal = dict(ndwi_min=0.15, blue_over_red=12, bright_min=55, ndvi_veg=0.2, nir_veg_min=40, pool_g_min=130, pool_b_min=130, pool_ndwi_min=0.4,
                pool_min_m2=6, pool_max_m2=250, solidity_min=0.8, rectfill_min=0.55)
+    # tiles analysed before some of their sections were downloaded (a region loaded in parts, or LINZ finished after imagery) are
+    # analysed again: those sections have no imagery results yet. A tile is re-opened only when such a section's suburb got its
+    # sections after the tile was processed, so it can't repeat (after re-analysis, processed_at is later than the download)
+    reopened = con.execute("""update imagery_tiles t set processed_at = null
+                               where t.region_id = %s and t.processed_at is not null and exists (
+                                 select 1 from sections s join suburbs su on su.linz_id = s.suburb_id
+                                 where s.region_id = %s and s.geom && t.geom and st_intersects(s.geom, t.geom)
+                                   and su.sections_fetched_at > t.processed_at
+                                   and not exists (select 1 from section_imagery si where si.section_id = s.parcel_id))""", (region, region)).rowcount
+    if reopened:
+        log(f"{reopened} tile(s) analysed before their sections were downloaded: analysed again")
     # best capture first (12.5 cm or finer, newest, finest; then coarser), so where captures overlap a section is analysed once,
     # from its best capture
     todo = con.execute("""select t.capture_id, t.tile_id, t.cog_url from imagery_tiles t left join imagery_captures c on c.id = t.capture_id
