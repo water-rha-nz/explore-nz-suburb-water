@@ -380,7 +380,8 @@ rgnLayers = function (svg, box) {
 
 // ---- re-queueing missing data (docs/SPEC.md section 48): a Yes / No dialog; Yes (editors) queues a refresh job per region for
 // the component, followed on 3 · Load. Used by the region map's image buttons, the data map legend and Explore's missing-data check.
-const REQ_STEPS = { linz: ["linz", "publish"], imagery: ["imagery_index", "imagery", "model", "publish"], census: ["census", "publish"], climate: ["climate", "publish"] };
+// imagery starts with linz: a region whose LINZ download is incomplete finishes it first (a complete one reuses its stored sections)
+const REQ_STEPS = { linz: ["linz", "publish"], imagery: ["linz", "imagery_index", "imagery", "model", "publish"], census: ["census", "publish"], climate: ["climate", "publish"] };
 const REQ_NAME = { linz: "LINZ sections and buildings", imagery: "imagery (pools and gardens)", census: "census (Stats NZ)", climate: "climate (Open-Meteo)" };
 function askRequeue(ids, comp, what) {
   ids = [...new Set(ids)].filter(Boolean); if (!ids.length) return;
