@@ -950,3 +950,9 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
   - **Re-scan:** only tiles that intersect the chosen suburbs' sections are re-scanned, for pools only.
   - **Review:** `retune_review` flags up to 300 new candidates from the re-scan for review (grp `retune`), most likely pools first. Labels on them train the learned check and stay out of its held-back test.
 - **Progress.** While a re-search or added-pool job runs, a progress bar under the map buttons shows its step (tuning, re-searching the imagery, learned check, flagging for review, publishing), the step's progress line and an overall percentage. It also shows when the job is queued or paused by the daily imagery budget. `region_pool_jobs` returns only job type, status, step and progress, never log text; it is open to labellers. When the job ends, the region's pools, tags and review queue reload.
+
+## 54. Undo a label
+
+- **Ctrl+Z** (⌘Z on a Mac), or the *↶ Undo …* button, takes back your last pool or garden label. It covers *Validate pools*, the *Selected item* pane, Add pool mode (a detected pool clicked) and Validate's capture labelling. Text fields keep their own undo.
+- Undo restores the label you had before, or deletes yours if there was none. Only your own labels are touched (row-level security). Repeated presses step back through up to 50 labels from the current page session.
+- After an undo, the item comes back where you can label it again: at its place in the *Validate pools* queue, as the current capture item, or refreshed in the item pane.
