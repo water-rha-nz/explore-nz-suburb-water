@@ -387,7 +387,8 @@ document.addEventListener("click", async (e) => { const b = e.target && e.target
   const dlg = $("#rg-reload"), ids = dlg ? JSON.parse(dlg.dataset.regions || "[]") : [], comp = dlg && dlg.dataset.comp; if (dlg && dlg.close) dlg.close(); else if (dlg) dlg.removeAttribute("open");
   if (b.dataset.rgre !== "yes" || !ids.length || !REQ_STEPS[comp]) return;
   try { await q(sb.from("jobs").insert(ids.map((k) => ({ type: "refresh", region_id: k, params: { steps: REQ_STEPS[comp] }, status: "queued" }))));
-    toastMsg(`Queued ${REQ_NAME[comp]} for ${ids.length} region${ids.length === 1 ? "" : "s"}: follow ${ids.length === 1 ? "it" : "them"} on 3 · Load`); if (typeof refreshJobs === "function") refreshJobs(); }
+    toastMsg(`Queued ${REQ_NAME[comp]} for ${ids.length} region${ids.length === 1 ? "" : "s"}: the worker is starting; follow ${ids.length === 1 ? "it" : "them"} on 3 · Load`); if (typeof refreshJobs === "function") refreshJobs();
+    if (typeof kickWorker === "function") kickWorker(true); if (typeof PROG === "object") PROG.at = null; }
   catch (err) { toastMsg("Not queued: " + err.message); } });
 // what each loaded region is missing: a component counts as missing when none of its suburbs with housing has that data
 function regionGapsOf(k) {
