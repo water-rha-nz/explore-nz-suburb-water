@@ -1007,3 +1007,9 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
 - A region is named after its territory or study area only. Suburb names or counts once stored in a name, such as "Tauranga (Bethlehem, Matua)" or "Taupo District (5 suburbs)", are dropped when shown (`regionName`). Batches store the territory's name only; migration 0081 removed the stored "(N suburbs)" suffixes.
 - Region labels spell out the count: "Taupō (7 suburbs)", not "Taupō (7)".
 - Beside a suburb's name the region is shown by name only (`regName`): "Rangatira Park · Taupō" in the selection bar, the item pane and the Suburbs table's *Region* column. On the data map a suburb's tooltip reads "Bethlehem, a suburb of Tauranga".
+
+## 59. Imagery reads only where there are sections
+
+- The imagery step reads a tile in 4,000-pixel windows, and now skips any window that no section's bounding box overlaps. Pools and section tallies are measured inside sections only, so the results don't change. Tiles at the edge of a region or covering parks, water, farmland or industry are read only in part.
+- The daily imagery budget is charged for each tile's share of windows actually read, not for the whole tile. A re-search (*Find more pools like these*) or a region's first analysis therefore gets further on a day's allowance.
+- Each worker run's summary prints today's use per service (cost, GB, number of key owners) against the effective daily limits, so a job paused for quota can be explained from the log. It prints totals only.
