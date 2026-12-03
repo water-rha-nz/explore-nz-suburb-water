@@ -58,7 +58,7 @@ with sync_playwright() as p:
         if st == "validate" and pg.query_selector("#val-map"):
             el = pg.query_selector("#val-map"); el and el.scroll_into_view_if_needed(); pg.wait_for_timeout(800)
             pg.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_map.png"), full_page=True)
-        if st == "explore" and pg.query_selector("#ex-tabs"):   # one suburb selection: data map click, Ctrl+click, Region detail tab, table
+        if st == "explore" and pg.query_selector("#datamap"):   # one suburb selection: data map click, Ctrl+click, Region detail tab, table
             js = lambda q: pg.evaluate(q)
             pg.wait_for_timeout(1500)
             ids = js("[...new Set([...document.querySelectorAll('#mv-map [data-mvsub]')].map((e) => e.dataset.mvsub))].slice(0, 3)")
@@ -67,7 +67,9 @@ with sync_playwright() as p:
                 if len(ids) > 1: js(f"document.querySelector('#mv-map [data-mvsub=\"{ids[1]}\"]').dispatchEvent(new MouseEvent('click', {{bubbles: true, ctrlKey: true}}))"); pg.wait_for_timeout(1200)
                 errors.append("selection after click + ctrl+click: " + str(js("subSelIds()")) + " outlined " + str(js("document.querySelectorAll('#mv-selx path').length")))
                 el = pg.query_selector("#ex-overview"); el and el.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_selection_datamap.png"))
-            js("document.querySelector('[data-extab2=\"region\"]').click()"); pg.wait_for_timeout(2500)
+            errors.append("data map toolbar has Region detail: " + str(js("!!document.querySelector('#mv-map .zmap > .row [data-extab2=region]')")))
+            js("document.querySelector('#mv-map .zmap > .row [data-extab2=region]').click()"); pg.wait_for_timeout(2500)
+            errors.append("region mode: data map gone " + str(js("!document.querySelector('#datamap')")) + ", region map " + str(js("!!document.querySelector('#rg-map svg')")) + ", back button " + str(js("!!document.querySelector('#rgmap [data-extab2=map]')")) + ", pools menu " + str(js("!!document.querySelector('#pt-menu')")) + ", overview kept " + str(js("document.body.innerText.includes('Regions in this study')")))
             el = pg.query_selector("#ex-overview"); el and el.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_region_tab_selected.png"))
             errors.append("region tab: rg paths faded " + str(js("[...document.querySelectorAll('#rg-map [data-rgsub]')].filter((e) => e.getAttribute('fill-opacity') === '0.18').length")) + " of " + str(js("document.querySelectorAll('#rg-map [data-rgsub]').length")) + "; scope " + js("RGV.scope"))
             p0 = js("(document.querySelector('#rg-map [data-rgsub]') || {}).dataset ? document.querySelector('#rg-map [data-rgsub]').dataset.rgsub : null")
