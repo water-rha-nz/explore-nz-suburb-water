@@ -1001,3 +1001,9 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
   - When Region detail's sharp tiles cover the data map's view, its aerial imagery is composed from them instead of read again; with the vegetation overlay on, the data map still reads its own.
   - Validation items and "labelled by you" are fetched once per region and shared by Validate's labelling and *Validate pools*. Labels and undo keep that list current; it is refetched after pool jobs finish or after *↻ Refresh region data*.
   - At most 40 data-map item boxes and 3,000 pool chips are kept (oldest dropped first).
+
+## 58. Region names never read like suburbs
+
+- A region is named after its territory or study area only. Suburb names or counts once stored in a name, such as "Tauranga (Bethlehem, Matua)" or "Taupo District (5 suburbs)", are dropped when shown (`regionName`). Batches store the territory's name only; migration 0081 removed the stored "(N suburbs)" suffixes.
+- Region labels spell out the count: "Taupō (7 suburbs)", not "Taupō (7)".
+- Beside a suburb's name the region is shown by name only (`regName`): "Rangatira Park · Taupō" in the selection bar, the item pane and the Suburbs table's *Region* column. On the data map a suburb's tooltip reads "Bethlehem, a suburb of Tauranga".

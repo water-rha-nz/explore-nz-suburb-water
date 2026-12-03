@@ -39,7 +39,7 @@ function subSelRedraw() {
 }
 function subSelBarHTML() {
   const ids = subSelIds(), subs = ids.map(subOf).filter(Boolean);
-  const chips = subs.slice(0, 12).map(({ s, k }) => `<span class="tag" style="white-space:nowrap">${esc(mName(s))}${Object.keys(D.regions).length > 1 ? ` <span class="muted">${esc(regLabel(k))}</span>` : ""} <button type="button" class="btn" style="padding:0 4px;line-height:1" data-subsel-x="${s.linz_id}" aria-label="Remove ${esc(mName(s))} from the selection">×</button></span>`).join(" ");
+  const chips = subs.slice(0, 12).map(({ s, k }) => `<span class="tag" style="white-space:nowrap">${esc(mName(s))}${Object.keys(D.regions).length > 1 ? ` <span class="muted">· ${esc(regName(k))}</span>` : ""} <button type="button" class="btn" style="padding:0 4px;line-height:1" data-subsel-x="${s.linz_id}" aria-label="Remove ${esc(mName(s))} from the selection">×</button></span>`).join(" ");
   return `<div id="subsel-bar" class="row small" style="gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 8px" role="status">${subs.length
     ? `<b>Selected suburb${subs.length === 1 ? "" : "s"} (${subs.length})</b> ${chips}${subs.length > 12 ? ` <span class="muted">+${subs.length - 12} more</span>` : ""} <button type="button" class="btn" style="padding:0 6px" id="subsel-clear">Clear</button>${EXV.tab !== "region" ? ` <button type="button" class="btn primary" style="padding:0 8px" data-extab2="region">Region detail →</button>` : ` <button type="button" class="btn" style="padding:0 8px" data-extab2="map">← Data map</button>`}`
     : `<span class="muted">Click a suburb on a map or in the Suburbs table to select it; Ctrl+click (⌘+click) adds or removes one. Region detail then shows only the selected suburbs.</span>`}</div>`;
