@@ -974,3 +974,25 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
   - Every "is it a pool" decision now uses `coalesce(human_pool, model_pool, tool_pool)`: published counts and areas, household rows, map dots and cells, region pool lists, and the item pane, which shows *validated by people*.
   - Validations show on the map after ↻ Refresh region data, and in the published figures after the next publish.
 - **Rules re-applied.** `rejudge(region)` applies the rules now in use (defaults, then the capture's rules, then the region's tuned rules) to every stored candidate of the region. It runs at the start of each learned-check step and after *Find more pools like these* tunes the rules. `nzsw.cli pools-rejudge` runs it for every region; the worker dispatch input `diagnose=rejudge` runs it and then the diagnostics.
+
+## 57. Explore streamlined: one suburb selection, Region detail as a tab, one Suburbs table, shared caches
+
+- **Sections**, in order and in the section menu: *Data map & regions*, *Billing*, *Summary tables*, *Sources*. *Data map & regions* has two tabs, **Data map** and **Region detail**. Only the active tab is drawn, so the other map neither downloads nor holds anything.
+- **One suburb selection** for the page, kept in the browser. A click on a suburb (on the data map, on the region map, or in the Suburbs table) selects it; Ctrl+click (⌘+click) adds or removes one.
+  - A bar above the tabs lists the selection, with × per suburb, *Clear*, and *Region detail →*.
+  - The data map outlines the selected suburbs in red. Selecting a suburb in another region switches the region shown.
+  - The Region detail tab's label shows the region and how many suburbs are selected.
+- **Region detail follows the selection.** There is no suburb list to choose from: the former *Load images for* menu and the chosen-suburbs checklist are gone.
+  - With suburbs selected, the region map zooms to them, fades the others, and outlines the selection. It draws only their pools and gardens and loads aerial imagery, garden area and pool images for them only.
+  - The selection is also the scope of *Find more pools like these*.
+  - With none selected, Region detail covers the whole region.
+- **Validate's map** is the same region map, with the same selection and caches.
+- **One Suburbs table** (Summary tables). The former *Suburb metadata* table is merged into the per-suburb table.
+  - **Columns:** suburb, region, territory, provider, sections, the chosen statistics, and (with *All statistics*) the pool and density ones.
+  - **Selection:** its row selection is the page's suburb selection.
+  - **Tools:** sort, ▾ filters and grouping (grouping colours the region map), Ctrl+click headings with *Add to chart*, and *Copy table*.
+- **Nothing downloaded twice; caches bounded**:
+  - Once Region detail has loaded a region's pools and gardens, the data map's full-zoom pools and gardens come from those lists instead of `map_items`, so validation chips no longer appear on the data map.
+  - When Region detail's sharp tiles cover the data map's view, its aerial imagery is composed from them instead of read again; with the vegetation overlay on, the data map still reads its own.
+  - Validation items and "labelled by you" are fetched once per region and shared by Validate's labelling and *Validate pools*. Labels and undo keep that list current; it is refetched after pool jobs finish or after *↻ Refresh region data*.
+  - At most 40 data-map item boxes and 3,000 pool chips are kept (oldest dropped first).
