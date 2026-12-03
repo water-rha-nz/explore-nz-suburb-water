@@ -54,22 +54,37 @@ with sync_playwright() as p:
         b.click(); pg.wait_for_timeout(2200)
         pg.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}.png"), full_page=True)
         print("shot", st, pg.evaluate("document.body.scrollHeight"))
+        if os.environ.get("DUMP_HTML"): open(os.path.join(OUT, f"{st}.html"), "w").write(pg.evaluate("document.querySelector('main') ? document.querySelector('main').innerHTML : document.body.innerHTML"))
         if st == "validate" and pg.query_selector("#val-map"):
             el = pg.query_selector("#val-map"); el and el.scroll_into_view_if_needed(); pg.wait_for_timeout(800)
             pg.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_map.png"), full_page=True)
-        if st == "explore" and pg.query_selector('[data-dt="submeta"]'):   # unified table: sort, group (recolours the map), select, add to chart
+        if st == "explore" and pg.query_selector("#ex-tabs"):   # one suburb selection: data map click, Ctrl+click, Region detail tab, table
             js = lambda q: pg.evaluate(q)
-            js("document.querySelector('[data-dt-sort=\"submeta|LotSize\"]').click()"); pg.wait_for_timeout(300)
-            js("document.querySelector('[data-dt-sort=\"submeta|Income\"]').click()"); pg.wait_for_timeout(300)
-            js("document.querySelector('[data-dt-menu=\"submeta|LotSize\"]').click()"); pg.wait_for_timeout(300)
+            pg.wait_for_timeout(1500)
+            ids = js("[...new Set([...document.querySelectorAll('#mv-map [data-mvsub]')].map((e) => e.dataset.mvsub))].slice(0, 3)")
+            if ids:
+                js(f"document.querySelector('#mv-map [data-mvsub=\"{ids[0]}\"]').dispatchEvent(new MouseEvent('click', {{bubbles: true}}))"); pg.wait_for_timeout(1500)
+                if len(ids) > 1: js(f"document.querySelector('#mv-map [data-mvsub=\"{ids[1]}\"]').dispatchEvent(new MouseEvent('click', {{bubbles: true, ctrlKey: true}}))"); pg.wait_for_timeout(1200)
+                errors.append("selection after click + ctrl+click: " + str(js("subSelIds()")) + " outlined " + str(js("document.querySelectorAll('#mv-selx path').length")))
+                el = pg.query_selector("#ex-overview"); el and el.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_selection_datamap.png"))
+            js("document.querySelector('[data-extab2=\"region\"]').click()"); pg.wait_for_timeout(2500)
+            el = pg.query_selector("#ex-overview"); el and el.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_region_tab_selected.png"))
+            errors.append("region tab: rg paths faded " + str(js("[...document.querySelectorAll('#rg-map [data-rgsub]')].filter((e) => e.getAttribute('fill-opacity') === '0.18').length")) + " of " + str(js("document.querySelectorAll('#rg-map [data-rgsub]').length")) + "; scope " + js("RGV.scope"))
+            p0 = js("(document.querySelector('#rg-map [data-rgsub]') || {}).dataset ? document.querySelector('#rg-map [data-rgsub]').dataset.rgsub : null")
+            if p0: js(f"document.querySelector('#rg-map [data-rgsub=\"{p0}\"]').dispatchEvent(new MouseEvent('click', {{bubbles: true}}))"); pg.wait_for_timeout(1200); errors.append("region map click selects: " + str(js("subSelIds()")))
+            # the Suburbs table: sort, group (recolours the region map), Ctrl+click a row (adds to the selection), add to chart
+            js("document.querySelector('[data-dt-sort=\"tbl-sub|LotSize\"]').click()"); pg.wait_for_timeout(300)
+            js("document.querySelector('[data-dt-menu=\"tbl-sub|LotSize\"]').click()"); pg.wait_for_timeout(300)
             js("document.querySelector('#dt-gm').value='quantile'; document.querySelector('#dt-gn').value='3'; document.querySelector('#dt-ga').value='median'; document.querySelector('[data-dt-apply]').click()"); pg.wait_for_timeout(800)
-            el = pg.query_selector('[data-dt="submeta"]'); el and el.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_submeta_grouped.png"))
+            el = pg.query_selector('[data-dt="tbl-sub"]'); el and el.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_suburbs_grouped.png"))
             el = pg.query_selector("#rgmap"); el and el.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_map_grouped.png"))
-            js("document.querySelector('[data-dt-ungroup=\"submeta\"]').click()"); pg.wait_for_timeout(400)
-            for sel in ['[data-dt-sort="submeta|LotSize"]', '[data-dt-sort="submeta|PercPool"]', '[data-dt-row^="submeta|"]']:
-                js(f"document.querySelector('{sel}').dispatchEvent(new MouseEvent('click', {{bubbles: true, ctrlKey: true}}))"); pg.wait_for_timeout(300)
-            js("document.querySelector('[data-dt-chart=\"submeta\"]').click()"); pg.wait_for_timeout(800)
+            js("document.querySelector('[data-dt-ungroup=\"tbl-sub\"]').click()"); pg.wait_for_timeout(400)
+            for sel in ['[data-dt-sort="tbl-sub|LotSize"]', '[data-dt-sort="tbl-sub|PercPool"]', '[data-dt-row^="tbl-sub|"]:not([data-dt-row="tbl-sub|' + str(p0) + '"])']:
+                js(f"document.querySelector('{sel}').dispatchEvent(new MouseEvent('click', {{bubbles: true, ctrlKey: true}}))"); pg.wait_for_timeout(400)
+            errors.append("after table ctrl+click: " + str(js("subSelIds()")))
+            js("document.querySelector('[data-dt-chart=\"tbl-sub\"]').click()"); pg.wait_for_timeout(800)
             el = pg.query_selector("#ex-compare"); el and el.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_chart_from_table.png"))
+            js("SUBSEL.clear(); subSelChanged({keepRegion: true})"); pg.wait_for_timeout(1500)
         if st == "explore" and pg.query_selector("#ex-logx"):   # comparison scatter with log axes
             pg.click("#ex-logx"); pg.wait_for_timeout(300); pg.click("#ex-logy"); pg.wait_for_timeout(500)
             el = pg.query_selector("#ex-compare"); el and el.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_compare_log.png"))

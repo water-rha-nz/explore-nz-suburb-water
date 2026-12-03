@@ -27,9 +27,7 @@ function chartFromTable(cols, ids) {
   const c = $("#ex-compare"); if (c) { c.outerHTML = exScatterHTML(); const n = $("#ex-compare"); if (n && n.scrollIntoView) n.scrollIntoView({ behavior: "smooth", block: "center" }); }
   toastMsg(`Chart: ${M[EXS.x] ? M[EXS.x].label : EXS.x} × ${M[EXS.y] ? M[EXS.y].label : EXS.y}${ids.length ? `, ${ids.length} suburb${ids.length === 1 ? "" : "s"}` : ""}`);
 }
-{ const f = V.explore; if (f) V.explore = (...a) => { const h = f(...a), i = h.indexOf("<h2>Suburb metadata</h2>"); if (i < 0 || !D.regions[region]) return h;
-    const j = h.indexOf("</table></div>", i); if (j < 0) return h;
-    return h.slice(0, i) + `<h2>Suburb metadata</h2><p class="small muted">Click a suburb to show it on the region map. Ctrl+click headings (x, then y) and suburbs or group rows, then <b>Add to chart</b>. Grouping a column (▾) colours the region map by its buckets.</p>${dtHTML("submeta", subMetaSpec)}` + h.slice(j + "</table></div>".length); }; }
+// (the Suburb metadata table is merged into Summary tables → Suburbs: docs/SPEC.md section 57)
 // the comparison chart: the statistics the tables offer, limited to chosen suburbs when the table sent some
 { const _x = exScatterHTML; exScatterHTML = function () {
     const keep = METRICS.slice(); METRICS.push(...[...Object.values(RG_EXTRA), ...Object.values(SUB_STATS)].filter((m) => !keep.includes(m)));
@@ -41,7 +39,7 @@ function chartFromTable(cols, ids) {
 document.addEventListener("click", (e) => { if (!e.target || !e.target.closest || !e.target.closest("[data-ex-all]")) return; EXS.only = null; const c = $("#ex-compare"); if (c) c.outerHTML = exScatterHTML(); });
 // the region map takes its colours from the suburb table's grouping when a statistic column is grouped
 { const _r = rgnMapHTML; rgnMapHTML = function () {
-    const grp = (DT.st.submeta || {}).group, gm = grp && M[grp.id] && grp.method !== "value" ? M[grp.id] : null;
+    const grp = (DT.st["tbl-sub"] || {}).group, gm = grp && M[grp.id] && grp.method !== "value" ? M[grp.id] : null;
     if (!gm || !D.regions[region]) return _r();
     const keepMetric = store.get("metric", "PercPool"); store.set("metric", gm.id);
     const keepShade = rgShade;
@@ -51,7 +49,7 @@ document.addEventListener("click", (e) => { if (!e.target || !e.target.closest |
       const ramp = Array.from({ length: n }, (_, i) => { const t = n === 1 ? 0.5 : i / (n - 1), p = t * (base.length - 1), a = Math.floor(p), b = Math.min(base.length - 1, a + 1), f2 = p - a, A = hex(base[a]), B = hex(base[b]); return `rgb(${A.map((x, j) => Math.round(x + (B[j] - x) * f2)).join(",")})`; });
       const col = (x) => x == null || !isFinite(x) ? "var(--land)" : ramp[e.filter((t) => x > t).length];
       const lab = (i) => i === 0 ? `≤ ${fmt(e[0], d)}` : i === e.length ? `> ${fmt(e[e.length - 1], d)}` : `${fmt(e[i - 1], d)} – ${fmt(e[i], d)}`;
-      return { col, legend: ramp.map((c, i) => `<span class="small" style="white-space:nowrap;margin-right:8px"><i style="display:inline-block;width:12px;height:10px;background:${c};margin-right:3px;vertical-align:-1px"></i>${e.length ? lab(i) : "all"}</span>`).join("") + ` <span class="small muted">(grouped in the suburb table: ${esc(gm.label)}, ${esc({ quantile: "percentiles", log: "log-spaced", equal: "equal widths", limits: "set limits" }[grp.method] || grp.method)})</span>` }; };
+      return { col, legend: ramp.map((c, i) => `<span class="small" style="white-space:nowrap;margin-right:8px"><i style="display:inline-block;width:12px;height:10px;background:${c};margin-right:3px;vertical-align:-1px"></i>${e.length ? lab(i) : "all"}</span>`).join("") + ` <span class="small muted">(grouped in the Suburbs table: ${esc(gm.label)}, ${esc({ quantile: "percentiles", log: "log-spaced", equal: "equal widths", limits: "set limits" }[grp.method] || grp.method)})</span>` }; };
     try { return _r(); } finally { rgShade = keepShade; store.set("metric", keepMetric); } }; }
 
 // ---- 4 · Imagery: the per-suburb table
@@ -70,17 +68,25 @@ tablesHTML = function () {
       { id: "n", label: "Suburbs", num: true, d: 0, get: (r) => r.rows.length }, { id: "sections", label: "Sections", num: true, d: 0, get: (r) => r.sections },
       ...ms.map((m) => ({ id: m.id, label: m.label, num: true, d: m.d, get: (r) => { const a = tblAggregate(r.rows, m); return a ? a.mean : null; } }))],
     rows: providerRows(), opts: { copy: true } }));
-  const sub = dtHTML("tbl-sub", () => ({ cols: [{ id: "name", label: "Suburb", naming: true, get: (r) => mName(r.s) }, { id: "ta", label: "Territory", naming: true, get: (r) => r.s.ta || r.g.label },
+  // one Suburbs table (the former Suburb metadata table merged in): the chosen statistics, plus the pool and density ones when
+  // all statistics are shown; its row selection is the page's suburb selection (click, Ctrl+click), its grouping colours the
+  // region map, and Ctrl+click headings + Add to chart plots the selection
+  const extra = TBL.type === "all" ? SM_STATS.filter((id) => M[id] && id !== "sections" && !ms.some((m) => m.id === id)).map((id) => M[id]) : [];
+  const sub = dtHTML("tbl-sub", () => ({ cols: [{ id: "name", label: "Suburb", naming: true, get: (r) => mName(r.s), html: (r) => `<b>${esc(mName(r.s))}</b>` },
+      { id: "region", label: "Region", naming: true, get: (r) => regLabel(r.k, r.g.label) }, { id: "ta", label: "Territory", naming: true, get: (r) => r.s.ta || r.g.label },
       { id: "prov", label: "Provider", naming: true, get: (r) => r.g.provider ? providerLegalName(r.g.provider) : "" }, { id: "sections", label: "Sections", num: true, d: 0, get: (r) => r.s.sections },
-      ...ms.map((m) => ({ id: m.id, label: m.label, num: true, d: m.d, get: (r) => { const v = m.get(r.s); return v == null || !isFinite(v) ? null : +v; } }))],
-    rows: subs, opts: { rowId: (r) => r.k + ":" + r.s.linz_id, copy: true, maxHeight: 520 } }));
+      ...[...ms, ...extra].map((m) => ({ id: m.id, label: m.label, num: true, d: m.d, get: (r) => { const v = m.get(r.s); return v == null || !isFinite(v) ? null : +v; } }))],
+    rows: subs, opts: { rowId: (r) => String(r.s.linz_id), rowAttrs: (r) => `data-subpick="${r.s.linz_id}" style="cursor:pointer" title="Click: select this suburb (Region detail shows it); Ctrl+click: add or remove"`,
+      copy: true, maxHeight: 520, selectable: true, sel: SM.sel, onSel: (ids) => { SM.sel = ids; store.set("sm-sel", JSON.stringify(ids)); },
+      onChart: (cols, rows) => chartFromTable(cols, rows.map((r) => r.s.linz_id)),
+      onChange: () => { const c = $("#rgmap"); if (c) c.outerHTML = rgnMapHTML(); } } }));
   return `<h2 id="tbl-top">Summary tables</h2>
     <div class="row" style="margin-bottom:8px"><label class="small">Data type <select id="tbl-type"><option value="all" ${TBL.type === "all" ? "selected" : ""}>All statistics</option>${tblGroups().map((g) => `<option value="${esc(g)}" ${TBL.type === g ? "selected" : ""}>${esc(g)}</option>`).join("")}</select></label>
       <span class="small muted">${st ? `Study: ${esc(st.name)}` : "All loaded regions"} · ${fmt(subs.length)} suburbs with residential sections</span>
       ${missing.length ? `<button class="btn" type="button" id="tbl-load">Load ${missing.length} more region${missing.length === 1 ? "" : "s"} of the study</button>` : ""}</div>
     ${tblPickerHTML()}
     <h3>Per provider</h3><p class="small muted">Each figure is the mean over the provider's suburbs, weighted by residential sections.</p>${prov}<p><button class="btn" type="button" data-tbl-dl="provider">Download per-provider CSV</button></p>
-    <h3>Per suburb</h3>${sub}<p><button class="btn" type="button" data-tbl-dl="suburb">Download per-suburb CSV</button></p>`;
+    <h3>Suburbs</h3><p class="small muted">Click a suburb to select it (Ctrl+click adds or removes): the data map outlines the selection and Region detail shows only those suburbs. ▾ filters and groups (grouping colours the region map); Ctrl+click headings (x, then y), then <b>Add to chart</b>.</p>${sub}<p><button class="btn" type="button" data-tbl-dl="suburb">Download per-suburb CSV</button></p>`;
 };
 
 // ---- Explore: Billing
