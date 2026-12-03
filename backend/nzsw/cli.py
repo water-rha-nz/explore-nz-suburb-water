@@ -238,6 +238,16 @@ def main(argv=None):
                 print(f"  table {t['name']}: {t['total'] / 1e6:.1f} MB (heap {t['heap'] / 1e6:.1f}, indexes {t['idx'] / 1e6:.1f}); rows {t['live_rows']:,}, dead {t['dead_rows']:,}")
         except Exception as e:
             print(f"database size unavailable: {type(e).__name__}")
+        try:   # today's use per service (all key owners together) against the effective daily limits: totals only
+            day = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
+            use = {r[0]: (float(r[1] or 0), int(r[2] or 0), int(r[3])) for r in con.execute(
+                "select service, sum(cost), sum(bytes), count(distinct key_owner) from api_usage where period = 'day' and bucket = %s group by 1", (day,)).fetchall()}
+            for svc in L.SERVICES:
+                eff = L.effective(svc); c, b, owners = use.get(svc, (0.0, 0, 0))
+                lim = ", ".join(f"{k} {v / 1e9:.0f} GB" if k.startswith("bytes") else f"{k} {v}" for k, v in eff.items() if v is not None and (k.startswith("budget") or k.startswith("bytes")))
+                print(f"usage today {svc}: cost {c:,.0f}, {b / 1e9:.1f} GB, {owners} key owner(s); limits {lim or '-'}")
+        except Exception as e:
+            print(f"usage unavailable: {type(e).__name__}")
         try:   # charge years that study timelines cover but water_rates lacks: territory codes and years only
             g = con.execute("select ta_code, fy_start from charge_gaps_all() where not covered order by 1, 2").fetchall()
             miss = {}
