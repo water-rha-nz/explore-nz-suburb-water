@@ -655,7 +655,12 @@ function subCount(id) {
   if (D && D.subn && D.subn[id] != null) return +D.subn[id];
   const g = (D && D.regions || {})[id]; return g && g.suburbs ? g.suburbs.filter((s) => !NOT_SETTLEMENT.test(String(s.type || "").trim())).length : null;
 }
-function regLabel(id, name) { const nm = name || ((D && D.regions || {})[id] || {}).label || ((D && D.index || []).find((x) => x.id === id) || {}).name || id, n = subCount(id); return n == null ? nm : `${nm} (${n})`; }
+// A region is named after its territory (or study area) only: suburb names or counts once stored in the name ("Tauranga
+// (Bethlehem, Matua)", "Taupo District (5 suburbs)") are dropped, so a region never reads like a suburb. Its suburb count is
+// spelt out: "Taupō (7 suburbs)". Beside a suburb's name the region is shown by name only (regName).
+function regionName(nm) { let s = String(nm == null ? "" : nm), t; while ((t = s.replace(/\s*\([^()]*\)\s*$/, "")) !== s && t.trim()) s = t; return s.trim() || String(nm || ""); }
+function regName(id, name) { return regionName(name || ((D && D.regions || {})[id] || {}).label || ((D && D.index || []).find((x) => x.id === id) || {}).name || id); }
+function regLabel(id, name) { const nm = regName(id, name), n = subCount(id); return n == null ? nm : `${nm} (${n} suburb${n === 1 ? "" : "s"})`; }
 
 // ---------------------------------------------------------------- auth gate
 function gate(kind, msg) {
@@ -738,7 +743,7 @@ async function loadRegion(r, progress) {
   });
   const cap = caps[0] || {};
   const published_at = mets.map((m) => m.updated_at).filter(Boolean).sort().slice(-1)[0] || null;
-  return { label: r.name, published_at, cap_date: cap.capture_date || cap.date || cap.year || null, ta: (r.territorial_authorities || [])[0], imagery: cap.id ? `${cap.id} (LINZ, ${cap.bands || "RGB+NIR"})` : "–", imagery_prefix: cap.s3_prefix || "",
+  return { label: regionName(r.name), published_at, cap_date: cap.capture_date || cap.date || cap.year || null, ta: (r.territorial_authorities || [])[0], imagery: cap.id ? `${cap.id} (LINZ, ${cap.bands || "RGB+NIR"})` : "–", imagery_prefix: cap.s3_prefix || "",
     capture_id: cap.id, ta_code: r.ta_code, timeline: r.timeline || {}, provider: r.prvdr || (mets[0] || {}).prvdr || st.provider, lonlat: st.lonlat || null, status: r.status, suburbs,
     sa2: sa2o.map((a) => ({ code: a.id, name: a.name, geom: multi(a.geom), census: censusOf(cm.filter((c) => c.sa2_code === a.id)) })),
     climate_cells, validation: (vs[0] || {}).stats || st.validation, validation_tiles: st.validation_tiles || {}, validation_items: st.validation_items || [],
@@ -2272,7 +2277,8 @@ async function queueBatch() {
     const t = taOf(c), r = v[c], s = sc[c], p = prvdrFor(c);
     const existing = BATCH.regions.find((x) => x.ta_code === c); const id = existing ? existing.id : "ta-" + c;
     const scope = r.scoped ? [...new Set(r.matched.map((m) => m.linz.name))] : null;
-    await q(sb.from("regions").upsert({ id, name: t.name + (scope ? ` (${scope.length} suburbs)` : ""), territorial_authorities: [t.name], ta_code: c, scope, timeline: tlFor(c), status: existing ? existing.status : "draft", batch_id: b.id }));
+    await q(sb.from("regions").upsert({ id, name: t.name,   // the territory's name only (the suburb count is shown beside it; docs/SPEC.md section 58)
+      territorial_authorities: [t.name], ta_code: c, scope, timeline: tlFor(c), status: existing ? existing.status : "draft", batch_id: b.id }));
     // the PRVDR chosen is this user's own (region_prvdr; private to them), not the shared region's
     if (p) await q(sb.from("region_prvdr").upsert({ region_id: id, prvdr: p, config_id: (BATCH.config && BATCH.config.id) || null, updated_at: new Date().toISOString() }, { onConflict: "region_id,user_id" }));
     else await q(sb.from("region_prvdr").delete().eq("region_id", id));
@@ -2740,7 +2746,7 @@ async function drawDataMap() {
   const subs = allSubs(), st = studyOf_(), inStudy = (t) => st && (st.ta_codes || []).includes(t.code);
   const base = (BATCH.tas || []).filter((t) => t.geom && t.geom.coordinates).map((t) => ({ d: pathD(t.geom.coordinates), fill: inStudy(t) ? "var(--accent-soft)" : "var(--land)", stroke: inStudy(t) ? "var(--accent)" : "var(--landline)", sw: inStudy(t) ? 1.4 : 0.6, title: t.name + (inStudy(t) ? " (in this study)" : "") }));
   // suburbs: clickable outlines (geographic layout); the glyphs are drawn on top, see glyphs()
-  const outl = MAPV.layout === "geo" ? subs.map(({ s, k, g }) => ({ attr: `data-mvsub="${s.linz_id}" data-reg="${esc(k)}"`, click: true, d: pathD(s.geom), fill: "#ffffff", op: 0.35, sw: 0.6, title: `${s.name} (${g.label})` })) : [];
+  const outl = MAPV.layout === "geo" ? subs.map(({ s, k, g }) => ({ attr: `data-mvsub="${s.linz_id}" data-reg="${esc(k)}"`, click: true, d: pathD(s.geom), fill: "#ffffff", op: 0.35, sw: 0.6, title: `${s.name}, a suburb of ${g.label}` })) : [];
   const stTas = (BATCH.tas || []).filter(inStudy);
   const all = subs.length ? mapBox(subs.map(({ s }) => s.geom)) : stTas.length ? mapBox(stTas.map((t) => t.geom.coordinates)) : mapBox((BATCH.tas || []).map((t) => t.geom.coordinates));
   const nz = (BATCH.tas || []).length ? mapBox(BATCH.tas.map((t) => t.geom.coordinates)) : all;
@@ -2759,7 +2765,7 @@ function glyphs(box, px) {
   let h = "";
   for (const { s, k, g } of subs) {
     const fac = sf ? sf.get(s.linz_id) : 1, val = f[3] ? f[3](s) : null;
-    const tip = `${s.name} (${g.label})${MAPV.glyph === "colour" && f[3] ? `: ${finite(val) ? fmt(val, f[2]) : "no data"}` : ""}`;
+    const tip = `${s.name}, a suburb of ${g.label}${MAPV.glyph === "colour" && f[3] ? `: ${finite(val) ? fmt(val, f[2]) : "no data"}` : ""}`;
     if (tiles) { const [tx, ty] = G.pos.get(s.linz_id) || centroid(s), half = G.L * 0.46 * Math.sqrt(fac), b = [tx - half, -(ty + half), 2 * half, 2 * half];
       if (!inView(b, box)) continue;
       const hit = `data-mvsub="${s.linz_id}" data-reg="${esc(k)}" style="cursor:pointer"`;
@@ -4999,7 +5005,7 @@ function itemPaneHTML() {
   const chip = SELV.chip && SELV.chip.none ? `<p class="small muted">No aerial image: no imagery tile indexed here.</p>` : SELV.chip ? `<div class="grid ${SELV.chip.veg ? "g2" : ""}" style="gap:6px;max-width:${SELV.chip.veg ? 420 : 210}px"><img src="${SELV.chip.img}" alt="Aerial view" style="width:100%;border-radius:6px">${SELV.chip.veg ? `<img src="${SELV.chip.veg}" alt="Vegetation measured" style="width:100%;border-radius:6px">` : ""}</div>` : `<p class="small muted">Image loading…</p>`;
   const verdict = pool && i.human_pool != null ? `${i.human_pool ? "pool" : "not a pool"} (validated by people; counted as such)` : pool ? `${i.model_pool == null ? (i.tool_pool ? "pool (fixed rules)" : "not a pool (fixed rules)") : (i.model_pool ? "pool" : "not a pool") + ` (learned check${i.p_model != null ? `, p = ${i.p_model}` : ""})`}` : "measured vegetation";
   const buttons = can("labeller") ? quickKeysHTML(pool ? "pool" : "garden", "sellab", i.my_label) + `<p class="small muted" style="margin:4px 0 0">Arrow keys label this ${pool ? "pool" : "garden"}${i.my_label ? ` (yours: <b>${esc(KEYTXT[i.my_label] || i.my_label)}</b>)` : ""}.</p>` : "";
-  return `<div class="row" style="justify-content:space-between;align-items:baseline;gap:6px;flex-wrap:wrap"><h3 style="margin:0">${pool ? `Pool #${i.id}` : `Garden, section ${i.id}`}</h3><span class="small muted">${esc(i.suburb || "–")} · ${esc(regLabel(i.region_id))}</span></div>
+  return `<div class="row" style="justify-content:space-between;align-items:baseline;gap:6px;flex-wrap:wrap"><h3 style="margin:0">${pool ? `Pool #${i.id}` : `Garden, section ${i.id}`}</h3><span class="small muted">${esc(i.suburb || "–")} · ${esc(regName(i.region_id))}</span></div>
     <div class="grid g2" style="gap:12px;margin-top:6px;align-items:start"><div>${chip}</div>
     <table class="small"><tbody>
       ${row(pool ? "Pool area" : "Garden (vegetated) area", `<b>${fmt(v, 1)} m²</b>`)}
@@ -5627,7 +5633,7 @@ tablesHTML = function () {
   // region map, and Ctrl+click headings + Add to chart plots the selection
   const extra = TBL.type === "all" ? SM_STATS.filter((id) => M[id] && id !== "sections" && !ms.some((m) => m.id === id)).map((id) => M[id]) : [];
   const sub = dtHTML("tbl-sub", () => ({ cols: [{ id: "name", label: "Suburb", naming: true, get: (r) => mName(r.s), html: (r) => `<b>${esc(mName(r.s))}</b>` },
-      { id: "region", label: "Region", naming: true, get: (r) => regLabel(r.k, r.g.label) }, { id: "ta", label: "Territory", naming: true, get: (r) => r.s.ta || r.g.label },
+      { id: "region", label: "Region", naming: true, get: (r) => regName(r.k, r.g.label) }, { id: "ta", label: "Territory", naming: true, get: (r) => r.s.ta || r.g.label },
       { id: "prov", label: "Provider", naming: true, get: (r) => r.g.provider ? providerLegalName(r.g.provider) : "" }, { id: "sections", label: "Sections", num: true, d: 0, get: (r) => r.s.sections },
       ...[...ms, ...extra].map((m) => ({ id: m.id, label: m.label, num: true, d: m.d, get: (r) => { const v = m.get(r.s); return v == null || !isFinite(v) ? null : +v; } }))],
     rows: subs, opts: { rowId: (r) => String(r.s.linz_id), rowAttrs: (r) => `data-subpick="${r.s.linz_id}" style="cursor:pointer" title="Click: select this suburb (Region detail shows it); Ctrl+click: add or remove"`,
@@ -5710,7 +5716,7 @@ function subSelRedraw() {
 }
 function subSelBarHTML() {
   const ids = subSelIds(), subs = ids.map(subOf).filter(Boolean);
-  const chips = subs.slice(0, 12).map(({ s, k }) => `<span class="tag" style="white-space:nowrap">${esc(mName(s))}${Object.keys(D.regions).length > 1 ? ` <span class="muted">${esc(regLabel(k))}</span>` : ""} <button type="button" class="btn" style="padding:0 4px;line-height:1" data-subsel-x="${s.linz_id}" aria-label="Remove ${esc(mName(s))} from the selection">×</button></span>`).join(" ");
+  const chips = subs.slice(0, 12).map(({ s, k }) => `<span class="tag" style="white-space:nowrap">${esc(mName(s))}${Object.keys(D.regions).length > 1 ? ` <span class="muted">· ${esc(regName(k))}</span>` : ""} <button type="button" class="btn" style="padding:0 4px;line-height:1" data-subsel-x="${s.linz_id}" aria-label="Remove ${esc(mName(s))} from the selection">×</button></span>`).join(" ");
   return `<div id="subsel-bar" class="row small" style="gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 8px" role="status">${subs.length
     ? `<b>Selected suburb${subs.length === 1 ? "" : "s"} (${subs.length})</b> ${chips}${subs.length > 12 ? ` <span class="muted">+${subs.length - 12} more</span>` : ""} <button type="button" class="btn" style="padding:0 6px" id="subsel-clear">Clear</button>${EXV.tab !== "region" ? ` <button type="button" class="btn primary" style="padding:0 8px" data-extab2="region">Region detail →</button>` : ` <button type="button" class="btn" style="padding:0 8px" data-extab2="map">← Data map</button>`}`
     : `<span class="muted">Click a suburb on a map or in the Suburbs table to select it; Ctrl+click (⌘+click) adds or removes one. Region detail then shows only the selected suburbs.</span>`}</div>`;

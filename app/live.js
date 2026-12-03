@@ -16,7 +16,12 @@ function subCount(id) {
   if (D && D.subn && D.subn[id] != null) return +D.subn[id];
   const g = (D && D.regions || {})[id]; return g && g.suburbs ? g.suburbs.filter((s) => !NOT_SETTLEMENT.test(String(s.type || "").trim())).length : null;
 }
-function regLabel(id, name) { const nm = name || ((D && D.regions || {})[id] || {}).label || ((D && D.index || []).find((x) => x.id === id) || {}).name || id, n = subCount(id); return n == null ? nm : `${nm} (${n})`; }
+// A region is named after its territory (or study area) only: suburb names or counts once stored in the name ("Tauranga
+// (Bethlehem, Matua)", "Taupo District (5 suburbs)") are dropped, so a region never reads like a suburb. Its suburb count is
+// spelt out: "Taupō (7 suburbs)". Beside a suburb's name the region is shown by name only (regName).
+function regionName(nm) { let s = String(nm == null ? "" : nm), t; while ((t = s.replace(/\s*\([^()]*\)\s*$/, "")) !== s && t.trim()) s = t; return s.trim() || String(nm || ""); }
+function regName(id, name) { return regionName(name || ((D && D.regions || {})[id] || {}).label || ((D && D.index || []).find((x) => x.id === id) || {}).name || id); }
+function regLabel(id, name) { const nm = regName(id, name), n = subCount(id); return n == null ? nm : `${nm} (${n} suburb${n === 1 ? "" : "s"})`; }
 
 // ---------------------------------------------------------------- auth gate
 function gate(kind, msg) {
@@ -99,7 +104,7 @@ async function loadRegion(r, progress) {
   });
   const cap = caps[0] || {};
   const published_at = mets.map((m) => m.updated_at).filter(Boolean).sort().slice(-1)[0] || null;
-  return { label: r.name, published_at, cap_date: cap.capture_date || cap.date || cap.year || null, ta: (r.territorial_authorities || [])[0], imagery: cap.id ? `${cap.id} (LINZ, ${cap.bands || "RGB+NIR"})` : "–", imagery_prefix: cap.s3_prefix || "",
+  return { label: regionName(r.name), published_at, cap_date: cap.capture_date || cap.date || cap.year || null, ta: (r.territorial_authorities || [])[0], imagery: cap.id ? `${cap.id} (LINZ, ${cap.bands || "RGB+NIR"})` : "–", imagery_prefix: cap.s3_prefix || "",
     capture_id: cap.id, ta_code: r.ta_code, timeline: r.timeline || {}, provider: r.prvdr || (mets[0] || {}).prvdr || st.provider, lonlat: st.lonlat || null, status: r.status, suburbs,
     sa2: sa2o.map((a) => ({ code: a.id, name: a.name, geom: multi(a.geom), census: censusOf(cm.filter((c) => c.sa2_code === a.id)) })),
     climate_cells, validation: (vs[0] || {}).stats || st.validation, validation_tiles: st.validation_tiles || {}, validation_items: st.validation_items || [],

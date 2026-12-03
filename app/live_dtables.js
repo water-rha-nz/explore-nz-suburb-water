@@ -73,7 +73,7 @@ tablesHTML = function () {
   // region map, and Ctrl+click headings + Add to chart plots the selection
   const extra = TBL.type === "all" ? SM_STATS.filter((id) => M[id] && id !== "sections" && !ms.some((m) => m.id === id)).map((id) => M[id]) : [];
   const sub = dtHTML("tbl-sub", () => ({ cols: [{ id: "name", label: "Suburb", naming: true, get: (r) => mName(r.s), html: (r) => `<b>${esc(mName(r.s))}</b>` },
-      { id: "region", label: "Region", naming: true, get: (r) => regLabel(r.k, r.g.label) }, { id: "ta", label: "Territory", naming: true, get: (r) => r.s.ta || r.g.label },
+      { id: "region", label: "Region", naming: true, get: (r) => regName(r.k, r.g.label) }, { id: "ta", label: "Territory", naming: true, get: (r) => r.s.ta || r.g.label },
       { id: "prov", label: "Provider", naming: true, get: (r) => r.g.provider ? providerLegalName(r.g.provider) : "" }, { id: "sections", label: "Sections", num: true, d: 0, get: (r) => r.s.sections },
       ...[...ms, ...extra].map((m) => ({ id: m.id, label: m.label, num: true, d: m.d, get: (r) => { const v = m.get(r.s); return v == null || !isFinite(v) ? null : +v; } }))],
     rows: subs, opts: { rowId: (r) => String(r.s.linz_id), rowAttrs: (r) => `data-subpick="${r.s.linz_id}" style="cursor:pointer" title="Click: select this suburb (Region detail shows it); Ctrl+click: add or remove"`,

@@ -990,7 +990,8 @@ async function queueBatch() {
     const t = taOf(c), r = v[c], s = sc[c], p = prvdrFor(c);
     const existing = BATCH.regions.find((x) => x.ta_code === c); const id = existing ? existing.id : "ta-" + c;
     const scope = r.scoped ? [...new Set(r.matched.map((m) => m.linz.name))] : null;
-    await q(sb.from("regions").upsert({ id, name: t.name + (scope ? ` (${scope.length} suburbs)` : ""), territorial_authorities: [t.name], ta_code: c, scope, timeline: tlFor(c), status: existing ? existing.status : "draft", batch_id: b.id }));
+    await q(sb.from("regions").upsert({ id, name: t.name,   // the territory's name only (the suburb count is shown beside it; docs/SPEC.md section 58)
+      territorial_authorities: [t.name], ta_code: c, scope, timeline: tlFor(c), status: existing ? existing.status : "draft", batch_id: b.id }));
     // the PRVDR chosen is this user's own (region_prvdr; private to them), not the shared region's
     if (p) await q(sb.from("region_prvdr").upsert({ region_id: id, prvdr: p, config_id: (BATCH.config && BATCH.config.id) || null, updated_at: new Date().toISOString() }, { onConflict: "region_id,user_id" }));
     else await q(sb.from("region_prvdr").delete().eq("region_id", id));

@@ -203,7 +203,7 @@ async function drawDataMap() {
   const subs = allSubs(), st = studyOf_(), inStudy = (t) => st && (st.ta_codes || []).includes(t.code);
   const base = (BATCH.tas || []).filter((t) => t.geom && t.geom.coordinates).map((t) => ({ d: pathD(t.geom.coordinates), fill: inStudy(t) ? "var(--accent-soft)" : "var(--land)", stroke: inStudy(t) ? "var(--accent)" : "var(--landline)", sw: inStudy(t) ? 1.4 : 0.6, title: t.name + (inStudy(t) ? " (in this study)" : "") }));
   // suburbs: clickable outlines (geographic layout); the glyphs are drawn on top, see glyphs()
-  const outl = MAPV.layout === "geo" ? subs.map(({ s, k, g }) => ({ attr: `data-mvsub="${s.linz_id}" data-reg="${esc(k)}"`, click: true, d: pathD(s.geom), fill: "#ffffff", op: 0.35, sw: 0.6, title: `${s.name} (${g.label})` })) : [];
+  const outl = MAPV.layout === "geo" ? subs.map(({ s, k, g }) => ({ attr: `data-mvsub="${s.linz_id}" data-reg="${esc(k)}"`, click: true, d: pathD(s.geom), fill: "#ffffff", op: 0.35, sw: 0.6, title: `${s.name}, a suburb of ${g.label}` })) : [];
   const stTas = (BATCH.tas || []).filter(inStudy);
   const all = subs.length ? mapBox(subs.map(({ s }) => s.geom)) : stTas.length ? mapBox(stTas.map((t) => t.geom.coordinates)) : mapBox((BATCH.tas || []).map((t) => t.geom.coordinates));
   const nz = (BATCH.tas || []).length ? mapBox(BATCH.tas.map((t) => t.geom.coordinates)) : all;
@@ -222,7 +222,7 @@ function glyphs(box, px) {
   let h = "";
   for (const { s, k, g } of subs) {
     const fac = sf ? sf.get(s.linz_id) : 1, val = f[3] ? f[3](s) : null;
-    const tip = `${s.name} (${g.label})${MAPV.glyph === "colour" && f[3] ? `: ${finite(val) ? fmt(val, f[2]) : "no data"}` : ""}`;
+    const tip = `${s.name}, a suburb of ${g.label}${MAPV.glyph === "colour" && f[3] ? `: ${finite(val) ? fmt(val, f[2]) : "no data"}` : ""}`;
     if (tiles) { const [tx, ty] = G.pos.get(s.linz_id) || centroid(s), half = G.L * 0.46 * Math.sqrt(fac), b = [tx - half, -(ty + half), 2 * half, 2 * half];
       if (!inView(b, box)) continue;
       const hit = `data-mvsub="${s.linz_id}" data-reg="${esc(k)}" style="cursor:pointer"`;
