@@ -494,10 +494,15 @@ def imagery(con, client, region, log):
             sg = [(wkb.loads(bytes(g)), int(pid)) for pid, g in secs]; bg = [wkb.loads(bytes(g[0])).buffer(0.3) for g in blds]
             WIN, PAD = 4000, 100
             tallies, rows = {}, []
+            # only the parts of the tile that hold sections are read (pools and tallies are measured within sections only)
+            sbb = np.array([g.bounds for g, _ in sg]) if sg else np.zeros((0, 4)); n_win = n_read = 0
             for y in range(0, src.height, WIN):
                 for x in range(0, src.width, WIN):
                     ry0, rx0 = max(0, y - PAD), max(0, x - PAD); ry1, rx1 = min(src.height, y + WIN + PAD), min(src.width, x + WIN + PAD)
-                    win = rasterio.windows.Window(rx0, ry0, rx1 - rx0, ry1 - ry0); tf = src.window_transform(win)
+                    win = rasterio.windows.Window(rx0, ry0, rx1 - rx0, ry1 - ry0); tf = src.window_transform(win); n_win += 1
+                    wl, wb, wr, wt = rasterio.windows.bounds(win, src.transform)
+                    if not len(sbb) or not ((sbb[:, 0] < wr) & (sbb[:, 2] > wl) & (sbb[:, 1] < wt) & (sbb[:, 3] > wb)).any(): continue
+                    n_read += 1
                     a = src.read(window=win).astype(np.int16)
                     if a.shape[0] < 5 or not (a[4] > 0).any(): continue
                     R_, G, B, N, A = a[:5]; h, w = R_.shape; px = abs(tf.a * tf.e)
@@ -548,7 +553,8 @@ def imagery(con, client, region, log):
                 cur.execute("""insert into pool_candidates (capture_id, section_id, geom, area_m2, features, tool_pool)
                                values (%s,%s, st_setsrid(st_makepoint(%s,%s),2193), %s,%s,%s)""", r)
             cur.execute("update imagery_tiles set processed_at=now(), pools_only=false where capture_id=%s and tile_id=%s and region_id=%s", (cap, tid, region))
-        client.ledger.add("linz_imagery_s3", 0, nbytes=per_tile)   # estimated bytes read for this tile, so the daily budget adds up
+        # estimated bytes read for this tile (its share of windows actually read), so the daily budget adds up
+        client.ledger.add("linz_imagery_s3", 0, nbytes=int(per_tile * n_read / max(1, n_win)))
         done += 1
         log(f"tile {tid} ({done} of {len(todo)}): {len(tallies)} sections, {sum(1 for r in rows if r[-1])} pools / {len(rows)} candidates")
         if hasattr(log, "progress"):
