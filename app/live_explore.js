@@ -41,22 +41,33 @@ function subSelBarHTML() {
   const ids = subSelIds(), subs = ids.map(subOf).filter(Boolean);
   const chips = subs.slice(0, 12).map(({ s, k }) => `<span class="tag" style="white-space:nowrap">${esc(mName(s))}${Object.keys(D.regions).length > 1 ? ` <span class="muted">${esc(regLabel(k))}</span>` : ""} <button type="button" class="btn" style="padding:0 4px;line-height:1" data-subsel-x="${s.linz_id}" aria-label="Remove ${esc(mName(s))} from the selection">×</button></span>`).join(" ");
   return `<div id="subsel-bar" class="row small" style="gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 8px" role="status">${subs.length
-    ? `<b>Selected suburb${subs.length === 1 ? "" : "s"} (${subs.length})</b> ${chips}${subs.length > 12 ? ` <span class="muted">+${subs.length - 12} more</span>` : ""} <button type="button" class="btn" style="padding:0 6px" id="subsel-clear">Clear</button>${EXV.tab !== "region" ? ` <button type="button" class="btn primary" style="padding:0 8px" data-extab2="region">Region detail →</button>` : ""}`
+    ? `<b>Selected suburb${subs.length === 1 ? "" : "s"} (${subs.length})</b> ${chips}${subs.length > 12 ? ` <span class="muted">+${subs.length - 12} more</span>` : ""} <button type="button" class="btn" style="padding:0 6px" id="subsel-clear">Clear</button>${EXV.tab !== "region" ? ` <button type="button" class="btn primary" style="padding:0 8px" data-extab2="region">Region detail →</button>` : ` <button type="button" class="btn" style="padding:0 8px" data-extab2="map">← Data map</button>`}`
     : `<span class="muted">Click a suburb on a map or in the Suburbs table to select it; Ctrl+click (⌘+click) adds or removes one. Region detail then shows only the selected suburbs.</span>`}</div>`;
 }
 document.addEventListener("click", (e) => { const t = e.target; if (!t || !t.closest) return;
   const x = t.closest("[data-subsel-x]"); if (x) { SUBSEL.delete(String(x.dataset.subselX)); return subSelChanged({ keepRegion: true }); }
   if (t.closest("#subsel-clear")) { SUBSEL.clear(); subSelChanged({ keepRegion: true }); } });
 
-// ---- tabs: Data map | Region detail
+// ---- the map's two modes: Data map | Region detail. One map card: the data map's toolbar has a "Region detail" button (next
+// to Data and Reset) that swaps in the region detail map with its settings (map shows, shading, image loading, Pools menu with
+// Add pool, Validate pools and Find more pools, refresh, region buttons) and the compare / selected item / validate pane; the
+// region map's toolbar has "Data map" to go back. The rest of the overview stays as it is in both modes.
 const EXV = { tab: store.get("ex-view", "map") };
-function exTabsHTML() {
+function exTabsHTML() { return ""; }
+function exTabsHTMLOld() {
   const n = subSelIn(region).size, g = D.regions[region];
   const tab = (id, l) => `<button type="button" role="tab" class="btn ${EXV.tab === id ? "primary" : ""}" aria-selected="${EXV.tab === id}" data-extab2="${id}">${l}</button>`;
   return `<div id="ex-tabs" class="row" role="tablist" aria-label="Data map and region detail" style="gap:4px;margin:0 0 10px">${tab("map", "Data map")}${tab("region", `Region detail${g ? `: ${esc(regLabel(region, g.label))}` : ""}${n ? ` · ${n} suburb${n === 1 ? "" : "s"}` : ""}`)}</div>`;
 }
 document.addEventListener("click", (e) => { const b = e.target && e.target.closest && e.target.closest("[data-extab2]"); if (!b) return; e.preventDefault();
-  EXV.tab = b.dataset.extab2; store.set("ex-view", EXV.tab); const y = scrollY; render(); scrollTo(0, y); });
+  EXV.tab = b.dataset.extab2; store.set("ex-view", EXV.tab); render();
+  const m = $(EXV.tab === "region" ? "#rgmap" : "#datamap"); if (m) { const hh = (document.querySelector("header") || {}).offsetHeight || 0; scrollTo({ top: m.getBoundingClientRect().top + scrollY - hh - 56 }); } });
+// end of the <div> that opens at i (balanced)
+function divEnd(h, i) { let depth = 0; const re = /<div\b|<\/div>/g; re.lastIndex = i; let m;
+  while ((m = re.exec(h))) { depth += m[0] === "</div>" ? -1 : 1; if (depth === 0) return m.index + 6; } return -1; }
+const EX_RD_BTN = `<button class="btn" type="button" data-extab2="region" title="Region detail: the selected suburbs (or the region) with pools, gardens, imagery, Add pool, Validate pools and Find more pools">Region detail</button>`;
+// the data map's toolbar: + − Data Reset, then Region detail
+{ const f = drawDataMap; drawDataMap = async function () { await f(); const row = $("#mv-map .zmap > .row"); if (row && !row.querySelector('[data-extab2="region"]')) row.insertAdjacentHTML("beforeend", EX_RD_BTN); }; }
 exploreNavHTML = function () {
   const items = [["ex-overview", "Data map & regions"], ["ex-billing", "Billing"], ["tbl-top", "Summary tables"], ["ex-sources", "Sources"]];
   return `<nav class="exnav" aria-label="Explore sections">${items.map(([id, l]) => `<a href="#${id}">${esc(l)}</a>`).join("")}</nav>`;
@@ -70,8 +81,11 @@ exploreNavHTML = function () {
       billing = h.slice(iBill, iSrc), srcEnd = h.lastIndexOf("</div>", iHr), sources = h.slice(iSrc, srcEnd),
       tables = h.slice(iTbl); let regionPart = h.slice(iReg + RH.length, iTbl);
     const iSm = regionPart.indexOf("<h2>Suburb metadata</h2>"); if (iSm >= 0) regionPart = regionPart.slice(0, iSm);   // merged into Summary tables → Suburbs
-    const body = EXV.tab === "region" ? `<div id="ex-region">${regionPart}</div>` : overview;
-    return head + `${OV}<h2>Data map &amp; regions</h2>${subSelBarHTML()}${exTabsHTML()}<div id="ex-tabbody">${body}</div></div>`
+    let body = overview;
+    if (EXV.tab === "region") {   // the data map card is swapped for Region detail, in place
+      const i0 = overview.indexOf('<div class="card" id="datamap"'), i1 = i0 < 0 ? -1 : divEnd(overview, i0);
+      body = i1 > 0 ? overview.slice(0, i0) + `<div id="ex-region">${regionPart}</div>` + overview.slice(i1) : `<div id="ex-region">${regionPart}</div>` + overview; }
+    return head + `${OV}<h2>Data map &amp; regions</h2>${subSelBarHTML()}<div id="ex-tabbody">${body}</div></div>`
       + `<hr style="margin:24px 0;border:0;border-top:1px solid var(--line)">` + billing + tables + sources; }; }
 
 // ---- the data map: click selects, Ctrl+click adds; selected suburbs are outlined
@@ -100,7 +114,8 @@ rgScopeUI = function () {
       if (bs.length) { const x0 = Math.min(...bs.map((b) => b[0])), y0 = Math.min(...bs.map((b) => b[1])), x1 = Math.max(...bs.map((b) => b[0] + b[2])), y1 = Math.max(...bs.map((b) => b[1] + b[3])), pad = Math.max(x1 - x0, y1 - y0) * 0.12 + 50;
         RGV.box = [x0 - pad, y0 - pad, x1 - x0 + 2 * pad, y1 - y0 + 2 * pad]; if (RGV.k !== k) { RGV.k = k; } }
       else if (RGV.k === k) RGV.box = null; }
-    return f(); }; }
+    const h = f(); if (stage !== "explore") return h;
+    return h.replace(/(data-zoom="reset">Reset<\/button>)/, `$1<button class="btn" type="button" data-extab2="map" title="Back to the data map (all regions, statistics and layers)">Data map</button>`); }; }
 // the suburbs as click targets; the unselected ones faded, the selected ones outlined; pools and gardens of the selection only
 const RGF = { key: null, greens: null };
 { const f = rgnLayers; rgnLayers = function (svg, box) {

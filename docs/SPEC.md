@@ -977,11 +977,16 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
 
 ## 57. Explore streamlined: one suburb selection, Region detail as a tab, one Suburbs table, shared caches
 
-- **Sections**, in order and in the section menu: *Data map & regions*, *Billing*, *Summary tables*, *Sources*. *Data map & regions* has two tabs, **Data map** and **Region detail**. Only the active tab is drawn, so the other map neither downloads nor holds anything.
+- **Sections**, in order and in the section menu: *Data map & regions*, *Billing*, *Summary tables*, *Sources*.
+- **One map card, two modes** (no tabs). The data map's toolbar (+, −, *Data*, *Reset*) ends with **Region detail**, which swaps the card in place for the region detail map and everything that goes with it:
+  - its settings: *Map shows*, *Shading*, *SA2 outlines*, the region buttons and *↻ Refresh region data*;
+  - image loading (aerial imagery, garden area, household boundaries);
+  - the *Pools ▾* menu: pool images, *+ Add pool*, *Validate pools*, *Find more pools like these* (re-search and retraining), with its progress bar;
+  - the *Compare suburbs / Selected item / Validate pools* pane beside it.
+- **Back and around:** the region map's toolbar has **Data map** to go back; the selection bar offers *Region detail →* or *← Data map*. The rest of the overview (KPIs, *Selected region*, *About*, *Regions in this study*) stays below in both modes. Only the mode shown is drawn, so the other map neither downloads nor holds anything.
 - **One suburb selection** for the page, kept in the browser. A click on a suburb (on the data map, on the region map, or in the Suburbs table) selects it; Ctrl+click (⌘+click) adds or removes one.
   - A bar above the tabs lists the selection, with × per suburb, *Clear*, and *Region detail →*.
   - The data map outlines the selected suburbs in red. Selecting a suburb in another region switches the region shown.
-  - The Region detail tab's label shows the region and how many suburbs are selected.
 - **Region detail follows the selection.** There is no suburb list to choose from: the former *Load images for* menu and the chosen-suburbs checklist are gone.
   - With suburbs selected, the region map zooms to them, fades the others, and outlines the selection. It draws only their pools and gardens and loads aerial imagery, garden area and pool images for them only.
   - The selection is also the scope of *Find more pools like these*.
