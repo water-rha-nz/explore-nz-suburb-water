@@ -1049,3 +1049,14 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
   - **Storage:** verdicts are kept in `ai_reviews`, and pool / not pool set `pool_candidates.ai_pool`.
   - **Verdict order everywhere:** people (`human_pool`), then the Claude review (`ai_pool`), then the learned check, then the fixed rules.
   - Claude's verdicts never train the learned check or count as validation.
+
+## 62. Duplicate pools within one household boundary
+
+- The same pool can be stored more than once in a section (household boundary): imaged in two captures, or found again by a *Find more pools* re-scan or an added pool. `pool_candidates.dup_of` marks a duplicate with the pool kept. Nothing is deleted, and clearing `dup_of` undoes it.
+- **What counts as a duplicate:** two pools counted in the same section where
+  - they come from different captures with centres within 10 m, or
+  - they come from the same capture and their footprints overlap: centres closer than 0.8 × (r₁ + r₂), with r = √(area/π), or closer than 2 m.
+  - Two pools both validated as pools by people are never merged, since a pool and a spa can sit side by side.
+- **Which one is kept:** the one validated by people, then one with a review verdict, then one from the section's best capture (most imaged area), then the larger, then the older.
+- **Where duplicates are left out:** every pool count, area, list and map; published pool areas and household pool counts; and the region map. The item pane shows `dup_of`.
+- **When it runs:** marking runs at each learned-check step. `nzsw.cli pools-dedupe` (dispatch `diagnose=dedupe`) prints anonymous counts per region; `--apply` (`diagnose=dedupe-apply`) marks the duplicates and republishes every published region.
