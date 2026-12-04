@@ -273,13 +273,14 @@ def main(argv=None):
     elif a.cmd == "pool-review-apply":   # a Claude Code session's verdicts, by pack number
         from . import poolstudy; poolstudy.apply_reviews(con, a.spec)
     elif a.cmd == "pools-score-all":   # the all-regions learned check, applied where a capture has no applied model of its own
-        gm, ga, txt = prepare.global_model(con); print(txt)
+        gm, ga, G, txt = prepare.global_model(con); print(txt)
         if gm is not None:
             for (reg,) in con.execute("select distinct s.region_id from pool_candidates p join sections s on s.parcel_id = p.section_id").fetchall():
                 caps = [r[0] for r in con.execute("""select distinct p.capture_id from pool_candidates p join sections s on s.parcel_id = p.section_id
                                                      where s.region_id = %s and not exists (select 1 from pool_models m where m.capture_id = p.capture_id and m.applied)""", (reg,)).fetchall()]
-                n = prepare.score_global(con, reg, caps, gm, ga)
-                print(f"region {token(reg)}: {n:,} candidates scored with the all-regions model")
+                for cap in caps:
+                    use, why = prepare.global_choice(G, cap, ga); n = prepare.score_global(con, reg, [cap], gm, use)
+                    print(f"region {token(reg)}, capture {token(cap)}: {n:,} candidates; all-regions model {'applied' if use else 'not applied'} ({why})")
     elif a.cmd == "pool-fine":    # stage 2: targeted views for the pack numbers the coarse review sends on
         from . import poolstudy
         pid, _, nums = a.spec.partition(":")
