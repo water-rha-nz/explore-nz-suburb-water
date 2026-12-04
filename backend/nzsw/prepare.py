@@ -1078,6 +1078,8 @@ STEPS = {"linz": linz, "publish_partial": publish_partial, "imagery_index": imag
 
 
 # ---------------------------------------------------------------- duplicate pools within one household boundary (docs/SPEC.md section 62)
+DUP_NEAR_M = 5.5    # same capture, centres closer than this: one pool (reviewed households: two real pools were never closer than 5.6 m)
+DUP_SEAM_M = 12.0   # same capture, neighbouring tiles, centres closer than this: one pool cut at the tile edge
 DUP_OVERLAP = 0.8   # two pools in a section are one pool imaged twice when their centres are closer than 0.8 x (r1 + r2), r = sqrt(area / pi)
 
 
@@ -1089,6 +1091,7 @@ def pool_duplicates(con, region=None):
     then the older. Returns [(dup id, kept id, kind)]."""
     rows = con.execute(f"""
       select p.id, p.section_id, p.capture_id, st_x(p.geom), st_y(p.geom), coalesce(p.area_m2, 0)::float8, p.human_pool is true, p.ai_pool is true,
+             p.features ->> 'tile',
              (select si.capture_id from section_imagery si where si.section_id = p.section_id order by si.valid_m2 desc nulls last limit 1) best_cap
       from pool_candidates p join sections s on s.parcel_id = p.section_id
       where coalesce(p.human_pool, p.ai_pool, p.model_pool, p.tool_pool) and p.dup_of is null {"and s.region_id = %s" if region else ""}
@@ -1099,7 +1102,7 @@ def pool_duplicates(con, region=None):
     for r in rows: by.setdefault(r[1], []).append(r)
     out = []
     for sec, ps in by.items():
-        rank = lambda r: (not r[6], not r[7], r[2] != r[8], -r[5], r[0])   # lower is better
+        rank = lambda r: (not r[6], not r[7], r[2] != r[9], -r[5], r[0])   # lower is better
         ps = sorted(ps, key=rank); kept = []
         for r in ps:
             match = None
@@ -1108,9 +1111,12 @@ def pool_duplicates(con, region=None):
                 if r[2] != k[2]:   # another capture: the same pool if near (captures can be offset by a few metres)
                     if math.hypot(r[3] - k[3], r[4] - k[4]) < 10.0: match = (k, "other capture"); break
                     continue
-                rr, rk = math.sqrt(r[5] / math.pi), math.sqrt(k[5] / math.pi)
-                if math.hypot(r[3] - k[3], r[4] - k[4]) < DUP_OVERLAP * (rr + rk) or math.hypot(r[3] - k[3], r[4] - k[4]) < 2.0:
+                rr, rk = math.sqrt(r[5] / math.pi), math.sqrt(k[5] / math.pi); d = math.hypot(r[3] - k[3], r[4] - k[4])
+                if d < DUP_OVERLAP * (rr + rk) or d < DUP_NEAR_M:
                     match = (k, "overlapping"); break
+                # one pool cut at a tile edge: two fragments from neighbouring tiles of the same capture
+                if r[8] and k[8] and r[8] != k[8] and d < DUP_SEAM_M:
+                    match = (k, "tile seam"); break
             if match: out.append((r[0], match[0][0], match[1]))
             else: kept.append(r)
     return out

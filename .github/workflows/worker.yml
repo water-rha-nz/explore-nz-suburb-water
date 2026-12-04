@@ -84,6 +84,7 @@ jobs:
               uncertain) python -m nzsw.cli pool-pack --source uncertain --out "$out" ;;
               uncertain:[0-9]*) python -m nzsw.cli pool-pack --source uncertain --n "${PACK#uncertain:}" --out "$out" ;;
               households) python -m nzsw.cli pool-pack --source households --out "$out" ;;
+              confident) python -m nzsw.cli pool-pack --source confident --out "$out" ;;
               *) python -m nzsw.cli pool-pack --out "$out" ;;
             esac
           else python -m nzsw.cli pool-fine --spec "$PACK" --out "$out"; fi
