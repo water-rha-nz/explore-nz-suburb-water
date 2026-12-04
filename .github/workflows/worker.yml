@@ -14,8 +14,8 @@ on:
       steps: { description: "Steps", required: false, default: "climate,census,publish" }
       slot: { description: "Manual slot (1 or 2): a run in another slot runs alongside", required: false, default: "1" }
       chain: { description: "Follow-up runs so far (set by the workflow itself)", required: false, default: "0" }
-      diagnose: { description: "Instead of running jobs: pools = anonymous pool-detection diagnostics; rejudge = re-apply pool rules, then diagnostics; study = recognition study; pack / fine = encrypted Claude review pack", required: false, default: "" }
-      pack: { description: "Review pack stage 2 (diagnose = fine): PACKID:1,2,3", required: false, default: "" }
+      diagnose: { description: "Instead of running jobs: pools = anonymous pool-detection diagnostics; rejudge = re-apply pool rules, then diagnostics; study = recognition study; pack / fine = encrypted Claude review pack; apply = apply review verdicts; score = all-regions learned check", required: false, default: "" }
+      pack: { description: "diagnose = pack: uncertain for unvalidated candidates (else validated); fine: PACKID:1,2,3; apply: PACKID|12p,13n,14tu", required: false, default: "" }
       pubkey: { description: "Review pack: base64 of the reviewer's RSA public key (PEM); the pack artifact is encrypted to it", required: false, default: "" }
 # one scheduled run and one manually started run may overlap (at most six workers); claim_job gives each job to one worker
 concurrency: { group: "worker-${{ github.event_name == 'workflow_dispatch' && format('manual-{0}', inputs.slot || '1') || 'scheduled' }}", cancel-in-progress: false }
@@ -56,13 +56,19 @@ jobs:
         run: python -m nzsw.cli pool-study
       # a blind review pack of public aerial image crops (no ids or coordinates), encrypted to the reviewer's public key before
       # upload: the artifact on this public repository can be read only with the matching private key; kept one day
+      - name: Apply a Claude review (manual; verdicts by pack number) or score with the all-regions model
+        if: github.event_name == 'workflow_dispatch' && (inputs.diagnose == 'apply' || inputs.diagnose == 'score') && matrix.leg == 1
+        env: { KIND: "${{ inputs.diagnose }}", PACK: "${{ inputs.pack }}" }
+        run: if [ "$KIND" = apply ]; then python -m nzsw.cli pool-review-apply --spec "$PACK"; else python -m nzsw.cli pools-score-all; fi
       - name: Claude review pack (manual; encrypted)
         if: github.event_name == 'workflow_dispatch' && (inputs.diagnose == 'pack' || inputs.diagnose == 'fine') && matrix.leg == 1
         env: { KIND: "${{ inputs.diagnose }}", PACK: "${{ inputs.pack }}", PUBKEY: "${{ inputs.pubkey }}" }
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/pack"; mkdir -p "$out"
-          if [ "$KIND" = pack ]; then python -m nzsw.cli pool-pack --out "$out"; else python -m nzsw.cli pool-fine --spec "$PACK" --out "$out"; fi
+          if [ "$KIND" = pack ]; then
+            if [ "$PACK" = uncertain ]; then python -m nzsw.cli pool-pack --source uncertain --out "$out"; else python -m nzsw.cli pool-pack --out "$out"; fi
+          else python -m nzsw.cli pool-fine --spec "$PACK" --out "$out"; fi
           tar czf "$RUNNER_TEMP/p.tgz" -C "$out" . && rm -rf "$out"
           openssl rand -out "$RUNNER_TEMP/k" 32
           openssl enc -aes-256-cbc -pbkdf2 -salt -pass "file:$RUNNER_TEMP/k" -in "$RUNNER_TEMP/p.tgz" -out "$RUNNER_TEMP/pack.enc"
