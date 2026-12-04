@@ -1057,6 +1057,11 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
   - they come from different captures with centres within 10 m, or
   - they come from the same capture and their footprints overlap: centres closer than 0.8 × (r₁ + r₂), with r = √(area/π), or closer than 2 m.
   - Two pools both validated as pools by people are never merged, since a pool and a spa can sit side by side.
+- **Rules added after reviewing households:** in a review of 90 households (sections still counting 2+ pools, plus a sample of marked duplicates), every duplicate the first rule marked was right. It missed two kinds:
+  - a pool cut at a tile edge and detected as two fragments, now marked when same capture, neighbouring tiles and centres within 12 m (*tile seam*);
+  - two detections of one pool within 5.5 m in the same capture, now marked as *overlapping*. No two real pools in a reviewed household were closer than 5.6 m.
+  - A pool split into blobs by lane ropes or shadows (5–22 m apart) can't be told from two pools by distance; household review packs (`pack=households`) catch those.
+- **False positives the sweep never saw:** the uncertainty sweep (section 61) only sends candidates the learned check is unsure of. Confident ones (p > 0.85), such as silage bales, roofs, vehicles, trampolines, car parks and sea, were never reviewed. `pack=confident` is a random sample of unreviewed confident pools to measure and correct this.
 - **Which one is kept:** the one validated by people, then one with a review verdict, then one from the section's best capture (most imaged area), then the larger, then the older.
 - **Where duplicates are left out:** every pool count, area, list and map; published pool areas and household pool counts; and the region map. The item pane shows `dup_of`.
 - **When it runs:** marking runs at each learned-check step. `nzsw.cli pools-dedupe` (dispatch `diagnose=dedupe`) prints anonymous counts per region; `--apply` (`diagnose=dedupe-apply`) marks the duplicates and republishes every published region.

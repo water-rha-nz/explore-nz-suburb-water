@@ -301,22 +301,30 @@ def fine_pack(con, pid, nums, out_dir):
 
 
 # ---------------------------------------------------------------- production review loop (started from a Claude Code session)
-def pack_unlabelled(con, out_dir, n=180):
+def pack_confident(con, out_dir, n=180):
+    """A random sample of counted pools no person or review has judged, that the learned check is sure of (p > 0.85) or that
+    only the fixed rules judged: the sweep (pack_unlabelled) never sends these, so their false positives go unseen."""
+    return pack_unlabelled(con, out_dir, n, where="""coalesce(p.model_pool, p.tool_pool) and p.dup_of is null and (p.p_model > 0.85 or p.p_model is null)""",
+                           order="random()")
+
+
+def pack_unlabelled(con, out_dir, n=180, where="((p.p_model between 0.15 and 0.85) or (p.p_model is null and p.tool_pool))",
+                    order="(p.p_model is null), abs(coalesce(p.p_model, 0.5) - 0.5), p.id"):
     """Stage 1 pack of candidates no person has validated and no review has judged, where a review helps most: those the learned
     check is unsure of (p 0.15-0.85, least sure first), then rule-only pools where no learned check scored them. Coarse sheets
     only; labels.json carries the anonymous region token and the machine verdicts (no ground truth)."""
     import cv2, secrets
     from .cli import token
-    left = con.execute("""select s.region_id, count(*) from pool_candidates p join sections s on s.parcel_id = p.section_id
+    left = con.execute(f"""select s.region_id, count(*) from pool_candidates p join sections s on s.parcel_id = p.section_id
                           where p.human_pool is null and p.ai_pool is null and not exists (select 1 from ai_reviews a where a.candidate_id = p.id)
-                            and ((p.p_model between 0.15 and 0.85) or (p.p_model is null and p.tool_pool)) group by 1 order by 2 desc""").fetchall()
+                            and {where} group by 1 order by 2 desc""").fetchall()
     print(f"left to review: {sum(c for _, c in left):,} candidates (" + ", ".join(f"region {token(r)} {c:,}" for r, c in left) + ")")
-    rows = con.execute("""select p.id, s.region_id, st_x(p.geom), st_y(p.geom), p.p_model, p.tool_pool,
+    rows = con.execute(f"""select p.id, s.region_id, st_x(p.geom), st_y(p.geom), p.p_model, p.tool_pool,
                                  (select t.cog_url from imagery_tiles t where t.region_id = s.region_id and t.capture_id = p.capture_id and st_intersects(t.geom, p.geom) limit 1)
                           from pool_candidates p join sections s on s.parcel_id = p.section_id
                           where p.human_pool is null and p.ai_pool is null and not exists (select 1 from ai_reviews a where a.candidate_id = p.id)
-                            and ((p.p_model between 0.15 and 0.85) or (p.p_model is null and p.tool_pool))
-                          order by (p.p_model is null), abs(coalesce(p.p_model, 0.5) - 0.5), p.id limit %s""", (n,)).fetchall()
+                            and {where}
+                          order by {order} limit %s""", (n,)).fetchall()
     pid = secrets.token_hex(4); os.makedirs(os.path.join(out_dir, "sheets"), exist_ok=True)
     tiles, nums, labels, num = [], [], {}, 0
     with con.cursor() as cur:
