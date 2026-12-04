@@ -59,7 +59,11 @@ jobs:
       - name: Apply a Claude review (manual; verdicts by pack number) or score with the all-regions model
         if: github.event_name == 'workflow_dispatch' && (inputs.diagnose == 'apply' || inputs.diagnose == 'score') && matrix.leg == 1
         env: { KIND: "${{ inputs.diagnose }}", PACK: "${{ inputs.pack }}" }
-        run: if [ "$KIND" = apply ]; then python -m nzsw.cli pool-review-apply --spec "$PACK"; else python -m nzsw.cli pools-score-all; fi
+        run: |
+          case "$KIND" in
+            apply) case "$PACK" in *:*\>*|*=0*) python -m nzsw.cli pool-households-apply --spec "$PACK" ;; *) python -m nzsw.cli pool-review-apply --spec "$PACK" ;; esac ;;
+            *) python -m nzsw.cli pools-score-all ;;
+          esac
       - name: Duplicate pools within one household boundary (manual; dedupe = dry run, dedupe-apply = mark and republish)
         if: github.event_name == 'workflow_dispatch' && (inputs.diagnose == 'dedupe' || inputs.diagnose == 'dedupe-apply') && matrix.leg == 1
         env: { KIND: "${{ inputs.diagnose }}" }
@@ -79,6 +83,7 @@ jobs:
             case "$PACK" in
               uncertain) python -m nzsw.cli pool-pack --source uncertain --out "$out" ;;
               uncertain:[0-9]*) python -m nzsw.cli pool-pack --source uncertain --n "${PACK#uncertain:}" --out "$out" ;;
+              households) python -m nzsw.cli pool-pack --source households --out "$out" ;;
               *) python -m nzsw.cli pool-pack --out "$out" ;;
             esac
           else python -m nzsw.cli pool-fine --spec "$PACK" --out "$out"; fi

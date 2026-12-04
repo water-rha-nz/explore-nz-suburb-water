@@ -356,3 +356,85 @@ def apply_reviews(con, spec, reviewer="claude-code"):
                         (row[0], reviewer, layer, v, pid))
             cur.execute("update pool_candidates set ai_pool = %s where id = %s", ({"pool": True, "not_pool": False}.get(v), row[0])); n[e[-1]] += 1
     print(f"review pack {pid}: applied {n['p']} pool, {n['n']} not pool, {n['u']} unsure")
+
+
+# ---------------------------------------------------------------- households with more than one pool (docs/SPEC.md section 62)
+def pack_households(con, out_dir, n=180, marked=36):
+    """Blind pack of sections (household boundaries) that still count 2+ pools after the duplicate rule, plus a sample of sections
+    where the rule marked a duplicate (to check it). One view per section (true colour, the section outline in yellow, its pools
+    numbered 1-9 at their centres). review_pack_items maps num = item * 10 + k to the pool numbered k. labels.json keeps, per
+    item, the measures the rule used (distances, areas, same / other capture, people's and review verdicts), opened after review."""
+    import cv2, secrets
+    from .cli import token
+    multi = [r[0] for r in con.execute("""select p.section_id from pool_candidates p where coalesce(p.human_pool, p.ai_pool, p.model_pool, p.tool_pool)
+                 and p.dup_of is null group by 1 having count(*) > 1 order by random() limit %s""", (n,)).fetchall()]
+    dups = [r[0] for r in con.execute("""select distinct p.section_id from pool_candidates p where p.dup_of is not null order by 1""").fetchall()]
+    rng = np.random.default_rng(int.from_bytes(os.urandom(4), "little"))
+    dups = [int(x) for x in rng.permutation(dups)[:marked]] if dups else []
+    items = [(s, "multi") for s in multi] + [(s, "marked") for s in dups]; items = [items[i] for i in rng.permutation(len(items))]
+    pid = secrets.token_hex(4); os.makedirs(os.path.join(out_dir, "sheets"), exist_ok=True)
+    tiles, labels, manifest, cur = [], {}, {"pack": pid, "sheets": {}}, con.cursor()
+    item = 0
+    for sec, kind in items:
+        ps = con.execute(f"""select p.id, st_x(p.geom), st_y(p.geom), coalesce(p.area_m2, 0)::float8, p.capture_id, p.human_pool, p.ai_pool, p.dup_of,
+                                    (select t.cog_url from imagery_tiles t where t.capture_id = p.capture_id and st_intersects(t.geom, p.geom) limit 1)
+                             from pool_candidates p where p.section_id = %s and (coalesce(p.human_pool, p.ai_pool, p.model_pool, p.tool_pool) or p.dup_of is not null)
+                             order by p.id limit 9""", (sec,)).fetchall()
+        g = con.execute("select st_asbinary(geom), s.region_id, (select si.capture_id from section_imagery si where si.section_id = s.parcel_id order by si.valid_m2 desc nulls last limit 1) from sections s where parcel_id = %s", (sec,)).fetchone()
+        if len(ps) < 2 or not g: continue
+        best = g[2]; url = next((p[8] for p in ps if p[4] == best and p[8]), None) or next((p[8] for p in ps if p[8]), None)
+        if not url: continue
+        from shapely import wkb as W
+        geom = W.loads(bytes(g[0])); x0, y0, x1, y1 = geom.bounds
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2; R = min(40.0, max(12.0, max(x1 - x0, y1 - y0) / 2 + 4))
+        try: a, tf = read_window(url, cx, cy, R)
+        except Exception: continue
+        S = 384; rgb = _bands(a)[0]; px = math.sqrt(abs(tf.a * tf.e))
+        col, row = ~tf * (cx, cy); r = int(R / px); pad = cv2.copyMakeBorder(rgb, r, r, r, r, cv2.BORDER_CONSTANT, value=(30, 30, 30))
+        c0, r0 = int(col) - r, int(row) - r
+        img = cv2.resize(pad[r0 + r:r0 + 3 * r, c0 + r:c0 + 3 * r], (S, S), interpolation=cv2.INTER_AREA)
+        to = lambda X, Y: (int((X - (cx - R)) / (2 * R) * S), int(((cy + R) - Y) / (2 * R) * S))
+        polys = list(geom.geoms) if hasattr(geom, "geoms") else [geom]
+        for pg in polys: cv2.polylines(img, [np.array([to(X, Y) for X, Y in pg.exterior.coords], np.int32)], True, (255, 220, 0), 1)
+        item += 1
+        for k, p in enumerate(ps, 1):
+            X, Y = to(p[1], p[2]); cv2.circle(img, (X, Y), 9, (255, 40, 40), 2)
+            cv2.putText(img, str(k), (X + 8, Y - 6), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 3); cv2.putText(img, str(k), (X + 8, Y - 6), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (230, 30, 30), 1)
+            cur.execute("insert into review_pack_items (pack_id, num, candidate_id) values (%s, %s, %s)", (pid, item * 10 + k, p[0]))
+        tiles.append((item, img))
+        idx = {p[0]: k for k, p in enumerate(ps, 1)}
+        labels[item] = dict(kind=kind, region=token(g[1]), pools=[dict(k=k, area=round(p[3], 1), capture=token(p[4]), best_capture=p[4] == best, human=p[5], review=p[6],
+                                                                     dup_of=idx.get(p[7]) if p[7] else None) for k, p in enumerate(ps, 1)],
+                            dist=[[k1, k2, round(math.hypot(ps[k1 - 1][1] - ps[k2 - 1][1], ps[k1 - 1][2] - ps[k2 - 1][2]), 1)] for k1 in range(1, len(ps) + 1) for k2 in range(k1 + 1, len(ps) + 1)])
+    for s0 in range(0, len(tiles), 9):
+        name = f"s{s0 // 9 + 1:02d}"; grp = tiles[s0:s0 + 9]
+        sheet = np.full((3 * (S + 4), 3 * (S + 4), 3), 255, np.uint8)
+        for j, (it, im) in enumerate(grp):
+            rr, cc = divmod(j, 3); sheet[rr * (S + 4):rr * (S + 4) + S, cc * (S + 4):cc * (S + 4) + S] = im
+            cv2.rectangle(sheet, (cc * (S + 4), rr * (S + 4)), (cc * (S + 4) + 52, rr * (S + 4) + 28), (255, 255, 255), -1)
+            cv2.putText(sheet, str(it), (cc * (S + 4) + 4, rr * (S + 4) + 22), cv2.FONT_HERSHEY_SIMPLEX, 0.75, (0, 0, 0), 2)
+        cv2.imwrite(os.path.join(out_dir, "sheets", name + ".jpg"), cv2.cvtColor(sheet, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, 85])
+        manifest["sheets"][name] = [it for it, _ in grp]
+    json.dump(manifest, open(os.path.join(out_dir, "manifest.json"), "w"), indent=1)
+    json.dump(labels, open(os.path.join(out_dir, "labels.json"), "w"), indent=1)
+    print(f"review pack {pid}: {item} households ({sum(1 for v in labels.values() if v['kind'] == 'multi')} with 2+ pools, "
+          f"{sum(1 for v in labels.values() if v['kind'] == 'marked')} with a marked duplicate) in {len(manifest['sheets'])} sheets")
+
+
+def apply_households(con, spec):
+    """'PACKID|12:2>1,12:3>1,15:2=0': in item 12, pool 2 is a duplicate of pool 1; in item 15, pool 2 is not a duplicate."""
+    pid, _, body = spec.partition("|")
+    if not pid.isalnum(): raise SystemExit("bad pack id")
+    get = lambda it, k: (con.execute("select candidate_id from review_pack_items where pack_id = %s and num = %s", (pid, it * 10 + k)).fetchone() or [None])[0]
+    n = {"marked": 0, "cleared": 0}
+    for e in body.split(","):
+        e = e.strip()
+        if ":" not in e: continue
+        it, rest = e.split(":", 1)
+        if ">" in rest:
+            k, keep = rest.split(">"); a, b = get(int(it), int(k)), get(int(it), int(keep))
+            if a and b: con.execute("update pool_candidates set dup_of = %s where id = %s", (b, a)); n["marked"] += 1
+        elif rest.endswith("=0"):
+            a = get(int(it), int(rest[:-2]))
+            if a: con.execute("update pool_candidates set dup_of = null where id = %s", (a,)); n["cleared"] += 1
+    print(f"review pack {pid}: {n['marked']} duplicates marked, {n['cleared']} cleared")
