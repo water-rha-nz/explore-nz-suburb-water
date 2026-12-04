@@ -1024,3 +1024,26 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
   - **Coarse:** `diagnose=pack` writes contact sheets of nine numbered 48 m views at 192 px (0.25 m a pixel), with a red circle of radius 7 m at each spot.
   - **Targeted:** `diagnose=fine`, `pack=ID:1,2,…` writes 20 m views at 256 px, true colour beside near-infrared false colour, only for the pack numbers the coarse review sends on. This keeps transfer low: about 100 KB per nine candidates for the coarse layer, about 60 KB per targeted view.
 - **Storage.** `review_pack_items` maps pack numbers to candidates (worker only). `ai_reviews` keeps the reviewer's verdicts apart from people's labels: they don't train the learned check or count as validation.
+
+## 61. Better pool recognition: all-regions learned check and Claude review from a Claude Code session
+
+- **What the study found** (section 60; 1,079 validated candidates, 4 regions):
+  - **Fixed rules:** found 84% of pools but called 65% of not-pools pools.
+  - **Learned check trained on all labels together:** 94–96% of pools found, 5% of not-pools called pools (cross-validated).
+  - **Why it wasn't in use:** it trained per capture and was never applied, because no capture had enough not-pool labels of its own.
+- **All-regions learned check.** The model step trains the learned check on the labels of every region (pool_models row `_all`). It scores a capture's candidates wherever that capture has no applied model of its own.
+  - It is applied only when it beats the fixed rules on regions it wasn't trained on: each region is held out in turn, with at least 30 held-out labels.
+  - `nzsw.cli pools-score-all` (dispatch `diagnose=score`) applies it to every region at once.
+  - The study reports the same region-held-out test, per region (anonymous tokens).
+- **Claude review, from a Claude Code session.** The session starts the workflow and does the review; the worker makes no Claude API calls.
+  - **Measured on 180 validated candidates** (blind, balanced, 4 regions), a coarse pass with a targeted pass only for unsure candidates found 97% of pools and called 2% of not-pools pools (precision 98%).
+  - **Data:** about 2.4 MB of coarse sheets plus about 60 KB per targeted view.
+  - **Targeted views aren't needed for confident coarse calls:** on a check sample they agreed with the coarse calls 100% of the time.
+  - **Review guide:** neglected (green or dark) pools that look like ponds or round tanks count, as does a pool anywhere inside the circle.
+- **Production loop:**
+  1. `diagnose=pack` with `pack=uncertain` makes coarse sheets of unvalidated candidates the learned check is unsure of (p 0.15–0.85, least sure first), then rule-only pools.
+  2. The session reviews them; `diagnose=fine` fetches targeted views for the unsure ones.
+  3. `diagnose=apply` with `pack=ID|12p,13n,14tu` applies the verdicts (t marks the targeted layer).
+  - **Storage:** verdicts are kept in `ai_reviews`, and pool / not pool set `pool_candidates.ai_pool`.
+  - **Verdict order everywhere:** people (`human_pool`), then the Claude review (`ai_pool`), then the learned check, then the fixed rules.
+  - Claude's verdicts never train the learned check or count as validation.

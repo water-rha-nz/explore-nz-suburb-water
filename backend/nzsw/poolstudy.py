@@ -139,6 +139,8 @@ PROMPTS = {
        "For every tile, say whether a residential swimming pool is inside the red circle. Pools are usually rectangular, kidney or "
        "round, light blue to turquoise (green if neglected, dark if covered), with a crisp edge of paving or coping, beside a house. "
        "Not pools: ponds and streams (irregular, vegetated edges), blue roofs, tarps, trampolines, shade sails, cars, courts. "
+       "A neglected pool can be green or dark and look like a pond or a round water tank: look for a regular shape, coping "
+       "or a pool fence. A pool anywhere inside the circle counts, not only at its centre. "
        "Answer pool, not_pool, or unsure (when the circle is too small to tell).",
     l2="Two views of the same spot in a New Zealand suburb, about 20 m across, with a red circle about 12 m across at the centre: true colour (left) and near-infrared false colour "
        "(right; vegetation red, water very dark). Is there a residential swimming pool inside the red circle? A pool has a regular "
@@ -226,6 +228,20 @@ def study(con, log=print, use_claude=False):
         res[name] = p
         for th in (0.5, 0.7):
             fmt_rates(f"{name} (p ≥ {th})", rates((p[ok] >= th).astype(int), yk[ok]), f"  AUC {auc(p[ok], yk[ok]) or 0:.2f}" if th == 0.5 else "")
+    # across regions: train on the other regions, test on each (leave one region out), per region (anonymous tokens)
+    from .cli import token
+    regs = np.array([rows[i][1] for i in kept]); X = np.hstack([Xo, Xn]); ruled = np.array([1 if rows[i][7] else 0 for i in kept])
+    if len(set(regs)) > 1:
+        for name, XX in (("stored features", Xo), ("both", X)):
+            p = cv_scores(XX, yk, regs); ok = ~np.isnan(p)
+            if ok.sum() >= 10: fmt_rates(f"learned check, {name}, region held out", rates((p[ok] >= 0.5).astype(int), yk[ok]), f"  AUC {auc(p[ok], yk[ok]) or 0:.2f}")
+            res["loro " + name] = p
+        print("per region (rules | learned check trained on the other regions, both feature sets):")
+        for rg in sorted(set(regs)):
+            m = regs == rg; p = res["loro both"][m]; ok = ~np.isnan(p)
+            print(f" region {token(rg)}: {int(m.sum())} candidates ({int(yk[m].sum())} pools)")
+            fmt_rates("   fixed rules", rates(ruled[m], yk[m]))
+            if ok.sum(): fmt_rates("   learned check (other regions)", rates((p[ok] >= 0.5).astype(int), yk[m][ok]))
     # which revised features separate pools from not-pools (standardised mean difference)
     if (yk == 0).sum() >= 3 and (yk == 1).sum() >= 3:
         d = {k: (Xn[yk == 1, j].mean() - Xn[yk == 0, j].mean()) / (Xn[:, j].std() or 1) for j, k in enumerate(FEATS_NEW)}
@@ -247,6 +263,7 @@ def pack(con, out_dir, n=180, log=print):
     take = [int(j) for j in rng.permutation(take)]
     pid = secrets.token_hex(4); os.makedirs(os.path.join(out_dir, "sheets"), exist_ok=True)
     manifest, labels = {"pack": pid, "sheets": {}}, {}
+    from .cli import token
     pcv = r["cv"].get("learned check, both")   # stage 1: coarse sheets only; targeted views on request (fine_pack)
     for s0 in range(0, len(take), 9):
         grp = take[s0:s0 + 9]; name = f"s{s0 // 9 + 1:02d}"
@@ -256,7 +273,7 @@ def pack(con, out_dir, n=180, log=print):
         for k, j in enumerate(take):
             num = k + 1; i = kept[j]; row = rows[i]
             f0 = row[5] if isinstance(row[5], dict) else json.loads(row[5] or "{}")
-            labels[num] = dict(people=int(y[i]), rules_detected=int(bool(row[7])), published=int(bool(row[8] if row[8] is not None else row[7])),
+            labels[num] = dict(region=token(row[1]), people=int(y[i]), rules_detected=int(bool(row[7])), published=int(bool(row[8] if row[8] is not None else row[7])),
                                p_cv=None if pcv is None or np.isnan(pcv[j]) else round(float(pcv[j]), 3), area=round(float(row[6] or 0), 1),
                                stored={k2: f0.get(k2) for k2 in ("ndwi", "r", "g", "b", "n", "solidity", "rectfill")},
                                revised={k2: round(float(v), 3) for k2, v in feats[j].items()})
@@ -281,3 +298,57 @@ def fine_pack(con, pid, nums, out_dir):
         except Exception: continue
         cv2.imwrite(os.path.join(out_dir, "fine", f"{num:04d}.jpg"), cv2.cvtColor(fine_view(a, tf, x, y), cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, 85]); n += 1
     print(f"review pack {pid}: {n} targeted views of {len(nums)} requested")
+
+
+# ---------------------------------------------------------------- production review loop (started from a Claude Code session)
+def pack_unlabelled(con, out_dir, n=180):
+    """Stage 1 pack of candidates no person has validated and no review has judged, where a review helps most: those the learned
+    check is unsure of (p 0.15-0.85, least sure first), then rule-only pools where no learned check scored them. Coarse sheets
+    only; labels.json carries the anonymous region token and the machine verdicts (no ground truth)."""
+    import cv2, secrets
+    from .cli import token
+    rows = con.execute("""select p.id, s.region_id, st_x(p.geom), st_y(p.geom), p.p_model, p.tool_pool,
+                                 (select t.cog_url from imagery_tiles t where t.region_id = s.region_id and t.capture_id = p.capture_id and st_intersects(t.geom, p.geom) limit 1)
+                          from pool_candidates p join sections s on s.parcel_id = p.section_id
+                          where p.human_pool is null and p.ai_pool is null and not exists (select 1 from ai_reviews a where a.candidate_id = p.id)
+                            and ((p.p_model between 0.15 and 0.85) or (p.p_model is null and p.tool_pool))
+                          order by (p.p_model is null), abs(coalesce(p.p_model, 0.5) - 0.5), p.id limit %s""", (n,)).fetchall()
+    pid = secrets.token_hex(4); os.makedirs(os.path.join(out_dir, "sheets"), exist_ok=True)
+    tiles, nums, labels, num = [], [], {}, 0
+    with con.cursor() as cur:
+        for cid, reg, x, y, pm, tool, url in rows:
+            if not url: continue
+            try: a, tf = read_window(url, x, y, R_COARSE)
+            except Exception: continue
+            num += 1; tiles.append(coarse_view(a, tf, x, y)); nums.append(num)
+            labels[num] = dict(region=token(reg), p_model=None if pm is None else round(float(pm), 3), rules=int(bool(tool)))
+            cur.execute("insert into review_pack_items (pack_id, num, candidate_id) values (%s, %s, %s)", (pid, num, cid))
+    manifest = {"pack": pid, "sheets": {}}
+    for s0 in range(0, len(tiles), 9):
+        name = f"s{s0 // 9 + 1:02d}"
+        cv2.imwrite(os.path.join(out_dir, "sheets", name + ".jpg"), cv2.cvtColor(contact_sheet(tiles[s0:s0 + 9]), cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, 85])
+        manifest["sheets"][name] = nums[s0:s0 + 9]
+    json.dump(manifest, open(os.path.join(out_dir, "manifest.json"), "w"), indent=1)
+    json.dump(labels, open(os.path.join(out_dir, "labels.json"), "w"), indent=1)
+    print(f"review pack {pid}: {num} unvalidated candidates in {len(manifest['sheets'])} sheets")
+    return pid
+
+
+def apply_reviews(con, spec, reviewer="claude-code"):
+    """Apply a session's verdicts: spec 'PACKID|12p,13n,14tu,...' (p pool, n not pool, u unsure; t = from the targeted layer,
+    else coarse). Each verdict is kept in ai_reviews; pool / not pool set pool_candidates.ai_pool (unsure leaves it empty)."""
+    pid, _, body = spec.partition("|")
+    if not pid.isalnum(): raise SystemExit("bad pack id")
+    n = {"p": 0, "n": 0, "u": 0}
+    with con.cursor() as cur:
+        for e in body.split(","):
+            e = e.strip().lower()
+            if not e or not e[:-1].rstrip("t").isdigit() or e[-1] not in "pnu": continue
+            layer = "targeted" if e[:-1].endswith("t") else "coarse"; num = int(e[:-1].rstrip("t")); v = {"p": "pool", "n": "not_pool", "u": "unsure"}[e[-1]]
+            row = cur.execute("select candidate_id from review_pack_items where pack_id = %s and num = %s", (pid, num)).fetchone()
+            if not row: continue
+            cur.execute("""insert into ai_reviews (candidate_id, reviewer, layer, verdict, pack_id) values (%s, %s, %s, %s, %s)
+                           on conflict (candidate_id, reviewer, layer) do update set verdict = excluded.verdict, pack_id = excluded.pack_id, created_at = now()""",
+                        (row[0], reviewer, layer, v, pid))
+            cur.execute("update pool_candidates set ai_pool = %s where id = %s", ({"pool": True, "not_pool": False}.get(v), row[0])); n[e[-1]] += 1
+    print(f"review pack {pid}: applied {n['p']} pool, {n['n']} not pool, {n['u']} unsure")

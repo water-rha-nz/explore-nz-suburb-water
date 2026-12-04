@@ -218,6 +218,9 @@ def main(argv=None):
     sub.add_parser("pools-rejudge")
     sub.add_parser("pool-study")
     pk = sub.add_parser("pool-pack"); pk.add_argument("--out", required=True); pk.add_argument("--n", type=int, default=180)
+    pk.add_argument("--source", default="validated", choices=["validated", "uncertain"])
+    pa = sub.add_parser("pool-review-apply"); pa.add_argument("--spec", required=True)
+    sub.add_parser("pools-score-all")
     pf = sub.add_parser("pool-fine"); pf.add_argument("--spec", required=True, help="PACKID:1,2,3"); pf.add_argument("--out", required=True)
     a = ap.parse_args(argv)
     con = connect()
@@ -265,7 +268,18 @@ def main(argv=None):
     elif a.cmd == "pool-study":   # anonymous agreement rates of the rules, the learned check and the revised features
         from . import poolstudy; poolstudy.study(con)
     elif a.cmd == "pool-pack":    # stage 1 of a blind Claude review pack (encrypted by the workflow before upload)
-        from . import poolstudy; poolstudy.pack(con, a.out, a.n)
+        from . import poolstudy
+        (poolstudy.pack if a.source == "validated" else poolstudy.pack_unlabelled)(con, a.out, a.n)
+    elif a.cmd == "pool-review-apply":   # a Claude Code session's verdicts, by pack number
+        from . import poolstudy; poolstudy.apply_reviews(con, a.spec)
+    elif a.cmd == "pools-score-all":   # the all-regions learned check, applied where a capture has no applied model of its own
+        gm, ga, txt = prepare.global_model(con); print(txt)
+        if gm is not None:
+            for (reg,) in con.execute("select distinct s.region_id from pool_candidates p join sections s on s.parcel_id = p.section_id").fetchall():
+                caps = [r[0] for r in con.execute("""select distinct p.capture_id from pool_candidates p join sections s on s.parcel_id = p.section_id
+                                                     where s.region_id = %s and not exists (select 1 from pool_models m where m.capture_id = p.capture_id and m.applied)""", (reg,)).fetchall()]
+                n = prepare.score_global(con, reg, caps, gm, ga)
+                print(f"region {token(reg)}: {n:,} candidates scored with the all-regions model")
     elif a.cmd == "pool-fine":    # stage 2: targeted views for the pack numbers the coarse review sends on
         from . import poolstudy
         pid, _, nums = a.spec.partition(":")
