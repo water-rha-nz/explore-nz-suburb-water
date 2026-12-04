@@ -1088,7 +1088,7 @@ def pool_duplicates(con, region=None):
     pool kept is: validated by people, then by review, then from the section's best capture (most imaged area), then the larger,
     then the older. Returns [(dup id, kept id, kind)]."""
     rows = con.execute(f"""
-      select p.id, p.section_id, p.capture_id, st_x(p.geom), st_y(p.geom), coalesce(p.area_m2, 0), p.human_pool is true, p.ai_pool is true,
+      select p.id, p.section_id, p.capture_id, st_x(p.geom), st_y(p.geom), coalesce(p.area_m2, 0)::float8, p.human_pool is true, p.ai_pool is true,
              (select si.capture_id from section_imagery si where si.section_id = p.section_id order by si.valid_m2 desc nulls last limit 1) best_cap
       from pool_candidates p join sections s on s.parcel_id = p.section_id
       where coalesce(p.human_pool, p.ai_pool, p.model_pool, p.tool_pool) and p.dup_of is null {"and s.region_id = %s" if region else ""}
