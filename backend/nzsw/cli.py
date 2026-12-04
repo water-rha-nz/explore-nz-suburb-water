@@ -216,6 +216,9 @@ def main(argv=None):
     sub.add_parser("pending")
     sub.add_parser("pool-diagnose")
     sub.add_parser("pools-rejudge")
+    sub.add_parser("pool-study")
+    pk = sub.add_parser("pool-pack"); pk.add_argument("--out", required=True); pk.add_argument("--n", type=int, default=180)
+    pf = sub.add_parser("pool-fine"); pf.add_argument("--spec", required=True, help="PACKID:1,2,3"); pf.add_argument("--out", required=True)
     a = ap.parse_args(argv)
     con = connect()
     if a.cmd == "worker":
@@ -259,6 +262,15 @@ def main(argv=None):
         if out:
             with open(out, "a") as f:
                 f.write(f"more={'true' if n else 'false'}\n")
+    elif a.cmd == "pool-study":   # anonymous agreement rates of the rules, the learned check and the revised features
+        from . import poolstudy; poolstudy.study(con)
+    elif a.cmd == "pool-pack":    # stage 1 of a blind Claude review pack (encrypted by the workflow before upload)
+        from . import poolstudy; poolstudy.pack(con, a.out, a.n)
+    elif a.cmd == "pool-fine":    # stage 2: targeted views for the pack numbers the coarse review sends on
+        from . import poolstudy
+        pid, _, nums = a.spec.partition(":")
+        if not pid.isalnum(): raise SystemExit("bad pack id")
+        poolstudy.fine_pack(con, pid, [int(x) for x in nums.split(",") if x.strip().isdigit()][:600], a.out)
     elif a.cmd == "pools-rejudge":   # the rules now in use applied to every region's stored candidates (anonymous counts)
         for (reg,) in con.execute("select distinct s.region_id from pool_candidates p join sections s on s.parcel_id = p.section_id").fetchall():
             n, up, down = prepare.rejudge(con, reg)

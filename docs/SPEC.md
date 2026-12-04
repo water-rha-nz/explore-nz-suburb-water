@@ -1013,3 +1013,14 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
 - The imagery step reads a tile in 4,000-pixel windows, and now skips any window that no section's bounding box overlaps. Pools and section tallies are measured inside sections only, so the results don't change. Tiles at the edge of a region or covering parks, water, farmland or industry are read only in part.
 - The daily imagery budget is charged for each tile's share of windows actually read, not for the whole tile. A re-search (*Find more pools like these*) or a region's first analysis therefore gets further on a day's allowance.
 - Each worker run's summary prints today's use per service (cost, GB, number of key owners) against the effective daily limits, so a job paused for quota can be explained from the log. It prints totals only.
+
+## 60. Pool recognition study and Claude review (in a Claude Code session)
+
+- **Study** (`nzsw.cli pool-study`; worker dispatch `diagnose=study`). It measures agreement with the people's majority verdict for every validated candidate, printed as anonymous aggregates:
+  - true-positive rate, false-positive rate, precision and F1;
+  - the fixed rules (as detected, and as they judge now), the published verdict, and the learned check (5-fold cross-validated, AUC) on the stored features, on the revised features, and on both.
+- **Revised image processing.** The candidate's water body is re-detected in a 48 m window (loose rules) and measured: area, solidity, rectangle fill, elongation, circularity; the water index's mean, 10th percentile and spread; blue − red, green − red and NIR/green; hue, saturation and value; contrast with a 1.5 m ring around it, and the ring's vegetation index; edge sharpness; and glint.
+- **Claude review, two layers, done in a Claude Code session.** The worker makes no Claude API calls. Packs are blind (labels in a separate file), carry no coordinates, candidate ids or region names, and are encrypted to the reviewer's RSA public key (dispatch input `pubkey`). The artifact on the public repository can be read only with the private key, and it is kept one day.
+  - **Coarse:** `diagnose=pack` writes contact sheets of nine numbered 48 m views at 192 px (0.25 m a pixel), with a red circle of radius 7 m at each spot.
+  - **Targeted:** `diagnose=fine`, `pack=ID:1,2,…` writes 20 m views at 256 px, true colour beside near-infrared false colour, only for the pack numbers the coarse review sends on. This keeps transfer low: about 100 KB per nine candidates for the coarse layer, about 60 KB per targeted view.
+- **Storage.** `review_pack_items` maps pack numbers to candidates (worker only). `ai_reviews` keeps the reviewer's verdicts apart from people's labels: they don't train the learned check or count as validation.
