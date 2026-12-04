@@ -308,6 +308,13 @@ def pack_confident(con, out_dir, n=180):
                            order="random()")
 
 
+def pack_negatives(con, out_dir, n=360):
+    """Candidates counted as not a pool that no person or review has judged (the learned check or the fixed rules said no), most
+    likely pools first: the false negatives among stored candidates."""
+    return pack_unlabelled(con, out_dir, n, where="""p.dup_of is null and not coalesce(p.model_pool, p.tool_pool, false)""",
+                           order="coalesce(p.p_model, case when p.tool_pool then 0.5 else 0 end) desc, p.id")
+
+
 def pack_unlabelled(con, out_dir, n=180, where="((p.p_model between 0.15 and 0.85) or (p.p_model is null and p.tool_pool))",
                     order="(p.p_model is null), abs(coalesce(p.p_model, 0.5) - 0.5), p.id"):
     """Stage 1 pack of candidates no person has validated and no review has judged, where a review helps most: those the learned

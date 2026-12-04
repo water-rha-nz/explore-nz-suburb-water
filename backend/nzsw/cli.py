@@ -218,7 +218,7 @@ def main(argv=None):
     sub.add_parser("pools-rejudge")
     sub.add_parser("pool-study")
     pk = sub.add_parser("pool-pack"); pk.add_argument("--out", required=True); pk.add_argument("--n", type=int, default=180)
-    pk.add_argument("--source", default="validated", choices=["validated", "uncertain", "households", "confident"])
+    pk.add_argument("--source", default="validated", choices=["validated", "uncertain", "households", "confident", "negatives"])
     ph = sub.add_parser("pool-households-apply"); ph.add_argument("--spec", required=True)
     pa = sub.add_parser("pool-review-apply"); pa.add_argument("--spec", required=True)
     sub.add_parser("pools-score-all")
@@ -271,7 +271,7 @@ def main(argv=None):
         from . import poolstudy; poolstudy.study(con)
     elif a.cmd == "pool-pack":    # stage 1 of a blind Claude review pack (encrypted by the workflow before upload)
         from . import poolstudy
-        {"validated": poolstudy.pack, "uncertain": poolstudy.pack_unlabelled, "households": poolstudy.pack_households, "confident": poolstudy.pack_confident}[a.source](con, a.out, a.n)
+        {"validated": poolstudy.pack, "uncertain": poolstudy.pack_unlabelled, "households": poolstudy.pack_households, "confident": poolstudy.pack_confident, "negatives": poolstudy.pack_negatives}[a.source](con, a.out, a.n)
     elif a.cmd == "pool-households-apply":
         from . import poolstudy; poolstudy.apply_households(con, a.spec)
     elif a.cmd == "pools-dedupe":   # duplicate pools within one household boundary: anonymous counts; --apply marks them (dup_of)
