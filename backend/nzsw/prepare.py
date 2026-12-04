@@ -792,6 +792,7 @@ def model(con, client, region, log, n_uncertain=60):
     caps = [r[0] for r in con.execute("""select distinct p.capture_id from pool_candidates p join sections s on s.parcel_id = p.section_id
                                          where s.region_id = %s""", (region,)).fetchall()]
     out = [f"fixed rules re-applied to {n:,} candidates: {up} now pools, {down} no longer"] if up or down else []
+    out += mark_duplicates(con, region)
     gmdl, gapplied, G, gtxt = global_model(con); out.append(gtxt)
     def score(cap, mdl, applied):   # every candidate of this capture in the region
         cand = con.execute("""select p.id, p.features, p.area_m2 from pool_candidates p join sections s on s.parcel_id = p.section_id
@@ -1074,3 +1075,51 @@ def retune_review(con, client, region, log, max_n=300):
 
 STEPS = {"linz": linz, "publish_partial": publish_partial, "imagery_index": imagery_index, "imagery": imagery, "model": model, "publish_new": publish_new,
          "pool_tags": pool_tags, "pool_retune": pool_retune, "retune_review": retune_review}
+
+
+# ---------------------------------------------------------------- duplicate pools within one household boundary (docs/SPEC.md section 62)
+DUP_OVERLAP = 0.8   # two pools in a section are one pool imaged twice when their centres are closer than 0.8 x (r1 + r2), r = sqrt(area / pi)
+
+
+def pool_duplicates(con, region=None):
+    """Pairs of pools counted in the same section (household boundary) that are the same pool: from different captures (the same
+    pool imaged in two captures, centres within 10 m), or from the same capture with overlapping footprints (a re-scan or an added pool finding it
+    again). Two pools both validated as pools by people are never merged (a pool and a spa side by side). For each group the
+    pool kept is: validated by people, then by review, then from the section's best capture (most imaged area), then the larger,
+    then the older. Returns [(dup id, kept id, kind)]."""
+    rows = con.execute(f"""
+      select p.id, p.section_id, p.capture_id, st_x(p.geom), st_y(p.geom), coalesce(p.area_m2, 0), p.human_pool is true, p.ai_pool is true,
+             (select si.capture_id from section_imagery si where si.section_id = p.section_id order by si.valid_m2 desc nulls last limit 1) best_cap
+      from pool_candidates p join sections s on s.parcel_id = p.section_id
+      where coalesce(p.human_pool, p.ai_pool, p.model_pool, p.tool_pool) and p.dup_of is null {"and s.region_id = %s" if region else ""}
+        and p.section_id in (select q.section_id from pool_candidates q where coalesce(q.human_pool, q.ai_pool, q.model_pool, q.tool_pool) and q.dup_of is null
+                             group by 1 having count(*) > 1)
+      order by p.section_id, p.id""", (region,) if region else ()).fetchall()
+    by = {}
+    for r in rows: by.setdefault(r[1], []).append(r)
+    out = []
+    for sec, ps in by.items():
+        rank = lambda r: (not r[6], not r[7], r[2] != r[8], -r[5], r[0])   # lower is better
+        ps = sorted(ps, key=rank); kept = []
+        for r in ps:
+            match = None
+            for k in kept:
+                if r[6] and k[6]: continue   # both validated as pools by people: two pools
+                if r[2] != k[2]:   # another capture: the same pool if near (captures can be offset by a few metres)
+                    if math.hypot(r[3] - k[3], r[4] - k[4]) < 10.0: match = (k, "other capture"); break
+                    continue
+                rr, rk = math.sqrt(r[5] / math.pi), math.sqrt(k[5] / math.pi)
+                if math.hypot(r[3] - k[3], r[4] - k[4]) < DUP_OVERLAP * (rr + rk) or math.hypot(r[3] - k[3], r[4] - k[4]) < 2.0:
+                    match = (k, "overlapping"); break
+            if match: out.append((r[0], match[0][0], match[1]))
+            else: kept.append(r)
+    return out
+
+
+def mark_duplicates(con, region):
+    """Mark the region's duplicate pools (dup_of); run at each learned-check step so later finds are covered too."""
+    if not con.execute("select 1 from information_schema.columns where table_name = 'pool_candidates' and column_name = 'dup_of'").fetchone(): return []
+    d = pool_duplicates(con, region)
+    with con.cursor() as cur:
+        for i, k, _ in d: cur.execute("update pool_candidates set dup_of = %s where id = %s", (k, i))
+    return [f"{len(d)} duplicate pool(s) in the same household boundary marked"] if d else []

@@ -221,6 +221,7 @@ def main(argv=None):
     pk.add_argument("--source", default="validated", choices=["validated", "uncertain"])
     pa = sub.add_parser("pool-review-apply"); pa.add_argument("--spec", required=True)
     sub.add_parser("pools-score-all")
+    dd = sub.add_parser("pools-dedupe"); dd.add_argument("--apply", action="store_true")
     pf = sub.add_parser("pool-fine"); pf.add_argument("--spec", required=True, help="PACKID:1,2,3"); pf.add_argument("--out", required=True)
     a = ap.parse_args(argv)
     con = connect()
@@ -270,6 +271,26 @@ def main(argv=None):
     elif a.cmd == "pool-pack":    # stage 1 of a blind Claude review pack (encrypted by the workflow before upload)
         from . import poolstudy
         (poolstudy.pack if a.source == "validated" else poolstudy.pack_unlabelled)(con, a.out, a.n)
+    elif a.cmd == "pools-dedupe":   # duplicate pools within one household boundary: anonymous counts; --apply marks them (dup_of)
+        has = con.execute("select 1 from information_schema.columns where table_name = 'pool_candidates' and column_name = 'dup_of'").fetchone()
+        if not has: raise SystemExit("pool_candidates.dup_of is missing: apply the migration first")
+        tot = {}
+        for (reg,) in con.execute("select distinct s.region_id from pool_candidates p join sections s on s.parcel_id = p.section_id").fetchall():
+            d = prepare.pool_duplicates(con, reg)
+            counted = con.execute("""select count(*), count(distinct p.section_id) from pool_candidates p join sections s on s.parcel_id = p.section_id
+                                     where s.region_id = %s and coalesce(p.human_pool, p.ai_pool, p.model_pool, p.tool_pool) and p.dup_of is null""", (reg,)).fetchone()
+            kinds = {}
+            for _, _, k in d: kinds[k] = kinds.get(k, 0) + 1
+            print(f"region {token(reg)}: {counted[0]:,} pools counted in {counted[1]:,} sections; duplicates {len(d):,} ("
+                  + ", ".join(f"{k} {n:,}" for k, n in sorted(kinds.items())) + ")")
+            if a.apply and d:
+                with con.cursor() as cur:
+                    cur.execute("create temp table if not exists _dd (id bigint, keep bigint)"); cur.execute("truncate _dd")
+                    with cur.copy("copy _dd (id, keep) from stdin") as cp:
+                        for i, k, _ in d: cp.write_row((i, k))
+                    cur.execute("update pool_candidates p set dup_of = d.keep from _dd d where d.id = p.id")
+            for k, n in kinds.items(): tot[k] = tot.get(k, 0) + n
+        print(("marked" if a.apply else "would mark") + f" {sum(tot.values()):,} duplicate pools: " + ", ".join(f"{k} {n:,}" for k, n in sorted(tot.items())))
     elif a.cmd == "pool-review-apply":   # a Claude Code session's verdicts, by pack number
         from . import poolstudy; poolstudy.apply_reviews(con, a.spec)
     elif a.cmd == "pools-score-all":   # the all-regions learned check, applied where a capture has no applied model of its own
