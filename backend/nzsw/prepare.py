@@ -725,17 +725,19 @@ GLOBAL_MODEL = "_all"   # pool_models row of the learned check trained on every 
 
 
 def global_model(con):
-    """The learned check trained on the labels of every region (one row per label; labels given on the map, on added pools or on
-    re-search finds only train). It is applied where a capture has no applied model of its own, when it beats the fixed rules
+    """The learned check trained on the labels of every region (one row per label). It is applied where a capture has no applied model of its own, when it beats the fixed rules
     on regions it wasn't trained on (each region held out in turn; at least 30 held-out labels). Returns (model, applied, text)."""
-    rows = con.execute("""select v.region_id, p.features, p.area_m2, p.tool_pool, l.label, v.grp, v.id, p.capture_id from validation_items v join pool_candidates p on p.id = v.candidate_id
+    # the region comes from the candidate's section (earlier validation items carry no region of their own)
+    rows = con.execute("""select s.region_id, p.features, p.area_m2, p.tool_pool, l.label, v.grp, v.id, p.capture_id from validation_items v join pool_candidates p on p.id = v.candidate_id
+                          join sections s on s.parcel_id = p.section_id
                           join (select item_id, label from validation_labels
                                 union all select c.item_id, r.label from review_chips c join review_labels r on r.token = c.token) l on l.item_id = v.id
-                          where v.task = 'pool' and v.region_id is not null""").fetchall()
+                          where v.task = 'pool'""").fetchall()
     rows = [r for r in rows if r[4] in POOL_LABEL]
     if len(rows) < 30: return None, False, f"all regions: {len(rows)} labels; at least 30 needed", None
     y = np.array([POOL_LABEL[r[4]] for r in rows]); X = np.array([_pool_x(r[1], r[2]) for r in rows]); tool = np.array([1 if r[3] else 0 for r in rows])
-    regs = np.array([r[0] for r in rows]); testable = np.array([r[5] not in ("map", "tag", "retune") for r in rows])
+    # every human label tests the held-out region: the model and the rules are compared on the same items
+    regs = np.array([r[0] for r in rows]); testable = np.ones(len(rows), bool)
     pred = np.full(len(rows), -1)
     for rg in set(regs):
         te = (regs == rg) & testable; tr = regs != rg
