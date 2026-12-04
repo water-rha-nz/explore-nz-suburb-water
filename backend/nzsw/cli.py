@@ -218,7 +218,8 @@ def main(argv=None):
     sub.add_parser("pools-rejudge")
     sub.add_parser("pool-study")
     pk = sub.add_parser("pool-pack"); pk.add_argument("--out", required=True); pk.add_argument("--n", type=int, default=180)
-    pk.add_argument("--source", default="validated", choices=["validated", "uncertain"])
+    pk.add_argument("--source", default="validated", choices=["validated", "uncertain", "households"])
+    ph = sub.add_parser("pool-households-apply"); ph.add_argument("--spec", required=True)
     pa = sub.add_parser("pool-review-apply"); pa.add_argument("--spec", required=True)
     sub.add_parser("pools-score-all")
     dd = sub.add_parser("pools-dedupe"); dd.add_argument("--apply", action="store_true")
@@ -270,7 +271,9 @@ def main(argv=None):
         from . import poolstudy; poolstudy.study(con)
     elif a.cmd == "pool-pack":    # stage 1 of a blind Claude review pack (encrypted by the workflow before upload)
         from . import poolstudy
-        (poolstudy.pack if a.source == "validated" else poolstudy.pack_unlabelled)(con, a.out, a.n)
+        {"validated": poolstudy.pack, "uncertain": poolstudy.pack_unlabelled, "households": poolstudy.pack_households}[a.source](con, a.out, a.n)
+    elif a.cmd == "pool-households-apply":
+        from . import poolstudy; poolstudy.apply_households(con, a.spec)
     elif a.cmd == "pools-dedupe":   # duplicate pools within one household boundary: anonymous counts; --apply marks them (dup_of)
         has = con.execute("select 1 from information_schema.columns where table_name = 'pool_candidates' and column_name = 'dup_of'").fetchone()
         if not has: raise SystemExit("pool_candidates.dup_of is missing: apply the migration first")
