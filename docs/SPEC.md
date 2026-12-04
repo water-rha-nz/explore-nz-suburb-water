@@ -1032,7 +1032,9 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
   - **Learned check trained on all labels together:** 94–96% of pools found, 5% of not-pools called pools (cross-validated).
   - **Why it wasn't in use:** it trained per capture and was never applied, because no capture had enough not-pool labels of its own.
 - **All-regions learned check.** The model step trains the learned check on the labels of every region (pool_models row `_all`). It scores a capture's candidates wherever that capture has no applied model of its own.
-  - It is applied only when it beats the fixed rules on regions it wasn't trained on: each region is held out in turn, with at least 30 held-out labels.
+  - **Per capture, where it has labels:** a capture with 8 or more held-back labels (a quarter of its sampled items) uses the model only if the model, trained on every other label, beats the rules on them.
+  - **Otherwise:** the model is used if it beats the rules on regions it wasn't trained on (each region held out in turn, at least 30 held-out labels).
+  - **Why per capture:** with a region held out, the model found 87% of pools and called 10% of not-pools pools, against the rules' 82% and 65%. But in one region whose tuned rules already worked (4% false alarms), a model trained elsewhere did worse (25%).
   - `nzsw.cli pools-score-all` (dispatch `diagnose=score`) applies it to every region at once.
   - The study reports the same region-held-out test, per region (anonymous tokens).
 - **Claude review, from a Claude Code session.** The session starts the workflow and does the review; the worker makes no Claude API calls.

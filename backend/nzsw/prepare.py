@@ -728,12 +728,12 @@ def global_model(con):
     """The learned check trained on the labels of every region (one row per label; labels given on the map, on added pools or on
     re-search finds only train). It is applied where a capture has no applied model of its own, when it beats the fixed rules
     on regions it wasn't trained on (each region held out in turn; at least 30 held-out labels). Returns (model, applied, text)."""
-    rows = con.execute("""select v.region_id, p.features, p.area_m2, p.tool_pool, l.label, v.grp from validation_items v join pool_candidates p on p.id = v.candidate_id
+    rows = con.execute("""select v.region_id, p.features, p.area_m2, p.tool_pool, l.label, v.grp, v.id, p.capture_id from validation_items v join pool_candidates p on p.id = v.candidate_id
                           join (select item_id, label from validation_labels
                                 union all select c.item_id, r.label from review_chips c join review_labels r on r.token = c.token) l on l.item_id = v.id
                           where v.task = 'pool' and v.region_id is not null""").fetchall()
     rows = [r for r in rows if r[4] in POOL_LABEL]
-    if len(rows) < 30: return None, False, f"all regions: {len(rows)} labels; at least 30 needed"
+    if len(rows) < 30: return None, False, f"all regions: {len(rows)} labels; at least 30 needed", None
     y = np.array([POOL_LABEL[r[4]] for r in rows]); X = np.array([_pool_x(r[1], r[2]) for r in rows]); tool = np.array([1 if r[3] else 0 for r in rows])
     regs = np.array([r[0] for r in rows]); testable = np.array([r[5] not in ("map", "tag", "retune") for r in rows])
     pred = np.full(len(rows), -1)
@@ -751,8 +751,21 @@ def global_model(con):
                    coef = excluded.coef, metrics = excluded.metrics""",
                 (GLOBAL_MODEL, len(rows), int(ok.sum()), applied, json.dumps(dict(mean=mdl[0].tolist(), std=mdl[1].tolist(), w=mdl[2].tolist())), json.dumps(metrics)))
     fmtp = lambda v: "–" if v is None else f"{100 * v:.0f}%"
-    return mdl, applied, (f"all regions: trained on {len(rows)} labels from {len(set(regs))} regions; each region held out in turn: precision/recall fixed rules "
+    G = dict(X=X, y=y, tool=tool, ids=np.array([r[6] for r in rows]), caps=np.array([r[7] for r in rows]), testable=testable)
+    return mdl, applied, G, (f"all regions: trained on {len(rows)} labels from {len(set(regs))} regions; each region held out in turn: precision/recall fixed rules "
                           f"{fmtp(tp_)}/{fmtp(tr_)}, model {fmtp(mp_)}/{fmtp(mr_)}: {'applied where a capture has no model of its own' if applied else 'not applied'}")
+
+
+def global_choice(G, cap, default):
+    """Use the all-regions model for this capture? Where the capture has 8 or more held-back labels (a quarter of its sampled
+    items), the model trained on every other label is compared with the fixed rules on them; otherwise the region-held-out
+    decision (default) stands. Returns (applied, note)."""
+    m = (G["caps"] == cap) & G["testable"] & np.array([int(hashlib.md5(str(i).encode()).hexdigest(), 16) % 4 == 0 for i in G["ids"]])
+    if m.sum() < 8 or len(set(G["y"][~m])) < 2: return default, "region-held-out decision"
+    pred = (_predict(_fit_logistic(G["X"][~m], G["y"][~m].astype(float)), G["X"][m]) >= 0.5).astype(int)
+    f1 = lambda p, r: 0 if not p or not r else 2 * p * r / (p + r)
+    mp_, mr_ = _pr(pred, G["y"][m]); tp_, tr_ = _pr(G["tool"][m], G["y"][m])
+    return bool(f1(mp_, mr_) > f1(tp_, tr_)), f"on its {int(m.sum())} held-back labels F1 model {f1(mp_, mr_):.2f} vs rules {f1(tp_, tr_):.2f}"
 
 
 def score_global(con, region, caps, mdl, applied):
@@ -777,7 +790,7 @@ def model(con, client, region, log, n_uncertain=60):
     caps = [r[0] for r in con.execute("""select distinct p.capture_id from pool_candidates p join sections s on s.parcel_id = p.section_id
                                          where s.region_id = %s""", (region,)).fetchall()]
     out = [f"fixed rules re-applied to {n:,} candidates: {up} now pools, {down} no longer"] if up or down else []
-    gmdl, gapplied, gtxt = global_model(con); out.append(gtxt)
+    gmdl, gapplied, G, gtxt = global_model(con); out.append(gtxt)
     def score(cap, mdl, applied):   # every candidate of this capture in the region
         cand = con.execute("""select p.id, p.features, p.area_m2 from pool_candidates p join sections s on s.parcel_id = p.section_id
                               where s.region_id = %s and p.capture_id = %s""", (region, cap)).fetchall()
@@ -803,8 +816,8 @@ def model(con, client, region, log, n_uncertain=60):
         tr = ~test
         if tr.sum() < 30 or y[tr].sum() < 5 or (1 - y[tr]).sum() < 5:
             if gmdl is not None:
-                cand, _ = score(cap, gmdl, gapplied)
-                out.append(f"{cap}: {len(rows)} labels of its own (too few to train); scored {len(cand):,} candidates with the all-regions model")
+                use, why = global_choice(G, cap, gapplied); cand, _ = score(cap, gmdl, use)
+                out.append(f"{cap}: {len(rows)} labels of its own (too few to train); all-regions model {'applied' if use else 'not applied'} ({why}) to {len(cand):,} candidates")
             else:
                 out.append(f"{cap}: {len(rows)} usable labels so far; at least 30 (5 pools, 5 not) needed to train")
             continue
@@ -813,7 +826,8 @@ def model(con, client, region, log, n_uncertain=60):
         f1 = lambda p, r: 0 if not p or not r else 2 * p * r / (p + r)
         applied = bool(test.sum() >= 8 and f1(mp_, mr_) >= f1(tp_, tr_))
         # this capture's own model where it is applied; otherwise the all-regions model where that is applied
-        cand, pr = score(cap, mdl, True) if applied else score(cap, gmdl, gapplied) if gmdl is not None else score(cap, mdl, False)
+        if applied or gmdl is None: cand, pr = score(cap, mdl, applied)
+        else: use, why = global_choice(G, cap, gapplied); cand, pr = score(cap, gmdl, use); out.append(f"{cap}: all-regions model {'applied' if use else 'not applied'} ({why})")
         metrics = dict(train=int(tr.sum()), test=int(test.sum()), tool_precision=tp_, tool_recall=tr_, model_precision=mp_, model_recall=mr_,
                        scored=len(cand), model_pools=int((pr >= 0.5).sum()) if cand else 0, tool_pools=None)
         con.execute("""insert into pool_models (capture_id, trained_at, n_train, n_test, applied, coef, metrics) values (%s, now(), %s, %s, %s, %s, %s)
