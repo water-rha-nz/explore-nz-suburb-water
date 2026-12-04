@@ -386,7 +386,10 @@ def pack_households(con, out_dir, n=180, marked=36):
         if not url: continue
         from shapely import wkb as W
         geom = W.loads(bytes(g[0])); x0, y0, x1, y1 = geom.bounds
-        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2; R = min(40.0, max(12.0, max(x1 - x0, y1 - y0) / 2 + 4))
+        # centred on the pools (a large section would leave them outside the view); the section outline is drawn where it falls
+        pxs, pys = [p[1] for p in ps], [p[2] for p in ps]
+        cx, cy = (min(pxs) + max(pxs)) / 2, (min(pys) + max(pys)) / 2
+        R = min(40.0, max(14.0, max(max(pxs) - min(pxs), max(pys) - min(pys)) / 2 + 10, min(max(x1 - x0, y1 - y0) / 2 + 4, 40.0)))
         try: a, tf = read_window(url, cx, cy, R)
         except Exception: continue
         S = 384; rgb = _bands(a)[0]; px = math.sqrt(abs(tf.a * tf.e))
