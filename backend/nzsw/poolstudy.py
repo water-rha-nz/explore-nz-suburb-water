@@ -307,6 +307,10 @@ def pack_unlabelled(con, out_dir, n=180):
     only; labels.json carries the anonymous region token and the machine verdicts (no ground truth)."""
     import cv2, secrets
     from .cli import token
+    left = con.execute("""select s.region_id, count(*) from pool_candidates p join sections s on s.parcel_id = p.section_id
+                          where p.human_pool is null and p.ai_pool is null and not exists (select 1 from ai_reviews a where a.candidate_id = p.id)
+                            and ((p.p_model between 0.15 and 0.85) or (p.p_model is null and p.tool_pool)) group by 1 order by 2 desc""").fetchall()
+    print(f"left to review: {sum(c for _, c in left):,} candidates (" + ", ".join(f"region {token(r)} {c:,}" for r, c in left) + ")")
     rows = con.execute("""select p.id, s.region_id, st_x(p.geom), st_y(p.geom), p.p_model, p.tool_pool,
                                  (select t.cog_url from imagery_tiles t where t.region_id = s.region_id and t.capture_id = p.capture_id and st_intersects(t.geom, p.geom) limit 1)
                           from pool_candidates p join sections s on s.parcel_id = p.section_id

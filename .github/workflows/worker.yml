@@ -14,7 +14,7 @@ on:
       steps: { description: "Steps", required: false, default: "climate,census,publish" }
       slot: { description: "Manual slot (1 or 2): a run in another slot runs alongside", required: false, default: "1" }
       chain: { description: "Follow-up runs so far (set by the workflow itself)", required: false, default: "0" }
-      diagnose: { description: "Instead of running jobs: pools = anonymous pool-detection diagnostics; rejudge = re-apply pool rules, then diagnostics; study = recognition study; pack / fine = encrypted Claude review pack; apply = apply review verdicts; score = all-regions learned check", required: false, default: "" }
+      diagnose: { description: "Instead of running jobs: pools = anonymous pool-detection diagnostics; rejudge = re-apply pool rules, then diagnostics; study = recognition study; pack / fine = encrypted Claude review pack; apply = apply review verdicts; score = all-regions learned check; republish = publish every published region", required: false, default: "" }
       pack: { description: "diagnose = pack: uncertain for unvalidated candidates (else validated); fine: PACKID:1,2,3; apply: PACKID|12p,13n,14tu", required: false, default: "" }
       pubkey: { description: "Review pack: base64 of the reviewer's RSA public key (PEM); the pack artifact is encrypted to it", required: false, default: "" }
 # one scheduled run and one manually started run may overlap (at most six workers); claim_job gives each job to one worker
@@ -60,6 +60,9 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && (inputs.diagnose == 'apply' || inputs.diagnose == 'score') && matrix.leg == 1
         env: { KIND: "${{ inputs.diagnose }}", PACK: "${{ inputs.pack }}" }
         run: if [ "$KIND" = apply ]; then python -m nzsw.cli pool-review-apply --spec "$PACK"; else python -m nzsw.cli pools-score-all; fi
+      - name: Republish every published region (manual; after reviews)
+        if: github.event_name == 'workflow_dispatch' && inputs.diagnose == 'republish' && matrix.leg == 1
+        run: python -m nzsw.cli enqueue-published --steps publish && python -m nzsw.cli worker
       - name: Claude review pack (manual; encrypted)
         if: github.event_name == 'workflow_dispatch' && (inputs.diagnose == 'pack' || inputs.diagnose == 'fine') && matrix.leg == 1
         env: { KIND: "${{ inputs.diagnose }}", PACK: "${{ inputs.pack }}", PUBKEY: "${{ inputs.pubkey }}" }
@@ -67,7 +70,11 @@ jobs:
           set -euo pipefail
           out="$RUNNER_TEMP/pack"; mkdir -p "$out"
           if [ "$KIND" = pack ]; then
-            if [ "$PACK" = uncertain ]; then python -m nzsw.cli pool-pack --source uncertain --out "$out"; else python -m nzsw.cli pool-pack --out "$out"; fi
+            case "$PACK" in
+              uncertain) python -m nzsw.cli pool-pack --source uncertain --out "$out" ;;
+              uncertain:[0-9]*) python -m nzsw.cli pool-pack --source uncertain --n "${PACK#uncertain:}" --out "$out" ;;
+              *) python -m nzsw.cli pool-pack --out "$out" ;;
+            esac
           else python -m nzsw.cli pool-fine --spec "$PACK" --out "$out"; fi
           tar czf "$RUNNER_TEMP/p.tgz" -C "$out" . && rm -rf "$out"
           openssl rand -out "$RUNNER_TEMP/k" 32
