@@ -1197,3 +1197,20 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
   - It also says territories are unnamed and their positions schematic, gives the data licences (CC BY 4.0), and the date.
   - Edit it to write your own. *Automatic* returns to the generated text.
   - The map export puts it at the foot. Untick *Include the description* in Export settings to leave it out.
+
+## 72. Export layout, annotation text, radars per water service area
+
+- **Title, subtitle and legend:**
+  - Drawn as scaled text, as map labels are, so their sizes (in export pixels at the export width) apply. Browsers otherwise cap font sizes given in map units.
+  - While Export settings is open they preview on the map, above and below the crop area or inside the view's edges.
+- **Legend:** one colour bar per colour level in use (area fill, boundary colour, water service area colour). Centred under the map, each named by its statistic only, with its scale (rank or log) and value range.
+- **Description:** stays under the map only, and is not included in exported SVGs.
+- **Annotations:**
+  - Each reads `category · short name: value with unit`, for example `Census · Median income: $85,200`, `Charges · Threshold: 300 L/day` or `Meters · Smart metering: yes`.
+  - Water services split into Meters and Charges.
+- **Territory labels:** *Show numbers* can be turned off. Annotations remain.
+- **Suburb outlines** (Export settings, *width (0: none)*): the width applies in both views and can be 0. Coloured boundaries scale with it.
+- **Radar charts export:**
+  - One radar per water service area (the territories shown), not per suburb.
+  - Each wedge is the area's own figure (territory figures, or the section-weighted mean of its suburbs), placed among the areas shown by the statistic's scale (rank, linear or log).
+  - Areas are labelled with their map numbers. The file has a title, subtitle and key, and no description.

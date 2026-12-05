@@ -239,7 +239,7 @@ function glyphs(box, px) {
     const [cx, cy] = centroid(s), tf = fac < 1 ? ` transform="translate(${cx},${-cy}) scale(${fac}) translate(${-cx},${cy})"` : "";
     if (MAPV.glyph === "radar") h += radarSVG(cx, cy, profile(s), axes.map((a, i) => norms[i](a[3](s))), fac, tip).replace("<path ", '<path style="pointer-events:none" ');
     else if (MAPV.glyph === "makeup") { const side = (16 + 30 * Math.sqrt((+s.LotSize || 0) / maxLot)) * px * Math.sqrt(fac); h += treemapSVG(cx - side / 2, -cy - side / 2, side, side, s, `${s.name}: median section ${fmt(s.LotSize)} m²`).replace("<rect ", '<rect style="pointer-events:none" '); }
-    else { const c = colourOf(val, cl), e2 = b2 ? b2(s) : null; if (c || fac < 1 || e2) h += `<path d="${pathD(s.geom)}"${tf} fill="${c || "var(--land)"}" fill-opacity=".9" stroke="${e2 || "#fff"}" stroke-width="${e2 ? 2.4 : fac < 1 ? 1.2 : 0.6}" vector-effect="non-scaling-stroke" style="pointer-events:none"/>`; }
+    else { const c = colourOf(val, cl), e2 = b2 ? b2(s) : null; if (c || fac < 1 || e2) h += `<path d="${pathD(s.geom)}"${tf} fill="${c || "var(--land)"}" fill-opacity=".9" stroke="${e2 || (typeof MSTYLE === "object" ? MSTYLE.stroke : "#fff")}" stroke-width="${(typeof MSTYLE === "object" ? +MSTYLE.strokeW : 1.5) * (e2 ? 1.6 : fac < 1 ? 0.8 : 0.4)}" vector-effect="non-scaling-stroke" style="pointer-events:none"/>`; }
   }
   return h;
 }
@@ -389,6 +389,7 @@ function legendHTML() {
       return `<button type="button" class="btn" data-mvlayer="${k}" aria-pressed="${on}" title="${esc(d)}" style="padding:1px 7px;font-size:12px;${on ? "border-color:var(--accent);background:var(--accent-soft)" : ""}">${on ? "✓ " : "+ "}${l}</button>`; }).join("")}</span>`, "Layers, combined")
     + row("Territories", seg("data-mvscope", MAPV.taScope, [["study", "This study's"], ["all", "All"]]));
   if (!geo && MAPV.layers.has("territories") && typeof MSTYLE === "object") set += row("Territory labels", `${seg("data-mvlabelmode", MSTYLE.labelFixed ? "same" : "scaled", [["scaled", "Scaled to area"], ["same", "Same size"]])}
+    <label class="small" style="display:block;margin-top:4px"><input type="checkbox" data-mvlabelnum ${MSTYLE.labelNum === false ? "" : "checked"}> Show numbers</label>
     <label class="small" style="display:block;margin-top:4px">Prefix <input type="text" data-mvlabelpfx value="${esc(MSTYLE.labelPrefix == null ? "T" : MSTYLE.labelPrefix)}" maxlength="12" style="width:70px"></label>
     <div class="muted" style="font-size:11px">Same size: the smallest label size (Export settings). Labels that don't fit go outside with a line.</div>`);
   if (geo) set += row("Suburb glyph", seg("data-mvglyph", MAPV.glyph, [["colour", "Colour"], ["radar", "Radar"], ["makeup", "Make-up"]]));

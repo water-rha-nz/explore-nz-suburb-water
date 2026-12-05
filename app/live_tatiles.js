@@ -189,9 +189,9 @@ function carto() {
         const ir = c.subcells.length ? [Math.min(...c.subcells.map((q) => q.r[0])), Math.min(...c.subcells.map((q) => q.r[1])), Math.max(...c.subcells.map((q) => q.r[0] + q.r[2])), Math.max(...c.subcells.map((q) => q.r[1] + q.r[3]))] : null, eps = c.s * 1e-6;
         let inner = "";
         for (const sc of c.subcells) { const v = C.f[3] ? C.f[3](sc.s) : null, e2 = edgeOn && f2() && f2()[3] ? col2(f2()[3](sc.s)) : null, [x, y, w, hh] = sc.r;
-          h += `<rect x="${x}" y="${y}" width="${w}" height="${hh}" fill="${areaFill(v)}" ${e2 ? `stroke="${e2}" stroke-width="${Math.max(1.5, MSTYLE.strokeW * 1.4)}" vector-effect="non-scaling-stroke"` : 'stroke="none"'}><title>Suburb: ${esc(val(v))}</title></rect>`;
+          h += `<rect x="${x}" y="${y}" width="${w}" height="${hh}" fill="${areaFill(v)}" ${e2 ? `stroke="${e2}" stroke-width="${MSTYLE.strokeW * 1.4}" vector-effect="non-scaling-stroke"` : 'stroke="none"'}><title>Suburb: ${esc(val(v))}</title></rect>`;
           if (edgeOn && !e2) { if (Math.abs(x - ir[0]) > eps) inner += `M${x},${y}V${y + hh}`; if (Math.abs(y - ir[1]) > eps) inner += `M${x},${y}H${x + w}`; } }
-        if (inner) h += `<path d="${inner}" fill="none" stroke="${MSTYLE.stroke}" stroke-width="${MSTYLE.strokeW * 0.4}" vector-effect="non-scaling-stroke" style="pointer-events:none"/>`; }
+        if (inner && +MSTYLE.strokeW > 0) h += `<path d="${inner}" fill="none" stroke="${MSTYLE.stroke}" stroke-width="${MSTYLE.strokeW * 0.4}" vector-effect="non-scaling-stroke" style="pointer-events:none"/>`; }
       else if (f3()) h += `<rect x="${c.r[0]}" y="${c.r[1]}" width="${c.r[2]}" height="${c.r[3]}" fill="${col3(c.v3)}" stroke="none"/>`;
       const bw = !showS && f3() ? Math.min(c.r[2], c.r[3]) * 0.14 : 0;
       if (showT || !showS) h += (!showS ? `<rect x="${c.r[0] + bw}" y="${c.r[1] + bw}" width="${c.r[2] - 2 * bw}" height="${c.r[3] - 2 * bw}" fill="${areaFill(c.v)}" stroke="none"><title>${esc(taName(c.rank))}: ${esc(val(c.v))} (${esc(C.f[1])})</title></rect>` : "")
@@ -213,7 +213,9 @@ function taLabel(c, C, minFs, showNum, annot) {
   const fs = MSTYLE.labelFixed ? minFs : Math.min(c.r[2], c.r[3]) * 0.2 * MSTYLE.labelSize, x = c.r[0] + c.r[2] / 2, y = c.r[1] + c.r[3] / 2;
   const css = `fill:${MSTYLE.labelColour};font-family:${MSTYLE.labelFont};pointer-events:auto;cursor:move`;
   const halo = `font-weight="600" paint-order="stroke" stroke="${MSTYLE.bg}" stroke-width="3"`, halo2 = `paint-order="stroke" stroke="${MSTYLE.bg}" stroke-width="3"`;
-  const notes = annot.map((f) => { const v = taValue(f, c.code, c.subs); return `${f[1].replace(/\s*\(.*\)\s*$/, "")}: ${finite(v) ? fmt(v, f[2]) : "–"}`; });
+  const notes = annot.map((f) => annText(f, taValue(f, c.code, c.subs)));
+  if (!showNum && !notes.length) return "";
+  if (MSTYLE.labelNum === false) showNum = false;   // numbers hidden (Territory labels)
   if (!showNum && !notes.length) return "";
   const num = taName(c.rank), POS = posGet(), moved = POS.lab[c.code];
   const block = (px, py, f0, f1, anchor, bg) => { const h = (showNum ? f0 : 0) + notes.length * f1 * 1.15; let yy = py - h / 2 + (showNum ? f0 / 2 : f1 * 0.6), out = "";
@@ -412,3 +414,17 @@ document.addEventListener("click", (e) => { const b = e.target && e.target.close
   MSTYLE.labelFixed = b.dataset.mvlabelmode === "same"; store.set("map-style", JSON.stringify(MSTYLE)); restyle(true); });
 document.addEventListener("change", (e) => { const t = e.target; if (!t || !t.matches || !t.matches("#mv-legend [data-mvlabelpfx]")) return;
   MSTYLE.labelPrefix = t.value.slice(0, 12); store.set("map-style", JSON.stringify(MSTYLE)); restyle(true); });
+// annotation text: category, a short name and the value with its unit, e.g. "Census · Median income: $85,200"
+const ANN_SHORT = { hh_size: "Household size", income: "Median income", owner: "Owner-occupied", separate: "Separate houses", bedrooms: "Bedrooms", density: "Titles per km²",
+  lot: "Median section", garden: "Median garden", pool: "Pools", rain: "Rainfall", tmean: "Temperature", et0: "ET₀", deficit: "Rain − ET₀",
+  m_cov: "Meter coverage", m_inst: "Meters installed", m_smart: "Smart metering", c_fixed: "Fixed charge", c_vol: "Volumetric charge", c_thr: "Threshold", c_volumetric: "Charged by volume" };
+const ANN_CAT = (f) => { const g = FILL_GROUP(f); return g === "Water services" ? (f[0].startsWith("m_") ? "Meters" : "Charges") : g.replace(/\s*\(.*\)$/, ""); };
+function annText(f, v) {
+  const unit = ((f[1].match(/\(([^)]*)\)\s*$/) || [])[1] || "").replace(/^mean,?\s*/, ""), name = ANN_SHORT[f[0]] || f[1].replace(/\s*\(.*\)\s*$/, "");
+  let val = "–";
+  if (finite(v)) { const n = fmt(v, f[2]);
+    if (/1 = yes/.test(unit)) val = v >= 0.5 ? "yes" : "no";
+    else if (unit === "$") val = "$" + n; else if (/^\$\//.test(unit)) val = "$" + n + unit.slice(1);
+    else if (unit === "%") val = n + "%"; else if (unit) val = `${n} ${unit}`; else val = n; }
+  return `${ANN_CAT(f)} · ${name}: ${val}`; }
+document.addEventListener("change", (e) => { const t = e.target; if (!t || !t.matches || !t.matches("#mv-legend [data-mvlabelnum]")) return; MSTYLE.labelNum = t.checked; store.set("map-style", JSON.stringify(MSTYLE)); restyle(true); });

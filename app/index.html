@@ -2784,7 +2784,7 @@ function glyphs(box, px) {
     const [cx, cy] = centroid(s), tf = fac < 1 ? ` transform="translate(${cx},${-cy}) scale(${fac}) translate(${-cx},${cy})"` : "";
     if (MAPV.glyph === "radar") h += radarSVG(cx, cy, profile(s), axes.map((a, i) => norms[i](a[3](s))), fac, tip).replace("<path ", '<path style="pointer-events:none" ');
     else if (MAPV.glyph === "makeup") { const side = (16 + 30 * Math.sqrt((+s.LotSize || 0) / maxLot)) * px * Math.sqrt(fac); h += treemapSVG(cx - side / 2, -cy - side / 2, side, side, s, `${s.name}: median section ${fmt(s.LotSize)} m²`).replace("<rect ", '<rect style="pointer-events:none" '); }
-    else { const c = colourOf(val, cl), e2 = b2 ? b2(s) : null; if (c || fac < 1 || e2) h += `<path d="${pathD(s.geom)}"${tf} fill="${c || "var(--land)"}" fill-opacity=".9" stroke="${e2 || "#fff"}" stroke-width="${e2 ? 2.4 : fac < 1 ? 1.2 : 0.6}" vector-effect="non-scaling-stroke" style="pointer-events:none"/>`; }
+    else { const c = colourOf(val, cl), e2 = b2 ? b2(s) : null; if (c || fac < 1 || e2) h += `<path d="${pathD(s.geom)}"${tf} fill="${c || "var(--land)"}" fill-opacity=".9" stroke="${e2 || (typeof MSTYLE === "object" ? MSTYLE.stroke : "#fff")}" stroke-width="${(typeof MSTYLE === "object" ? +MSTYLE.strokeW : 1.5) * (e2 ? 1.6 : fac < 1 ? 0.8 : 0.4)}" vector-effect="non-scaling-stroke" style="pointer-events:none"/>`; }
   }
   return h;
 }
@@ -2934,6 +2934,7 @@ function legendHTML() {
       return `<button type="button" class="btn" data-mvlayer="${k}" aria-pressed="${on}" title="${esc(d)}" style="padding:1px 7px;font-size:12px;${on ? "border-color:var(--accent);background:var(--accent-soft)" : ""}">${on ? "✓ " : "+ "}${l}</button>`; }).join("")}</span>`, "Layers, combined")
     + row("Territories", seg("data-mvscope", MAPV.taScope, [["study", "This study's"], ["all", "All"]]));
   if (!geo && MAPV.layers.has("territories") && typeof MSTYLE === "object") set += row("Territory labels", `${seg("data-mvlabelmode", MSTYLE.labelFixed ? "same" : "scaled", [["scaled", "Scaled to area"], ["same", "Same size"]])}
+    <label class="small" style="display:block;margin-top:4px"><input type="checkbox" data-mvlabelnum ${MSTYLE.labelNum === false ? "" : "checked"}> Show numbers</label>
     <label class="small" style="display:block;margin-top:4px">Prefix <input type="text" data-mvlabelpfx value="${esc(MSTYLE.labelPrefix == null ? "T" : MSTYLE.labelPrefix)}" maxlength="12" style="width:70px"></label>
     <div class="muted" style="font-size:11px">Same size: the smallest label size (Export settings). Labels that don't fit go outside with a line.</div>`);
   if (geo) set += row("Suburb glyph", seg("data-mvglyph", MAPV.glyph, [["colour", "Colour"], ["radar", "Radar"], ["makeup", "Make-up"]]));
@@ -6140,9 +6141,9 @@ function carto() {
         const ir = c.subcells.length ? [Math.min(...c.subcells.map((q) => q.r[0])), Math.min(...c.subcells.map((q) => q.r[1])), Math.max(...c.subcells.map((q) => q.r[0] + q.r[2])), Math.max(...c.subcells.map((q) => q.r[1] + q.r[3]))] : null, eps = c.s * 1e-6;
         let inner = "";
         for (const sc of c.subcells) { const v = C.f[3] ? C.f[3](sc.s) : null, e2 = edgeOn && f2() && f2()[3] ? col2(f2()[3](sc.s)) : null, [x, y, w, hh] = sc.r;
-          h += `<rect x="${x}" y="${y}" width="${w}" height="${hh}" fill="${areaFill(v)}" ${e2 ? `stroke="${e2}" stroke-width="${Math.max(1.5, MSTYLE.strokeW * 1.4)}" vector-effect="non-scaling-stroke"` : 'stroke="none"'}><title>Suburb: ${esc(val(v))}</title></rect>`;
+          h += `<rect x="${x}" y="${y}" width="${w}" height="${hh}" fill="${areaFill(v)}" ${e2 ? `stroke="${e2}" stroke-width="${MSTYLE.strokeW * 1.4}" vector-effect="non-scaling-stroke"` : 'stroke="none"'}><title>Suburb: ${esc(val(v))}</title></rect>`;
           if (edgeOn && !e2) { if (Math.abs(x - ir[0]) > eps) inner += `M${x},${y}V${y + hh}`; if (Math.abs(y - ir[1]) > eps) inner += `M${x},${y}H${x + w}`; } }
-        if (inner) h += `<path d="${inner}" fill="none" stroke="${MSTYLE.stroke}" stroke-width="${MSTYLE.strokeW * 0.4}" vector-effect="non-scaling-stroke" style="pointer-events:none"/>`; }
+        if (inner && +MSTYLE.strokeW > 0) h += `<path d="${inner}" fill="none" stroke="${MSTYLE.stroke}" stroke-width="${MSTYLE.strokeW * 0.4}" vector-effect="non-scaling-stroke" style="pointer-events:none"/>`; }
       else if (f3()) h += `<rect x="${c.r[0]}" y="${c.r[1]}" width="${c.r[2]}" height="${c.r[3]}" fill="${col3(c.v3)}" stroke="none"/>`;
       const bw = !showS && f3() ? Math.min(c.r[2], c.r[3]) * 0.14 : 0;
       if (showT || !showS) h += (!showS ? `<rect x="${c.r[0] + bw}" y="${c.r[1] + bw}" width="${c.r[2] - 2 * bw}" height="${c.r[3] - 2 * bw}" fill="${areaFill(c.v)}" stroke="none"><title>${esc(taName(c.rank))}: ${esc(val(c.v))} (${esc(C.f[1])})</title></rect>` : "")
@@ -6164,7 +6165,9 @@ function taLabel(c, C, minFs, showNum, annot) {
   const fs = MSTYLE.labelFixed ? minFs : Math.min(c.r[2], c.r[3]) * 0.2 * MSTYLE.labelSize, x = c.r[0] + c.r[2] / 2, y = c.r[1] + c.r[3] / 2;
   const css = `fill:${MSTYLE.labelColour};font-family:${MSTYLE.labelFont};pointer-events:auto;cursor:move`;
   const halo = `font-weight="600" paint-order="stroke" stroke="${MSTYLE.bg}" stroke-width="3"`, halo2 = `paint-order="stroke" stroke="${MSTYLE.bg}" stroke-width="3"`;
-  const notes = annot.map((f) => { const v = taValue(f, c.code, c.subs); return `${f[1].replace(/\s*\(.*\)\s*$/, "")}: ${finite(v) ? fmt(v, f[2]) : "–"}`; });
+  const notes = annot.map((f) => annText(f, taValue(f, c.code, c.subs)));
+  if (!showNum && !notes.length) return "";
+  if (MSTYLE.labelNum === false) showNum = false;   // numbers hidden (Territory labels)
   if (!showNum && !notes.length) return "";
   const num = taName(c.rank), POS = posGet(), moved = POS.lab[c.code];
   const block = (px, py, f0, f1, anchor, bg) => { const h = (showNum ? f0 : 0) + notes.length * f1 * 1.15; let yy = py - h / 2 + (showNum ? f0 / 2 : f1 * 0.6), out = "";
@@ -6363,6 +6366,20 @@ document.addEventListener("click", (e) => { const b = e.target && e.target.close
   MSTYLE.labelFixed = b.dataset.mvlabelmode === "same"; store.set("map-style", JSON.stringify(MSTYLE)); restyle(true); });
 document.addEventListener("change", (e) => { const t = e.target; if (!t || !t.matches || !t.matches("#mv-legend [data-mvlabelpfx]")) return;
   MSTYLE.labelPrefix = t.value.slice(0, 12); store.set("map-style", JSON.stringify(MSTYLE)); restyle(true); });
+// annotation text: category, a short name and the value with its unit, e.g. "Census · Median income: $85,200"
+const ANN_SHORT = { hh_size: "Household size", income: "Median income", owner: "Owner-occupied", separate: "Separate houses", bedrooms: "Bedrooms", density: "Titles per km²",
+  lot: "Median section", garden: "Median garden", pool: "Pools", rain: "Rainfall", tmean: "Temperature", et0: "ET₀", deficit: "Rain − ET₀",
+  m_cov: "Meter coverage", m_inst: "Meters installed", m_smart: "Smart metering", c_fixed: "Fixed charge", c_vol: "Volumetric charge", c_thr: "Threshold", c_volumetric: "Charged by volume" };
+const ANN_CAT = (f) => { const g = FILL_GROUP(f); return g === "Water services" ? (f[0].startsWith("m_") ? "Meters" : "Charges") : g.replace(/\s*\(.*\)$/, ""); };
+function annText(f, v) {
+  const unit = ((f[1].match(/\(([^)]*)\)\s*$/) || [])[1] || "").replace(/^mean,?\s*/, ""), name = ANN_SHORT[f[0]] || f[1].replace(/\s*\(.*\)\s*$/, "");
+  let val = "–";
+  if (finite(v)) { const n = fmt(v, f[2]);
+    if (/1 = yes/.test(unit)) val = v >= 0.5 ? "yes" : "no";
+    else if (unit === "$") val = "$" + n; else if (/^\$\//.test(unit)) val = "$" + n + unit.slice(1);
+    else if (unit === "%") val = n + "%"; else if (unit) val = `${n} ${unit}`; else val = n; }
+  return `${ANN_CAT(f)} · ${name}: ${val}`; }
+document.addEventListener("change", (e) => { const t = e.target; if (!t || !t.matches || !t.matches("#mv-legend [data-mvlabelnum]")) return; MSTYLE.labelNum = t.checked; store.set("map-style", JSON.stringify(MSTYLE)); restyle(true); });
 
 // ---------------------------------------------------------------- data map: style settings and SVG export (docs/SPEC.md section 65)
 // "Export SVG…" on the map toolbar opens the settings: fonts and sizes per field (title, subtitle, legend, territory labels,
@@ -6400,7 +6417,7 @@ let exportDialogHTML = function () {
         ${msField("labelFont", "Area label font", "font")}${msField("labelSize", "Label size ×", "num", 'min="0.2" max="4" step="0.1"')}${msField("minLabel", "Smallest label × (smaller areas: label outside, with a line)", "num", 'min="0.2" max="4" step="0.1"')}${msField("labelColour", "Label colour", "colour")}
         ${msField("islandLabelSize", "Island label size ×", "num", 'min="0.2" max="4" step="0.1"')}${msField("islandLabelColour", "Island label colour", "colour")}
         ${msField("legendFont", "Legend font", "font")}${msField("legendSize", "Legend size", "num", 'min="6" max="48"')}${msField("legend", "Include legend", "check")}</div>
-      <div><b class="small">Colours and lines</b><div>${msField("bg", "Background", "colour")}${msField("stroke", "Area edges", "colour")}${msField("strokeW", "width", "num", 'min="0" max="10" step="0.1"')}</div>
+      <div><b class="small">Colours and lines</b><div>${msField("bg", "Background", "colour")}${msField("stroke", "Suburb outlines", "colour")}${msField("strokeW", "width (0: none)", "num", 'min="0" max="10" step="0.1"')}</div>
         <div>${msField("taStroke", "Territory outlines", "colour")}${msField("taStrokeW", "width", "num", 'min="0" max="10" step="0.1"')}</div>
         <div>${msField("island", "Island outlines", "colour")}${msField("islandW", "width", "num", 'min="0" max="10" step="0.1"')}</div>
         <label class="small" style="display:block;margin-top:4px">Colour ramp <select data-ms="ramp"><option value="default" ${MSTYLE.ramp === "default" ? "selected" : ""}>Default blue</option><option value="custom" ${MSTYLE.ramp === "custom" ? "selected" : ""}>Custom (from → to)</option></select></label>
@@ -6413,7 +6430,7 @@ let exportDialogHTML = function () {
     <div class="row" style="gap:6px;margin-top:10px;position:sticky;bottom:0;background:var(--panel);padding:6px 0"><button class="btn primary" type="button" data-msdownload>Download SVG</button><button class="btn" type="button" data-msreset>Reset settings</button></div></div>`;
 };
 const MSP = { open: false };
-function openExport() { MSP.open = true; msPanel(true); const m = $("#datamap"); if (m && m.scrollIntoView) m.scrollIntoView({ block: "start", behavior: "smooth" }); }
+function openExport() { MSP.open = true; msPanel(true); setTimeout(() => { try { drawDecor(); } catch (_) {} }, 0); const m = $("#datamap"); if (m && m.scrollIntoView) m.scrollIntoView({ block: "start", behavior: "smooth" }); }
 function msPanel(force) { const el = $("#mv-legend"); if (!el) return; if (!force && el.querySelector("#ms-panel")) return; el.innerHTML = exportDialogHTML(); }
 // while the panel is open the legend column shows it (and isn't re-rendered under the cursor while settings change)
 { const f = legendHTML; legendHTML = function () { if (MSP.open) return msPanel(false); return f(); }; }
@@ -6423,46 +6440,58 @@ for (const ev of ["input", "change"]) document.addEventListener(ev, (e) => { con
   const v = t.type === "checkbox" ? t.checked : t.type === "number" ? (t.value === "" ? "" : +t.value) : t.value; if (MSTYLE[k] === v) return; MSTYLE[k] = v; msSave(); });
 document.addEventListener("click", (e) => { const t = e.target; if (!t || !t.closest) return;
   if (t.closest("[data-msopen]")) { e.preventDefault(); return openExport(); }
-  if (t.closest("[data-msclose]")) { MSP.open = false; MCROP.edit = false; drawCrop(); legendHTML(); return; }
+  if (t.closest("[data-msclose]")) { MSP.open = false; MCROP.edit = false; drawCrop(); drawDecor(); legendHTML(); return; }
   if (t.closest("[data-msreset]")) { const crop = MSTYLE.crop; for (const k of Object.keys(MSTYLE)) delete MSTYLE[k]; Object.assign(MSTYLE, MSTYLE_DEFAULT); if (crop) MSTYLE.crop = crop; msSave(); msPanel(true); return; }
   if (t.closest("[data-msdownload]")) { try { downloadSVG(); } catch (err) { toastMsg("Export failed: " + err.message); } } });
 // toolbar button
 { const f = drawDataMap; drawDataMap = async function () { await f(); const row = $("#mv-map .zmap > .row"); if (row && !row.querySelector("[data-msopen]")) row.insertAdjacentHTML("beforeend", `<button class="btn" type="button" data-msopen title="Export this view as an SVG file, with fonts, colours and spacing settings">Export SVG…</button>`); }; }
 // the file: the current view, CSS variables resolved, interaction removed, with title, subtitle and legend bands
+// title, subtitle and legend for an export of box b (map units) at W px wide: drawn as scaled text (browsers cap font sizes in
+// map units), the legend centred under the map, one colour bar per colour level in use. Returns the space they take above and
+// below the box and their markup; the same markup previews on the map while Export settings is open.
+function exportDecor(b, W) {
+  const u = b[2] / W, tf = MSTYLE.titleFont, lf = MSTYLE.legendFont, col = MSTYLE.titleColour;
+  const T = (x, y, px, txt, extra, css) => svgText(x, y, px * u, txt, extra || "", `fill:${col};font-family:${tf};${css || ""}`).replace("pointer-events:none;", "");
+  const L = (x, y, px, txt, extra, css) => svgText(x, y, px * u, txt, extra || "", `fill:${col};font-family:${lf};${css || ""}`).replace("pointer-events:none;", "");
+  const ts = +MSTYLE.titleSize || 28, ss = +MSTYLE.subtitleSize || 15, ls = +MSTYLE.legendSize || 13;
+  let head = "", y = b[1], top = 0;
+  if (MSTYLE.title || MSTYLE.subtitle) { top = 12 + (MSTYLE.title ? ts * 1.3 : 0) + (MSTYLE.subtitle ? ss * 1.4 : 0) + 8; let yy = b[1] - top * u + 12 * u;
+    if (MSTYLE.title) { yy += ts * u; head += T(b[0] + 16 * u, yy, ts, MSTYLE.title, 'font-weight="700"'); yy += ts * 0.3 * u; }
+    if (MSTYLE.subtitle) { yy += ss * 1.1 * u; head += T(b[0] + 16 * u, yy, ss, MSTYLE.subtitle, 'fill-opacity=".8"'); } }
+  const bars = [];
+  if (MSTYLE.legend) for (const [lv, stops] of [["fill", null], ["edge", ORANGE], ["wsa", GREEN]]) { const L0 = LV(lv), k = L0 && L0.get(), f = k && statOf(k); if (!f) continue;
+    const vals = allSubs().map(({ s }) => f[3](s)).filter(finite).sort((p, q) => p - q), sc = scaleFor(f);
+    bars.push({ f, stops: stops || (f[5] ? DIV : RAMP), lo: vals[0], hi: vals[vals.length - 1], mode: sc ? (sc.rank ? " (by rank)" : sc.log ? " (log)" : "") : "" }); }
+  let leg = "", bottom = 0;
+  if (bars.length) { const bw = Math.min(260, (W - 32) / bars.length - 24), gap = 28, tot = bars.length * bw + (bars.length - 1) * gap, x0 = b[0] + ((W - tot) / 2) * u, y0 = b[1] + b[3] + 12 * u;
+    bottom = 12 + ls * 4.2 + 8;
+    bars.forEach((r, i) => { const x = x0 + i * (bw + gap) * u, id = "mslg" + i;
+      leg += `<defs><linearGradient id="${id}">${r.stops.map((c, j) => `<stop offset="${j / (r.stops.length - 1)}" stop-color="${c}"/>`).join("")}</linearGradient></defs>`
+        + L(x + bw * u / 2, y0 + ls * u, ls, r.f[1] + r.mode, 'text-anchor="middle"')
+        + `<rect x="${x}" y="${y0 + ls * 1.5 * u}" width="${bw * u}" height="${ls * u}" fill="url(#${id})"/>`
+        + (finite(r.lo) ? L(x, y0 + ls * 3.6 * u, ls * 0.9, fmt(r.lo, r.f[2])) + L(x + bw * u, y0 + ls * 3.6 * u, ls * 0.9, fmt(r.hi, r.f[2]), 'text-anchor="end"') : ""); }); }
+  return { top, bottom, head, leg, u };
+}
 let downloadSVG = function () {
   const src = $("#mv-map svg"); if (!src) throw new Error("no map to export");
-  const vb = src.getAttribute("viewBox").split(/[ ,]+/).map(Number), W = +MSTYLE.width || 1600, u = vb[2] / W;   // map units per px
-  const hasT = !!(MSTYLE.title || MSTYLE.subtitle), top = hasT ? ((MSTYLE.title ? +MSTYLE.titleSize * 1.5 : 0) + (MSTYLE.subtitle ? +MSTYLE.subtitleSize * 1.5 : 0) + 16) * u : 0;
-  const f = fillOf(MAPV.fill), legendOn = MSTYLE.legend && f[3], legendH = legendOn ? (+MSTYLE.legendSize * 4 + 20) * u : 0;
-  const vb2 = [vb[0], vb[1] - top, vb[2], vb[3] + top + legendH], H = Math.round(W * vb2[3] / vb2[2]);
-  const c = src.cloneNode(true); c.removeAttribute("style"); c.removeAttribute("role"); c.querySelectorAll("title,[data-zoom]").forEach((n) => n.remove());
+  const vb = src.getAttribute("viewBox").split(/[ ,]+/).map(Number), W = +MSTYLE.width || 1600, D = exportDecor(vb, W), u = D.u;
+  const vb2 = [vb[0], vb[1] - D.top * u, vb[2], vb[3] + (D.top + D.bottom) * u], H = Math.round(W * vb2[3] / vb2[2]);
+  const c = src.cloneNode(true); c.removeAttribute("style"); c.removeAttribute("role"); c.querySelectorAll("title,[data-zoom],#ms-decor,#ms-crop").forEach((n) => n.remove());
   for (const n of c.querySelectorAll("*")) { for (const a of [...n.attributes]) if (/^data-|^aria-/.test(a.name)) n.removeAttribute(a.name); if (n.style) { n.style.cursor = ""; n.style.pointerEvents = ""; } }
-  let h = `<rect x="${vb2[0]}" y="${vb2[1]}" width="${vb2[2]}" height="${vb2[3]}" fill="${MSTYLE.bg}"/>`;
-  let y = vb[1] - top + 10 * u;
-  if (MSTYLE.title) { y += +MSTYLE.titleSize * u; h += `<text x="${vb[0] + 16 * u}" y="${y}" font-family="${esc(MSTYLE.titleFont)}" font-size="${+MSTYLE.titleSize * u}" font-weight="700" fill="${MSTYLE.titleColour}">${esc(MSTYLE.title)}</text>`; y += +MSTYLE.titleSize * 0.5 * u; }
-  if (MSTYLE.subtitle) { y += +MSTYLE.subtitleSize * u; h += `<text x="${vb[0] + 16 * u}" y="${y}" font-family="${esc(MSTYLE.titleFont)}" font-size="${+MSTYLE.subtitleSize * u}" fill="${MSTYLE.titleColour}" fill-opacity=".8">${esc(MSTYLE.subtitle)}</text>`; }
-  let leg = "";
-  if (legendOn) { const sc = scaleFor(f), vals = allSubs().map(({ s }) => f[3](s)).filter(finite).sort((a, b) => a - b), lo = vals[0], hi = vals[vals.length - 1], fs = +MSTYLE.legendSize * u;
-    const x0 = vb[0] + 16 * u, y0 = vb[1] + vb[3] + 10 * u, bw = (MAPV.fill2 || MAPV.fill3) ? Math.min(vb[2] * 0.28, 240 * u) : Math.min(vb[2] * 0.5, 360 * u), stops = f[5] ? DIV : RAMP;
-    leg = `<defs><linearGradient id="mslg">${stops.map((col, i) => `<stop offset="${i / (stops.length - 1)}" stop-color="${col}"/>`).join("")}</linearGradient></defs>`
-      + `<text x="${x0}" y="${y0 + fs}" font-family="${esc(MSTYLE.legendFont)}" font-size="${fs}" fill="${MSTYLE.titleColour}">${esc(f[1])}${MAPV.stretch === "rank" ? " (by rank)" : ""}</text>`
-      + `<rect x="${x0}" y="${y0 + fs * 1.5}" width="${bw}" height="${fs}" fill="url(#mslg)"/>`
-      + (sc && finite(lo) ? `<text x="${x0}" y="${y0 + fs * 3.6}" font-family="${esc(MSTYLE.legendFont)}" font-size="${fs * 0.9}" fill="${MSTYLE.titleColour}">${esc(fmt(lo, f[2]))}</text><text x="${x0 + bw}" y="${y0 + fs * 3.6}" text-anchor="end" font-family="${esc(MSTYLE.legendFont)}" font-size="${fs * 0.9}" fill="${MSTYLE.titleColour}">${esc(fmt(hi, f[2]))}</text>` : ""); }
-  for (const [ff, stops, label, row] of [[typeof f2 === "function" ? f2() : null, typeof ORANGE !== "undefined" ? ORANGE : [], "Boundaries", 1], [typeof f3 === "function" ? f3() : null, typeof GREEN !== "undefined" ? GREEN : [], "Water service areas", 2]]) {
-    if (!legendOn || !ff || !ff[3]) continue; const fs = +MSTYLE.legendSize * u, x0 = vb[0] + 16 * u + row * Math.min(vb[2] * 0.33, 300 * u), y0 = vb[1] + vb[3] + 10 * u, bw = Math.min(vb[2] * 0.28, 240 * u), id = "mslg" + row;
-    const vals = allSubs().map(({ s }) => ff[3](s)).filter(finite).sort((a, b) => a - b);
-    leg += `<defs><linearGradient id="${id}">${stops.map((col, i) => `<stop offset="${i / (stops.length - 1)}" stop-color="${col}"/>`).join("")}</linearGradient></defs>`
-      + `<text x="${x0}" y="${y0 + fs}" font-family="${esc(MSTYLE.legendFont)}" font-size="${fs}" fill="${MSTYLE.titleColour}">${esc(label)}: ${esc(ff[1])}</text><rect x="${x0}" y="${y0 + fs * 1.5}" width="${bw}" height="${fs}" fill="url(#${id})"/>`
-      + (vals.length ? `<text x="${x0}" y="${y0 + fs * 3.6}" font-family="${esc(MSTYLE.legendFont)}" font-size="${fs * 0.9}" fill="${MSTYLE.titleColour}">${esc(fmt(vals[0], ff[2]))}</text><text x="${x0 + bw}" y="${y0 + fs * 3.6}" text-anchor="end" font-family="${esc(MSTYLE.legendFont)}" font-size="${fs * 0.9}" fill="${MSTYLE.titleColour}">${esc(fmt(vals[vals.length - 1], ff[2]))}</text>` : ""); }
-  const inner = c.innerHTML;
-  let out = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb2.join(" ")}" width="${W}" height="${H}" font-family="${esc(MSTYLE.labelFont)}">${h}${inner}${leg}</svg>`;
-  // CSS variables are not available outside the page: resolve them
-  const cs = getComputedStyle(document.documentElement);
+  let out = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb2.join(" ")}" width="${W}" height="${H}" font-family="${esc(MSTYLE.labelFont)}"><rect x="${vb2[0]}" y="${vb2[1]}" width="${vb2[2]}" height="${vb2[3]}" fill="${MSTYLE.bg}"/>${D.head}${c.innerHTML}${D.leg}</svg>`;
+  const cs = getComputedStyle(document.documentElement);   // CSS variables are not available outside the page: resolve them
   out = out.replace(/var\((--[a-z0-9-]+)\)/gi, (m, v) => cs.getPropertyValue(v).trim() || "#888888");
   const blob = new Blob([out], { type: "image/svg+xml" }), a = document.createElement("a");
   a.href = URL.createObjectURL(blob); a.download = `nz-water-map-${MAPV.fill}-${new Date().toISOString().slice(0, 10)}.svg`; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000); toastMsg("SVG exported");
 };
+// preview while Export settings is open: title above and legend below the crop area (or inside the view's edges)
+function drawDecor() { const svg = $("#mv-map svg"); if (!svg) return; let g = svg.querySelector("#ms-decor");
+  if (!MSP.open) { if (g) g.remove(); return; }
+  if (!g) { g = document.createElementNS("http://www.w3.org/2000/svg", "g"); g.id = "ms-decor"; g.style.pointerEvents = "none"; } svg.appendChild(g);
+  const W = +MSTYLE.width || 1600, crop = cropNow(); let b = crop ? crop.slice() : vbOf(svg).slice(); let D = exportDecor(b, W);
+  if (!crop) { b = [b[0], b[1] + D.top * D.u, b[2], b[3] - (D.top + D.bottom) * D.u]; D = exportDecor(b, W); }
+  g.innerHTML = D.head + D.leg; }
 // ---- crop area: placed on the map from the export settings (draw by dragging; drag inside it to move); the export uses it
 const MCROP = { edit: false, drag: null };
 const cropNow = () => MSTYLE.crop && MSTYLE.crop.layout === MAPV.layout ? MSTYLE.crop.box : null;
@@ -6475,7 +6504,7 @@ function drawCrop() { const svg = $("#mv-map svg"); if (!svg) return; let g = sv
     + `<rect x="${b[0]}" y="${b[1]}" width="${b[2]}" height="${b[3]}" fill="transparent" stroke="#e34948" stroke-width="2" stroke-dasharray="6 4" vector-effect="non-scaling-stroke" style="cursor:${MCROP.edit ? "move" : "default"}"/>` : "";
   let bar = $("#ms-cropbar"); if (MCROP.edit && !bar) { $("#mv-map").insertAdjacentHTML("afterbegin", `<div id="ms-cropbar" class="row small" style="position:absolute;left:8px;top:8px;z-index:3;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px 8px"><span>Drag to draw the export area; drag inside it to move it.</span><button class="btn primary" type="button" data-mscropdone style="padding:0 8px">Done</button></div>`); $("#mv-map").style.position = "relative"; }
   if (!MCROP.edit && bar) bar.remove(); }
-{ const f = dynLayers; dynLayers = function (svg, box) { f(svg, box); drawCrop();
+{ const f = dynLayers; dynLayers = function (svg, box) { f(svg, box); drawCrop(); try { drawDecor(); } catch (_) {}
     if (svg && svg.isConnected) { svg.setAttribute("font-family", MSTYLE.labelFont); svg.style.background = MSTYLE.bg; } }; }
 document.addEventListener("pointerdown", (e) => { if (!MCROP.edit || e.button !== 0) return; const svg = e.target.closest && e.target.closest("#mv-map svg"); if (!svg) return;
   e.stopPropagation(); e.preventDefault(); const p = svgXY(svg, e), b = cropNow();
@@ -6536,44 +6565,38 @@ document.addEventListener("change", (e) => { if (!e.target || e.target.id !== "m
 document.addEventListener("click", (e) => { if (e.target && e.target.closest && e.target.closest("[data-msfootauto]")) { MSTYLE.footnote = ""; store.set("map-style", JSON.stringify(MSTYLE)); drawFoot(); } });
 // wrap text to lines of about n characters
 const wrapText = (t, n) => { const out = []; let line = ""; for (const w of t.split(/\s+/)) { if ((line + " " + w).trim().length > n && line) { out.push(line); line = w; } else line = (line + " " + w).trim(); } if (line) out.push(line); return out; };
-// the export gets the description at its foot
-{ const f = downloadSVG; downloadSVG = function () {
-    const _blob = window.Blob; window.Blob = function (parts, opts) { try { if (opts && opts.type === "image/svg+xml" && MSTYLE.footOn !== false) {
-        let svg = parts.join(""); const m = svg.match(/viewBox="([^"]+)" width="(\d+)" height="(\d+)"/); if (m) { const vb = m[1].split(" ").map(Number), W = +m[2], u = vb[2] / W, fs = +MSTYLE.legendSize * 0.85 * u;
-          const lines = wrapText(footnote(), Math.max(40, Math.floor(W / (+MSTYLE.legendSize * 0.85 * 0.52)))), add = (lines.length * 1.35 + 1.2) * fs, y0 = vb[1] + vb[3] + fs * 0.6;
-          const txt = lines.map((l, i) => `<text x="${vb[0] + 16 * u}" y="${y0 + (i + 1) * fs * 1.35}" font-family="${esc(MSTYLE.legendFont)}" font-size="${fs}" fill="${MSTYLE.titleColour}" fill-opacity=".75">${esc(l)}</text>`).join("");
-          const vb2 = [vb[0], vb[1], vb[2], vb[3] + add], H = Math.round(W * vb2[3] / vb2[2]);
-          svg = svg.replace(m[0], `viewBox="${vb2.join(" ")}" width="${W}" height="${H}"`).replace(/(<svg[^>]*>)(<rect [^>]*?)height="[^"]+"/, `$1$2height="${vb2[3]}"`).replace(/<\/svg>\s*$/, txt + "</svg>"); parts = [svg]; } } } catch (_) {}
-      return new _blob(parts, opts); };
-    try { f(); } finally { window.Blob = _blob; } }; }
-// ---- radar charts as their own SVG: one radar per suburb (those in view on the map, else all shown), for the radar wedges'
-// statistics, with the key and the description
-function downloadRadarSVG() {
+// ---- radar charts as their own SVG: one radar per water service area (territory), for the radar wedges' statistics, each the
+// area's own figure (territory figures, or the section-weighted mean of its suburbs), placed on the same scale among the areas
+// (rank or value, as each statistic is set); areas unnamed, numbered as on the map
+async function downloadRadarSVG() {
   const axes = MAPV.axes.map(fillOf).filter((x) => x[3]).slice(0, 6); if (!axes.length) throw new Error("choose radar wedges first (Suburb glyph → Radar)");
-  const norms = axes.map(normaliser), svgEl = $("#mv-map svg"), vb = svgEl && MAPV.layout !== "carto" ? vbOf(svgEl) : null;
-  let subs = allSubs().filter(({ s }) => typeof resident !== "function" || resident(s));
-  if (vb) { const inView = subs.filter(({ s }) => { const [x, y] = centroid(s); return x >= vb[0] && x <= vb[0] + vb[2] && -y >= vb[1] && -y <= vb[1] + vb[3]; }); if (inView.length) subs = inView; }
-  subs = subs.slice().sort((a, b) => String(a.s.name).localeCompare(String(b.s.name))).slice(0, 400);
-  const CELL = 150, R = 52, cols = Math.max(1, Math.min(8, Math.ceil(Math.sqrt(subs.length * 1.4)))), W = cols * CELL + 32, lf = +MSTYLE.legendSize || 13;
-  const hasT = !!MSTYLE.title, top = 16 + (hasT ? +MSTYLE.titleSize * 1.5 : 0) + (axes.length + 1) * lf * 1.5 + 12, rows = Math.ceil(subs.length / cols);
-  const lines = wrapText((MSTYLE.footnote || "").trim() || autoFootnote(true), Math.floor(W / (lf * 0.85 * 0.52))), H = top + rows * CELL + 16 + lines.length * lf * 1.2 + 10;
-  let h = `<rect x="0" y="0" width="${W}" height="${H}" fill="${MSTYLE.bg}"/>`; let y = 16;
-  if (hasT) { y += +MSTYLE.titleSize; h += `<text x="16" y="${y}" font-family="${esc(MSTYLE.titleFont)}" font-size="${MSTYLE.titleSize}" font-weight="700" fill="${MSTYLE.titleColour}">${esc(MSTYLE.title)}</text>`; y += +MSTYLE.titleSize * 0.5; }
-  axes.forEach((a, i) => { y += lf * 1.5; h += `<rect x="16" y="${y - lf * 0.85}" width="${lf}" height="${lf}" fill="${AXIS_COL[i]}"/><text x="${22 + lf}" y="${y}" font-family="${esc(MSTYLE.legendFont)}" font-size="${lf}" fill="${MSTYLE.titleColour}">${esc(a[1])}</text>`; });
-  y += lf * 1.4; h += `<text x="16" y="${y}" font-family="${esc(MSTYLE.legendFont)}" font-size="${lf * 0.85}" fill="${MSTYLE.titleColour}" fill-opacity=".75">Wedges clockwise from the top, in this order.</text>`;
-  const prof = Array(72).fill(R);
-  subs.forEach(({ s }, i) => { const cx = 16 + (i % cols) * CELL + CELL / 2, cy = top + Math.floor(i / cols) * CELL + CELL / 2 - 8;
-    h += radarSVG(cx, -cy, prof, axes.map((a, j) => norms[j](a[3](s))), 1, s.name).replace(/vector-effect="non-scaling-stroke"/g, "")
-      + `<text x="${cx}" y="${cy + R + 18}" text-anchor="middle" font-family="${esc(MSTYLE.labelFont)}" font-size="11" fill="${MSTYLE.labelColour}">${esc(s.name)}</text>`; });
-  lines.forEach((l, i) => { h += `<text x="16" y="${top + rows * CELL + 16 + (i + 1) * lf * 1.2}" font-family="${esc(MSTYLE.legendFont)}" font-size="${lf * 0.85}" fill="${MSTYLE.titleColour}" fill-opacity=".75">${esc(l)}</text>`; });
-  let out = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${Math.round(H)}">${h}</svg>`;
+  if (!BATCH.tas) BATCH.tas = await q(sb.rpc("ta_outlines", { p_tol: 200 }));
+  const cells = carto().cells.filter((c) => c.subs.length || axes.some((a) => finite(taValue(a, c.code, c.subs)))).sort((p, q) => p.rank - q.rank);
+  if (!cells.length) throw new Error("no water service areas with data");
+  const vals = cells.map((c) => axes.map((a) => { const v = taValue(a, c.code, c.subs); return finite(v) ? v : null; }));
+  const norm = axes.map((a, j) => { const v = vals.map((r) => r[j]).filter((x) => x != null).sort((p, q) => p - q); if (!v.length) return () => null;
+    const mode = (MAPV.scaleOf || {})[a[0]] || (MAPV.stretch === "rank" ? "rank" : "linear"), lo = v[0], hi = v[v.length - 1];
+    if (mode === "rank") return (x) => x == null ? null : v.length < 2 ? 0.5 : v.filter((y) => y < x).length / (v.length - 1);
+    if (mode === "log") { const sh = lo <= 0 ? 1 - lo : 0, g = (x) => Math.log(x + sh); return (x) => x == null ? null : hi > lo ? (g(x) - g(lo)) / (g(hi) - g(lo)) : 0.5; }
+    return (x) => x == null ? null : hi > lo ? (x - lo) / (hi - lo) : 0.5; });
+  const CELL = 170, R = 60, cols = Math.max(1, Math.min(6, Math.ceil(Math.sqrt(cells.length * 1.3)))), W = Math.max(560, cols * CELL + 32), lf = +MSTYLE.legendSize || 13, tsz = +MSTYLE.titleSize || 28, ssz = +MSTYLE.subtitleSize || 15;
+  let h = "", y = 16;
+  if (MSTYLE.title) { y += tsz; h += `<text x="16" y="${y}" font-family="${esc(MSTYLE.titleFont)}" font-size="${tsz}" font-weight="700" fill="${MSTYLE.titleColour}">${esc(MSTYLE.title)}</text>`; y += tsz * 0.3; }
+  if (MSTYLE.subtitle) { y += ssz * 1.2; h += `<text x="16" y="${y}" font-family="${esc(MSTYLE.titleFont)}" font-size="${ssz}" fill="${MSTYLE.titleColour}" fill-opacity=".8">${esc(MSTYLE.subtitle)}</text>`; }
+  y += 8; axes.forEach((a, i) => { y += lf * 1.5; h += `<rect x="16" y="${y - lf * 0.85}" width="${lf}" height="${lf}" fill="${AXIS_COL[i]}"/><text x="${22 + lf}" y="${y}" font-family="${esc(MSTYLE.legendFont)}" font-size="${lf}" fill="${MSTYLE.titleColour}">${esc(a[1])}</text>`; });
+  for (const l of wrapText("Wedges clockwise from the top, in this order; reach shows each water service area's position among those shown.", Math.floor((W - 32) / (lf * 0.85 * 0.58)))) { y += lf * 1.2; h += `<text x="16" y="${y}" font-family="${esc(MSTYLE.legendFont)}" font-size="${lf * 0.85}" fill="${MSTYLE.titleColour}" fill-opacity=".75">${esc(l)}</text>`; }
+  const x0 = 16 + (W - 32 - cols * CELL) / 2, top = y + 16, rows = Math.ceil(cells.length / cols), H = top + rows * CELL + 12, prof = Array(72).fill(R);
+  cells.forEach((c, i) => { const cx = x0 + (i % cols) * CELL + CELL / 2, cy = top + Math.floor(i / cols) * CELL + CELL / 2 - 10;
+    h += radarSVG(cx, -cy, prof, norm.map((n, j) => n(vals[i][j])), 1, "").replace(/vector-effect="non-scaling-stroke"/g, "")
+      + `<text x="${cx}" y="${cy + R + 20}" text-anchor="middle" font-family="${esc(MSTYLE.labelFont)}" font-size="${lf}" font-weight="600" fill="${MSTYLE.labelColour}">${esc(taName(c.rank))}</text>`; });
+  let out = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${Math.round(H)}">${`<rect x="0" y="0" width="${W}" height="${H}" fill="${MSTYLE.bg}"/>`}${h}</svg>`;
   const cs = getComputedStyle(document.documentElement); out = out.replace(/var\((--[a-z0-9-]+)\)/gi, (m, v) => cs.getPropertyValue(v).trim() || "#888888");
   const blob = new Blob([out], { type: "image/svg+xml" }), a = document.createElement("a");
   a.href = URL.createObjectURL(blob); a.download = `nz-water-radars-${new Date().toISOString().slice(0, 10)}.svg`; document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000); toastMsg(`Radar charts exported (${subs.length} suburbs)`); return out; }
-{ const f = exportDialogHTML; exportDialogHTML = function () { return f().replace("<button class=\"btn\" type=\"button\" data-msreset>", `<button class="btn" type="button" data-msradar title="One radar chart per suburb (those in view on the map), for the radar wedges' statistics">Download radar charts (SVG)</button><button class="btn" type="button" data-msreset>`)
-    .replace('<b class="small" style="display:block;margin-top:8px">File</b>', `<label class="small" style="display:block;margin-top:8px"><input type="checkbox" data-ms="footOn" ${MSTYLE.footOn !== false ? "checked" : ""}> Include the description (under the map) at the foot</label><b class="small" style="display:block;margin-top:8px">File</b>`); }; }
-document.addEventListener("click", (e) => { if (e.target && e.target.closest && e.target.closest("[data-msradar]")) { try { downloadRadarSVG(); } catch (err) { toastMsg("Export failed: " + err.message); } } });
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000); toastMsg(`Radar charts exported (${cells.length} water service areas)`); return out; }
+{ const f = exportDialogHTML; exportDialogHTML = function () { return f().replace("<button class=\"btn\" type=\"button\" data-msreset>", `<button class="btn" type="button" data-msradar title="One radar chart per water service area (the territories shown), for the radar wedges' statistics">Download radar charts (SVG)</button><button class="btn" type="button" data-msreset>`)
+    ; }; }
+document.addEventListener("click", (e) => { if (e.target && e.target.closest && e.target.closest("[data-msradar]")) downloadRadarSVG().catch((err) => toastMsg("Export failed: " + err.message)); });
 
 </script>
 </body>
