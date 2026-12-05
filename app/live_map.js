@@ -373,9 +373,8 @@ function legendHTML() {
   const el = $("#mv-legend"); if (!el) return;
   const subs = allSubs(), years = [...new Set(subs.flatMap(({ s }) => Object.keys(s.census || {})))].sort();
   const allGroups = ["Census", "Property (LINZ)", "Imagery", "Climate", "Water services"], groups = allGroups.filter((g) => MAPV.cats.has(g)), f = fillOf(MAPV.fill);
-  const LAYOUTS = [["geo", "Map", "Suburbs on the map (GIS outlines and places)"], ["tiles", "Suburb tiles", "No map: one square per suburb, sized by the statistic chosen below"],
-    ["territory", "Territory tiles", "No map, nothing identifiable: one anonymous square per territory, ordered by value and sized by its water service"]];
-  let h = `${hd("Layout")}<div style="display:grid;grid-template-columns:1fr;gap:3px">${LAYOUTS.map(([k, l, d]) => `<button type="button" class="btn" data-mvlayout="${k}" aria-pressed="${k === MAPV.layout}" style="text-align:left;padding:3px 8px;${k === MAPV.layout ? "border-color:var(--accent);background:var(--accent-soft)" : ""}"><b>${l}</b><br><span class="muted" style="font-size:11px">${d}</span></button>`).join("")}</div>
+  const LAYERS = [["map", "Map", "GIS outlines and places"], ["territories", "Territories", "With the map: their outlines; without: unnamed areas, sized by water service"], ["suburbs", "Suburbs", "With the map: their outlines; without: areas inside their territory"]];
+  let h = `${hd("Show (combine)")}${LAYERS.map(([k, l, d]) => `<label style="display:block;margin:2px 0"><input type="checkbox" data-mvlayer="${k}" ${MAPV.layers && MAPV.layers.has(k) ? "checked" : ""}> <b>${l}</b> <span class="muted" style="font-size:11px">${d}</span></label>`).join("")}
     ${hd("Territories")}${seg("data-mvscope", MAPV.taScope, [["study", "This study's"], ["all", "All"]])}
     ${hd("Suburb glyph")}${seg("data-mvglyph", MAPV.glyph, [["colour", "Colour"], ["radar", "Radar"], ["makeup", "Section make-up"]])}
     ${MAPV.glyph !== "makeup" ? `${hd("Stretch")}${seg("data-mvstretch", MAPV.stretch, [["rank", "Rank"], ["value", "Value"]])}${infoBtn("stretch:" + MAPV.stretch)}${infoBox("stretch:" + MAPV.stretch)}` : ""}
@@ -396,7 +395,7 @@ function legendHTML() {
     h += `<p class="muted" style="margin:6px 0 2px">A square per suburb, sized by its median section and divided into what that section is made of.${srcRef(["linz_parcels", "linz_buildings", "imagery"])}</p>
       <div style="display:flex;flex-wrap:wrap;gap:2px 10px">${MAKEUP.map(([l, c]) => `<span><i style="display:inline-block;width:12px;height:10px;background:${c};vertical-align:-1px"></i> ${l}</span>`).join("")}</div>`;
   }
-  if (MAPV.layout === "territory") h += `${hd("Territory tile size")}${[["sections", "Residential sections (water service size)"], ["connections", "Water connections (meter data)"], ["equal", "Equal"]].map(([k, l]) =>
+  if (MAPV.layout === "carto") h += `${hd("Territory area")}${[["sections", "Residential sections (water service size)"], ["connections", "Water connections (meter data)"], ["equal", "Equal"]].map(([k, l]) =>
       `<label style="display:block"><input type="radio" name="mv-tasize" data-mvtasize="${k}" ${k === MAPV.taSize ? "checked" : ""}> ${l}</label>`).join("")}<div id="mv-note" class="muted" style="margin-top:6px">${esc(MAPV.note)}</div>`;
   else h += `${hd(MAPV.layout === "tiles" ? "Tile size" : "Scale suburbs by (cartogram)")}${MAPV.layout === "tiles" ? infoBtn("size:tiles") + infoBox("size:tiles") : ""}
     ${SIZES.map(([k, l, , src]) => `<label style="display:block"><input type="radio" name="mv-size" data-mvsize="${k}" ${k === MAPV.sizeBy ? "checked" : ""}> ${k === "none" ? (MAPV.layout === "tiles" ? "Equal tiles" : "Real area") : "Area ∝ " + l.toLowerCase()}${src ? srcRef(src) : ""}${infoBtn("size:" + k)}</label>${infoBox("size:" + k)}`).join("")}

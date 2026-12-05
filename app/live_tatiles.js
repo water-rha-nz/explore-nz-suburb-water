@@ -31,39 +31,84 @@ const WS = [
 for (const [k, l, d, f, info] of WS) { if (FILLS.some((x) => x[0] === k)) continue; FILLS.push([k, l, d, (s) => { const c = subTa(s); return c ? f(c) : null; }, [k.startsWith("m_") ? "meters" : "rates"]]); WS_TA[k] = f; INFO[k] = info; }
 
 if (MD.rows == null && typeof mdLoad === "function") mdLoad().then(() => { if (typeof restyle === "function" && $("#mv-map")) restyle(true); });
-// ---- anonymous territory tiles: one square per territory, area proportional to its water service, ordered by value
-function taTiles() {
+// ---- layers, combined additively: Map (GIS), Territories, Suburbs. With the map: suburbs as outlines, territories as their
+// outlines filled by value. Without it: a cartogram with no GIS information. Territories are rectangles packed without gaps,
+// area proportional to their water service, placed roughly where they are (a geographic treemap); the North and South Islands
+// are outlined around their territories; suburbs are packed the same way inside their territory. Nothing is named: territories
+// are labelled by rank of value (T1 = highest) and tooltips give values only.
+MAPV.layers = new Set(jget("map-layers", ["map", "suburbs"]));
+const syncLayout = () => { MAPV.layout = MAPV.layers.has("map") ? "geo" : "carto"; };
+syncLayout();
+const ctr = (geom) => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const poly of geom || []) for (const ring of poly) for (const [x, y] of ring) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  return [(x0 + x1) / 2, (y0 + y1) / 2]; };
+// geographic treemap: split the items at the weight median along the rectangle's longer side, ordered by position (west to
+// east, or north to south), so neighbours stay neighbours and the rectangle is filled with no gaps
+function geoTreemap(items, r, out) {
+  if (!items.length) return out; if (items.length === 1) { out.push({ ...items[0], r }); return out; }
+  const wide = r[2] >= r[3], sorted = items.slice().sort((a, b) => wide ? a.x - b.x : b.y - a.y);
+  const tot = sorted.reduce((t, i) => t + i.w, 0); let acc = 0, k = 0;
+  while (k < sorted.length - 1 && acc + sorted[k].w <= tot / 2) acc += sorted[k++].w; if (k === 0) { acc = sorted[0].w; k = 1; }
+  const f = acc / tot, A = sorted.slice(0, k), B = sorted.slice(k);
+  if (wide) { geoTreemap(A, [r[0], r[1], r[2] * f, r[3]], out); geoTreemap(B, [r[0] + r[2] * f, r[1], r[2] * (1 - f), r[3]], out); }
+  else { geoTreemap(A, [r[0], r[1], r[2], r[3] * f], out); geoTreemap(B, [r[0], r[1] + r[3] * f, r[2], r[3] * (1 - f)], out); }
+  return out;
+}
+function carto() {
   const f = fillOf(MAPV.fill), st = studyOf_(), inStudy = (c) => st && (st.ta_codes || []).includes(c);
-  const codes = new Set((BATCH.tas || []).map((t) => t.code).filter((c) => MAPV.taScope === "all" || inStudy(c)));
-  const by = new Map([...codes].map((c) => [c, { sw: 0, vw: 0, sec: 0 }]));
-  for (const { s, g } of allSubs()) { if (!resident(s)) continue; const c = taOfSub(s, g); if (!c) continue; const e = by.get(c) || { sw: 0, vw: 0, sec: 0 }; by.set(c, e);
-    const w = Math.max(1, +s.sections || 1); e.sec += +s.sections || 0; const v = WS_TA[f[0]] ? null : f[3] ? f[3](s) : null; if (finite(v)) { e.sw += w; e.vw += v * w; } }
-  const list = [...by.entries()].map(([c, e]) => ({ v: WS_TA[f[0]] ? WS_TA[f[0]](c) : e.sw ? e.vw / e.sw : null, size: MAPV.taSize === "equal" ? 1 : MAPV.taSize === "connections" ? ((taMeters(c) || {}).conn || null) : e.sec || null }));
-  list.sort((a, b) => (b.v == null) - (a.v == null) || (b.v ?? 0) - (a.v ?? 0) || (b.size || 0) - (a.size || 0));
-  const maxS = Math.max(1, ...list.map((t) => t.size || 0)), n = list.length, cols = Math.max(1, Math.ceil(Math.sqrt(n * 1.6))), L = 1000;
-  return { L, cols, rows: Math.ceil(n / cols), f, tiles: list.map((t, i) => ({ ...t, rank: i + 1, x: (i % cols) * L, y: Math.floor(i / cols) * L, k: t.size ? Math.max(0.12, Math.sqrt(t.size / maxS)) : 0.12 })) };
+  const tas = (BATCH.tas || []).filter((t) => MAPV.taScope === "all" || inStudy(t.code));
+  const subsBy = new Map(); for (const x of allSubs()) { if (!resident(x.s)) continue; const c = taOfSub(x.s, x.g); if (!c) continue; (subsBy.get(c) || subsBy.set(c, []).get(c)).push(x); }
+  const loadedSec = [...subsBy.values()].flat().reduce((t, x) => t + (+x.s.sections || 0), 0), loadedSa2 = tas.filter((t) => subsBy.has(t.code)).reduce((t, x) => t + (+x.sa2 || 0), 0);
+  const perSa2 = loadedSa2 ? loadedSec / loadedSa2 : 400;
+  const T = tas.map((t) => { const subs = subsBy.get(t.code) || [], sec = subs.reduce((a, x) => a + (+x.s.sections || 0), 0);
+    let sw = 0, vw = 0; for (const { s } of subs) { const v = f[3] ? f[3](s) : null, w = Math.max(1, +s.sections || 1); if (finite(v)) { sw += w; vw += v * w; } }
+    const v = WS_TA[f[0]] ? WS_TA[f[0]](t.code) : sw ? vw / sw : null;
+    const w = MAPV.taSize === "equal" ? 1 : MAPV.taSize === "connections" ? ((taMeters(t.code) || {}).conn || (sec || (+t.sa2 || 1) * perSa2)) : (sec || (+t.sa2 || 1) * perSa2);
+    const [x, y] = t.geom && t.geom.coordinates ? ctr(t.geom.coordinates) : [0, 0];
+    return { code: t.code, w: Math.max(1, w), x, y, v, subs, isl: +t.code < 50 ? "N" : "S" }; });
+  const rank = T.slice().sort((a, b) => (b.v == null) - (a.v == null) || (b.v ?? 0) - (a.v ?? 0)); rank.forEach((t, i) => { t.rank = i + 1; });
+  const tot = T.reduce((a, t) => a + t.w, 0) || 1, W = 10000, H = W * 1.25, isl = [["N", T.filter((t) => t.isl === "N")], ["S", T.filter((t) => t.isl === "S")]].filter(([, l]) => l.length);
+  let y = 0; const boxes = [], cells = [];
+  for (const [k, l] of isl) { const h = H * l.reduce((a, t) => a + t.w, 0) / tot, r = [0, y, W, h]; boxes.push({ k, r }); geoTreemap(l, [r[0] + 60, r[1] + 60, r[2] - 120, r[3] - 120], cells); y += h + 250; }
+  for (const c of cells) { const pad = Math.min(c.r[2], c.r[3]) * 0.04, ir = [c.r[0] + pad, c.r[1] + pad, c.r[2] - 2 * pad, c.r[3] - 2 * pad];
+    c.subcells = MAPV.layers.has("suburbs") ? geoTreemap(c.subs.map(({ s, g }) => { const [sx, sy] = centroid(s); return { w: Math.max(1, +s.sections || 1), x: sx, y: sy, s, g }; }), ir, []) : []; }
+  return { cells, boxes, f, W, H: y };
 }
 { const f = drawDataMap; drawDataMap = async function () {
-    if (MAPV.layout !== "territory") return f();
+    syncLayout(); if (MAPV.layout !== "carto") return f();
     const host = $("#mv-map"); if (!host) return; try { if (!BATCH.tas) BATCH.tas = await q(sb.rpc("ta_outlines", { p_tol: 200 })); } catch (_) { BATCH.tas = BATCH.tas || []; }
-    const T = taTiles(), pad = T.L * 0.3, box = [-pad, -pad, T.cols * T.L + 2 * pad, T.rows * T.L + 2 * pad];
+    const C = carto(), box = [-300, -300, C.W + 600, C.H + 600];
     host.innerHTML = zoomMap("ovw", [], box).replace("</svg>", '<g id="mv-glyph"></g><g id="mv-pres"></g><g id="mv-lab" style="pointer-events:none"></g></svg>');
-    const svg = host.querySelector("svg"); if (svg) { BATCH.view = null; setView(svg, box); MAPV.study = "__territory"; }   // the map layouts reset their view after this
-    const i = $("#mv-info"); if (i) i.innerHTML = ""; legendHTML(); }; }
+    const svg = host.querySelector("svg"); if (svg) { BATCH.view = null; setView(svg, box); MAPV.study = "__carto"; }
+    const i = $("#mv-info"); if (i) i.innerHTML = ""; const b = $('#mv-map [data-extab2="region"]'); if (b) b.remove(); legendHTML(); }; }
 { const f = dynLayers; dynLayers = function (svg, box) {
-    if (MAPV.layout !== "territory") return f(svg, box);
-    const gG = svg.querySelector("#mv-glyph"); if (!gG) return; const T = taTiles(), cl = T.f[3] ? scaleFor(T.f) : null;
-    gG.innerHTML = T.tiles.map((t) => { const s = T.L * 0.92 * t.k, x = t.x + (T.L * 0.92 - s) / 2, y = t.y + (T.L * 0.92 - s) / 2, c = colourOf(t.v, cl) || "var(--land)";
-      const tip = `T${t.rank}: ${finite(t.v) ? fmt(t.v, T.f[2]) : "no data"} (${T.f[1]})`;
-      return `<g><rect x="${x}" y="${y}" width="${s}" height="${s}" rx="${s * 0.06}" fill="${c}" stroke="#fff" stroke-width="1.5" vector-effect="non-scaling-stroke"><title>${esc(tip)}</title></rect>`
-        + (s > T.L * 0.3 ? `<text x="${x + s / 2}" y="${y + s / 2}" text-anchor="middle" dominant-baseline="middle" fill="var(--ink)" style="pointer-events:none;font-size:${s * 0.22}px;font-weight:600">T${t.rank}</text>` : "") + `</g>`; }).join("");
+    if (MAPV.layout !== "carto") { f(svg, box); return taOnMap(svg); }
+    const gG = svg.querySelector("#mv-glyph"); if (!gG) return; const C = carto(), cl = C.f[3] ? scaleFor(C.f) : null, val = (v) => finite(v) ? fmt(v, C.f[2]) : "no data";
+    const showT = MAPV.layers.has("territories"), showS = MAPV.layers.has("suburbs"); let h = "";
+    for (const c of C.cells) {
+      if (showS) for (const sc of c.subcells) { const v = C.f[3] ? C.f[3](sc.s) : null;
+        h += `<rect x="${sc.r[0]}" y="${sc.r[1]}" width="${sc.r[2]}" height="${sc.r[3]}" fill="${colourOf(v, cl) || "var(--land)"}" stroke="#fff" stroke-width="0.6" vector-effect="non-scaling-stroke"><title>Suburb: ${esc(val(v))}</title></rect>`; }
+      if (showT || !showS) h += `<rect x="${c.r[0]}" y="${c.r[1]}" width="${c.r[2]}" height="${c.r[3]}" fill="${showS ? "none" : colourOf(c.v, cl) || "var(--land)"}" stroke="${showS ? "var(--ink)" : "#fff"}" stroke-width="${showS ? 1.4 : 1.5}" vector-effect="non-scaling-stroke"><title>T${c.rank}: ${esc(val(c.v))} (${esc(C.f[1])})</title></rect>`
+        + (showT && c.r[2] > 500 && c.r[3] > 350 ? `<text x="${c.r[0] + c.r[2] / 2}" y="${c.r[1] + c.r[3] / 2}" text-anchor="middle" dominant-baseline="middle" fill="var(--ink)" style="pointer-events:none;font-size:${Math.min(c.r[2], c.r[3]) * 0.2}px;font-weight:600;paint-order:stroke;stroke:#fff;stroke-width:${Math.min(c.r[2], c.r[3]) * 0.03}px">T${c.rank}</text>` : ""); }
+    for (const b of C.boxes) h += `<rect x="${b.r[0]}" y="${b.r[1]}" width="${b.r[2]}" height="${b.r[3]}" fill="none" stroke="var(--accent)" stroke-width="2.5" rx="40" vector-effect="non-scaling-stroke" style="pointer-events:none"/><text x="${b.r[0]}" y="${b.r[1] - 50}" fill="var(--muted)" style="font-size:180px">${b.k === "N" ? "North Island" : "South Island"}</text>`;
+    gG.innerHTML = h;
     for (const id of ["mv-pres", "mv-lab", "mv-selx"]) { const g = svg.querySelector("#" + id); if (g) g.innerHTML = ""; }
-    MAPV.note = `${T.tiles.length} territories, anonymous: ordered by value (T1 = highest), area ∝ ${MAPV.taSize === "equal" ? "equal" : MAPV.taSize === "connections" ? "water connections" : "residential sections"}; no places or names.`;
+    MAPV.note = `No map: ${C.cells.length} territories packed roughly where they are, area ∝ ${MAPV.taSize === "equal" ? "equal" : MAPV.taSize === "connections" ? "water connections" : "residential sections"}${showS ? "; suburbs inside, area ∝ residential sections" : ""}. Unnamed: territories by rank of value (T1 = highest).`;
     const n = $("#mv-note"); if (n) n.textContent = MAPV.note; }; }
+// with the map: territories as their outlines, filled by the territory's value when suburbs are off
+function taOnMap(svg) {
+  if (!svg || !svg.isConnected) return; let g = svg.querySelector("#mv-ta");
+  if (!MAPV.layers.has("territories")) { if (g) g.remove(); return; }
+  if (!g) { g = document.createElementNS("http://www.w3.org/2000/svg", "g"); g.id = "mv-ta"; g.style.pointerEvents = "none"; const gl = svg.querySelector("#mv-glyph"); svg.insertBefore(g, MAPV.layers.has("suburbs") ? null : gl); }
+  const C = carto(), cl = C.f[3] ? scaleFor(C.f) : null, byCode = new Map(C.cells.map((c) => [c.code, c]));
+  g.innerHTML = (BATCH.tas || []).filter((t) => byCode.has(t.code) && t.geom && t.geom.coordinates).map((t) => { const c = byCode.get(t.code);
+    return `<path d="${pathD(t.geom.coordinates)}" fill="${MAPV.layers.has("suburbs") ? "none" : colourOf(c.v, cl) || "var(--land)"}" fill-opacity=".85" stroke="var(--ink)" stroke-width="1.6" vector-effect="non-scaling-stroke"/>`; }).join("");
+}
+// with the map, suburbs off: no suburb glyphs
+{ const f = glyphs; glyphs = function (box, px) { return MAPV.layout === "geo" && !MAPV.layers.has("suburbs") ? "" : f(box, px); }; }
 document.addEventListener("click", (e) => { const t = e.target; if (!t || !t.closest) return; let b;
-  if (MAPV.layout === "territory" && t.closest("#mv-map [data-mvsub]")) { e.stopPropagation(); e.preventDefault(); return; }
+  if (MAPV.layout === "carto" && t.closest("#mv-map [data-mvsub]")) { e.stopPropagation(); e.preventDefault(); return; }
+  if ((b = t.closest("[data-mvlayer]"))) { const k = b.dataset.mvlayer; MAPV.layers.has(k) ? MAPV.layers.delete(k) : MAPV.layers.add(k); store.set("map-layers", JSON.stringify([...MAPV.layers])); syncLayout(); return restyle(true); }
   if ((b = t.closest("[data-mvscope]"))) { MAPV.taScope = b.dataset.mvscope; store.set("map-tascope", MAPV.taScope); return restyle(true); }
   if ((b = t.closest("[data-mvcat]"))) { const g = b.dataset.mvcat; MAPV.cats.has(g) ? MAPV.cats.delete(g) : MAPV.cats.add(g); store.set("map-cats", JSON.stringify([...MAPV.cats])); return legendHTML(); } }, true);
 document.addEventListener("change", (e) => { const t = e.target; if (t && t.dataset && t.dataset.mvtasize) { MAPV.taSize = t.dataset.mvtasize; store.set("map-tasize", MAPV.taSize); restyle(true); } });
-// the Region detail button belongs to the map layouts with suburbs
-{ const f = drawDataMap; drawDataMap = async function () { await f(); if (MAPV.layout === "territory") { const b = $('#mv-map [data-extab2="region"]'); if (b) b.remove(); } }; }
