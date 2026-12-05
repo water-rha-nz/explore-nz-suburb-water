@@ -32,7 +32,7 @@ let exportDialogHTML = function () {
       <div><b class="small">Text</b>${msField("title", "Title", "text")}${msField("subtitle", "Subtitle", "text")}
         ${msField("titleFont", "Title font", "font")}${msField("titleSize", "Title size", "num", 'min="8" max="96"')}${msField("subtitleSize", "Subtitle size", "num", 'min="6" max="64"')}${msField("titleColour", "Title colour", "colour")}
         ${msField("labelFont", "Area label font", "font")}${msField("labelSize", "Label size ×", "num", 'min="0.2" max="4" step="0.1"')}${msField("minLabel", "Smallest label × (smaller areas: label outside, with a line)", "num", 'min="0.2" max="4" step="0.1"')}${msField("labelColour", "Label colour", "colour")}
-        ${msField("islandLabelSize", "Island label size ×", "num", 'min="0.2" max="4" step="0.1"')}${msField("islandLabelDx", "Island label offset → (× label size)", "num", 'min="-50" max="50" step="0.5"')}${msField("islandLabelDy", "↓", "num", 'min="-50" max="50" step="0.5"')}${msField("islandLabelColour", "Island label colour", "colour")}
+        ${msField("islandLabelSize", "Island label size ×", "num", 'min="0.2" max="4" step="0.1"')}${msField("islandLabelColour", "Island label colour", "colour")}
         ${msField("legendFont", "Legend font", "font")}${msField("legendSize", "Legend size", "num", 'min="6" max="48"')}${msField("legend", "Include legend", "check")}</div>
       <div><b class="small">Colours and lines</b><div>${msField("bg", "Background", "colour")}${msField("stroke", "Area edges", "colour")}${msField("strokeW", "width", "num", 'min="0" max="10" step="0.1"')}</div>
         <div>${msField("taStroke", "Territory outlines", "colour")}${msField("taStrokeW", "width", "num", 'min="0" max="10" step="0.1"')}</div>
@@ -137,3 +137,74 @@ document.addEventListener("keydown", (e) => { if (e.key === "Enter" && MCROP.edi
     svg.setAttribute("viewBox", b.join(" ")); try { f(); } finally { svg.setAttribute("viewBox", keep); drawCrop(); } }; }
 document.addEventListener("change", (e) => { const t = e.target; if (!t || !t.dataset || !t.dataset.msannot) return; const k = t.dataset.msannot, a = (Array.isArray(MSTYLE.annot) ? MSTYLE.annot : []).filter((x) => x !== k);
   if (t.checked) a.push(k); MSTYLE.annot = a; msSave(); });
+// ---- description under the map (and at the foot of the export): where the figures come from. Automatic from the statistics
+// shown (levels, annotations, radar wedges), or written by hand (MSTYLE.footnote); "Automatic" goes back to the generated text.
+const SRC_EXTRA = { meters: "smart meter deployments from council and tender documents (only values a document states)", rates: "current residential water charges from council and water provider charging schedules" };
+function statsInUse(radar) { if (radar) return MAPV.axes.map(fillOf).filter((x) => x[3]); const ks = new Set([MAPV.fill, MAPV.fill2, MAPV.fill3, MAPV.layout === "carto" ? MAPV.taSize : null].filter(Boolean));
+  for (const k of (Array.isArray(MSTYLE.annot) ? MSTYLE.annot : [])) ks.add(k);
+  if (MAPV.layout !== "carto" && MAPV.glyph === "radar") for (const k of MAPV.axes) ks.add(k);
+  return FILLS.filter((x) => x[3] && ks.has(x[0])); }
+function autoFootnote(radar) {
+  const stats = statsInUse(radar), keys = new Set(stats.flatMap((x) => [].concat(x[4] || [])));
+  if (radar || MAPV.layers.has("suburbs") || MAPV.layout !== "carto") keys.add("linz_suburbs");
+  const names = [...keys].map((k) => SRC[k] ? SRC[k][0] : SRC_EXTRA[k]).filter(Boolean);
+  const census = stats.some((x) => FILL_GROUP(x) === "Census"), img = keys.has("imagery"), carto = !radar && MAPV.layout === "carto";
+  const parts = [`Sources: ${names.join("; ") || "LINZ NZ Suburbs and Localities"}.`];
+  if (census) parts.push(`Census figures are Stats NZ's${MAPV.year ? ` ${MAPV.year}` : ""} counts${carto ? " for each territory, and for suburbs from the Statistical Area 2 areas they overlap" : ", for suburbs from the Statistical Area 2 areas they overlap"}.`);
+  if (carto) parts.push("Water service areas (territories) are unnamed and numbered in the study's order; their values are territory figures where published, otherwise means over their suburbs weighted by residential sections. Area positions are schematic, not geographic.");
+  if (img) parts.push("Pools and garden area are estimated from aerial imagery by automated detection with sampled human and AI review, and may miss or misclassify some features.");
+  if (radar) parts.push("Each wedge's reach is 20% plus 80% of the suburb's position among the suburbs shown for that statistic (rank or value, as set on the map).");
+  if (keys.has("meters") || keys.has("rates")) parts.push("Water service figures are territory-level and apply to every suburb in the territory.");
+  parts.push(`Stats NZ, LINZ and Open-Meteo data are used under CC BY 4.0. Prepared ${new Date().toISOString().slice(0, 10)} with NZ Suburb Water Profiles.`);
+  return parts.join(" "); }
+const footnote = () => (MSTYLE.footnote || "").trim() || autoFootnote();
+function footHTML() { const auto = !(MSTYLE.footnote || "").trim();
+  return `<div class="row" style="justify-content:space-between;align-items:baseline;gap:6px;margin-top:8px"><b class="small">Description</b><span class="small muted">${auto ? "automatic: follows the statistics shown · edit to write your own" : `written by hand · <button type="button" class="btn" data-msfootauto style="padding:0 6px;font-size:11px">Automatic</button>`}</span></div>
+    <textarea id="mv-foot" rows="3" style="width:100%;font:inherit;font-size:12px;resize:vertical" aria-label="Description under the map (also in the export)">${esc(footnote())}</textarea>`; }
+function drawFoot() { const map = $("#mv-map"); if (!map) return; let el = $("#mv-desc");
+  if (!el) { el = document.createElement("div"); el.id = "mv-desc"; const cap = map.parentElement && map.parentElement.querySelector("p.small.muted"); (cap || map).after(el); }
+  if (document.activeElement && document.activeElement.id === "mv-foot") return; el.innerHTML = footHTML(); }
+{ const f = legendHTML; legendHTML = function () { f(); try { drawFoot(); } catch (_) {} }; }
+document.addEventListener("change", (e) => { if (!e.target || e.target.id !== "mv-foot") return; const v = e.target.value.trim();
+  MSTYLE.footnote = v && v !== autoFootnote() ? v : ""; store.set("map-style", JSON.stringify(MSTYLE)); drawFoot(); });
+document.addEventListener("click", (e) => { if (e.target && e.target.closest && e.target.closest("[data-msfootauto]")) { MSTYLE.footnote = ""; store.set("map-style", JSON.stringify(MSTYLE)); drawFoot(); } });
+// wrap text to lines of about n characters
+const wrapText = (t, n) => { const out = []; let line = ""; for (const w of t.split(/\s+/)) { if ((line + " " + w).trim().length > n && line) { out.push(line); line = w; } else line = (line + " " + w).trim(); } if (line) out.push(line); return out; };
+// the export gets the description at its foot
+{ const f = downloadSVG; downloadSVG = function () {
+    const _blob = window.Blob; window.Blob = function (parts, opts) { try { if (opts && opts.type === "image/svg+xml" && MSTYLE.footOn !== false) {
+        let svg = parts.join(""); const m = svg.match(/viewBox="([^"]+)" width="(\d+)" height="(\d+)"/); if (m) { const vb = m[1].split(" ").map(Number), W = +m[2], u = vb[2] / W, fs = +MSTYLE.legendSize * 0.85 * u;
+          const lines = wrapText(footnote(), Math.max(40, Math.floor((W - 32) / (+MSTYLE.legendSize * 0.85 * 0.58)))), add = (lines.length * 1.35 + 1.2) * fs, y0 = vb[1] + vb[3] + fs * 0.6;
+          const txt = lines.map((l, i) => `<text x="${vb[0] + 16 * u}" y="${y0 + (i + 1) * fs * 1.35}" font-family="${esc(MSTYLE.legendFont)}" font-size="${fs}" fill="${MSTYLE.titleColour}" fill-opacity=".75">${esc(l)}</text>`).join("");
+          const vb2 = [vb[0], vb[1], vb[2], vb[3] + add], H = Math.round(W * vb2[3] / vb2[2]);
+          svg = svg.replace(m[0], `viewBox="${vb2.join(" ")}" width="${W}" height="${H}"`).replace(/(<svg[^>]*>)(<rect [^>]*?)height="[^"]+"/, `$1$2height="${vb2[3]}"`).replace(/<\/svg>\s*$/, txt + "</svg>"); parts = [svg]; } } } catch (_) {}
+      return new _blob(parts, opts); };
+    try { f(); } finally { window.Blob = _blob; } }; }
+// ---- radar charts as their own SVG: one radar per suburb (those in view on the map, else all shown), for the radar wedges'
+// statistics, with the key and the description
+function downloadRadarSVG() {
+  const axes = MAPV.axes.map(fillOf).filter((x) => x[3]).slice(0, 6); if (!axes.length) throw new Error("choose radar wedges first (Suburb glyph → Radar)");
+  const norms = axes.map(normaliser), svgEl = $("#mv-map svg"), vb = svgEl && MAPV.layout !== "carto" ? vbOf(svgEl) : null;
+  let subs = allSubs().filter(({ s }) => typeof resident !== "function" || resident(s));
+  if (vb) { const inView = subs.filter(({ s }) => { const [x, y] = centroid(s); return x >= vb[0] && x <= vb[0] + vb[2] && -y >= vb[1] && -y <= vb[1] + vb[3]; }); if (inView.length) subs = inView; }
+  subs = subs.slice().sort((a, b) => String(a.s.name).localeCompare(String(b.s.name))).slice(0, 400);
+  const CELL = 150, R = 52, cols = Math.max(1, Math.min(8, Math.ceil(Math.sqrt(subs.length * 1.4)))), W = cols * CELL + 32, lf = +MSTYLE.legendSize || 13;
+  const hasT = !!MSTYLE.title, top = 16 + (hasT ? +MSTYLE.titleSize * 1.5 : 0) + (axes.length + 1) * lf * 1.5 + 12, rows = Math.ceil(subs.length / cols);
+  const lines = wrapText((MSTYLE.footnote || "").trim() || autoFootnote(true), Math.floor((W - 32) / (lf * 0.85 * 0.58))), H = top + rows * CELL + 16 + lines.length * lf * 1.2 + 10;
+  let h = `<rect x="0" y="0" width="${W}" height="${H}" fill="${MSTYLE.bg}"/>`; let y = 16;
+  if (hasT) { y += +MSTYLE.titleSize; h += `<text x="16" y="${y}" font-family="${esc(MSTYLE.titleFont)}" font-size="${MSTYLE.titleSize}" font-weight="700" fill="${MSTYLE.titleColour}">${esc(MSTYLE.title)}</text>`; y += +MSTYLE.titleSize * 0.5; }
+  axes.forEach((a, i) => { y += lf * 1.5; h += `<rect x="16" y="${y - lf * 0.85}" width="${lf}" height="${lf}" fill="${AXIS_COL[i]}"/><text x="${22 + lf}" y="${y}" font-family="${esc(MSTYLE.legendFont)}" font-size="${lf}" fill="${MSTYLE.titleColour}">${esc(a[1])}</text>`; });
+  y += lf * 1.4; h += `<text x="16" y="${y}" font-family="${esc(MSTYLE.legendFont)}" font-size="${lf * 0.85}" fill="${MSTYLE.titleColour}" fill-opacity=".75">Wedges clockwise from the top, in this order.</text>`;
+  const prof = Array(72).fill(R);
+  subs.forEach(({ s }, i) => { const cx = 16 + (i % cols) * CELL + CELL / 2, cy = top + Math.floor(i / cols) * CELL + CELL / 2 - 8;
+    h += radarSVG(cx, -cy, prof, axes.map((a, j) => norms[j](a[3](s))), 1, s.name).replace(/vector-effect="non-scaling-stroke"/g, "")
+      + `<text x="${cx}" y="${cy + R + 18}" text-anchor="middle" font-family="${esc(MSTYLE.labelFont)}" font-size="11" fill="${MSTYLE.labelColour}">${esc(s.name)}</text>`; });
+  lines.forEach((l, i) => { h += `<text x="16" y="${top + rows * CELL + 16 + (i + 1) * lf * 1.2}" font-family="${esc(MSTYLE.legendFont)}" font-size="${lf * 0.85}" fill="${MSTYLE.titleColour}" fill-opacity=".75">${esc(l)}</text>`; });
+  let out = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${Math.round(H)}">${h}</svg>`;
+  const cs = getComputedStyle(document.documentElement); out = out.replace(/var\((--[a-z0-9-]+)\)/gi, (m, v) => cs.getPropertyValue(v).trim() || "#888888");
+  const blob = new Blob([out], { type: "image/svg+xml" }), a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = `nz-water-radars-${new Date().toISOString().slice(0, 10)}.svg`; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000); toastMsg(`Radar charts exported (${subs.length} suburbs)`); return out; }
+{ const f = exportDialogHTML; exportDialogHTML = function () { return f().replace("<button class=\"btn\" type=\"button\" data-msreset>", `<button class="btn" type="button" data-msradar title="One radar chart per suburb (those in view on the map), for the radar wedges' statistics">Download radar charts (SVG)</button><button class="btn" type="button" data-msreset>`)
+    .replace('<b class="small" style="display:block;margin-top:8px">File</b>', `<label class="small" style="display:block;margin-top:8px"><input type="checkbox" data-ms="footOn" ${MSTYLE.footOn !== false ? "checked" : ""}> Include the description (under the map) at the foot</label><b class="small" style="display:block;margin-top:8px">File</b>`); }; }
+document.addEventListener("click", (e) => { if (e.target && e.target.closest && e.target.closest("[data-msradar]")) { try { downloadRadarSVG(); } catch (err) { toastMsg("Export failed: " + err.message); } } });
