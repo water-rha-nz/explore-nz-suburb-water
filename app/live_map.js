@@ -46,7 +46,7 @@ const FILLS = [
   ["et0", "Annual evapotranspiration ET₀ (mm)", 0, (s) => s.climate_annual && s.climate_annual.et0_mm, ["openmeteo"]],
   ["deficit", "Rainfall − ET₀ (mm/yr)", 0, (s) => s.climate_annual && s.climate_annual.rain_mm - s.climate_annual.et0_mm, ["openmeteo"], true],
 ];
-const FILL_GROUP = (f) => !f[4] ? "" : f[4].some((k) => k.startsWith("cen_")) ? "Census" : f[4].includes("openmeteo") ? "Climate" : f[4].includes("imagery") ? "Imagery" : "Property (LINZ)";
+const FILL_GROUP = (f) => !f[4] ? "" : f[4].some((k) => k === "meters" || k === "rates") ? "Water services" : f[4].some((k) => k.startsWith("cen_")) ? "Census" : f[4].includes("openmeteo") ? "Climate" : f[4].includes("imagery") ? "Imagery" : "Property (LINZ)";
 const fillOf = (k) => FILLS.find((x) => x[0] === k) || FILLS[0];
 const INFO = {
   hh_size: "Mean number of usual residents per household. Census household composition by size, for each Statistical Area 2 (SA2), apportioned to suburbs by their share of each SA2's residential sections. Why it matters: more people per household means more water used per home (showers, laundry, toilets), but usually less per person, because fixed uses such as gardens, leaks and appliances are shared.",
@@ -201,7 +201,7 @@ async function drawDataMap() {
   const host = $("#mv-map"); if (!host) return;
   try { if (!BATCH.tas) BATCH.tas = await q(sb.rpc("ta_outlines", { p_tol: 200 })); } catch (e) { BATCH.tas = BATCH.tas || []; }
   const subs = allSubs(), st = studyOf_(), inStudy = (t) => st && (st.ta_codes || []).includes(t.code);
-  const base = (BATCH.tas || []).filter((t) => t.geom && t.geom.coordinates).map((t) => ({ d: pathD(t.geom.coordinates), fill: inStudy(t) ? "var(--accent-soft)" : "var(--land)", stroke: inStudy(t) ? "var(--accent)" : "var(--landline)", sw: inStudy(t) ? 1.4 : 0.6, title: t.name + (inStudy(t) ? " (in this study)" : "") }));
+  const base = MAPV.layout !== "geo" ? [] : (BATCH.tas || []).filter((t) => t.geom && t.geom.coordinates && (MAPV.taScope === "all" || inStudy(t))).map((t) => ({ d: pathD(t.geom.coordinates), fill: inStudy(t) ? "var(--accent-soft)" : "var(--land)", stroke: inStudy(t) ? "var(--accent)" : "var(--landline)", sw: inStudy(t) ? 1.4 : 0.6, title: t.name + (inStudy(t) ? " (in this study)" : "") }));
   // suburbs: clickable outlines (geographic layout); the glyphs are drawn on top, see glyphs()
   const outl = MAPV.layout === "geo" ? subs.map(({ s, k, g }) => ({ attr: `data-mvsub="${s.linz_id}" data-reg="${esc(k)}"`, click: true, d: pathD(s.geom), fill: "#ffffff", op: 0.35, sw: 0.6, title: `${s.name}, a suburb of ${g.label}` })) : [];
   const stTas = (BATCH.tas || []).filter(inStudy);
@@ -372,13 +372,17 @@ const hd = (t) => `<div class="muted" style="font-size:11px;text-transform:upper
 function legendHTML() {
   const el = $("#mv-legend"); if (!el) return;
   const subs = allSubs(), years = [...new Set(subs.flatMap(({ s }) => Object.keys(s.census || {})))].sort();
-  const groups = ["Census", "Property (LINZ)", "Imagery", "Climate"], f = fillOf(MAPV.fill);
-  let h = `${hd("Layout")}${seg("data-mvlayout", MAPV.layout, [["geo", "Geographic"], ["tiles", "Equal-area tiles"]])}
+  const allGroups = ["Census", "Property (LINZ)", "Imagery", "Climate", "Water services"], groups = allGroups.filter((g) => MAPV.cats.has(g)), f = fillOf(MAPV.fill);
+  const LAYOUTS = [["geo", "Map", "Suburbs on the map (GIS outlines and places)"], ["tiles", "Suburb tiles", "No map: one square per suburb, sized by the statistic chosen below"],
+    ["territory", "Territory tiles", "No map, nothing identifiable: one anonymous square per territory, ordered by value and sized by its water service"]];
+  let h = `${hd("Layout")}<div style="display:grid;grid-template-columns:1fr;gap:3px">${LAYOUTS.map(([k, l, d]) => `<button type="button" class="btn" data-mvlayout="${k}" aria-pressed="${k === MAPV.layout}" style="text-align:left;padding:3px 8px;${k === MAPV.layout ? "border-color:var(--accent);background:var(--accent-soft)" : ""}"><b>${l}</b><br><span class="muted" style="font-size:11px">${d}</span></button>`).join("")}</div>
+    ${hd("Territories")}${seg("data-mvscope", MAPV.taScope, [["study", "This study's"], ["all", "All"]])}
     ${hd("Suburb glyph")}${seg("data-mvglyph", MAPV.glyph, [["colour", "Colour"], ["radar", "Radar"], ["makeup", "Section make-up"]])}
     ${MAPV.glyph !== "makeup" ? `${hd("Stretch")}${seg("data-mvstretch", MAPV.stretch, [["rank", "Rank"], ["value", "Value"]])}${infoBtn("stretch:" + MAPV.stretch)}${infoBox("stretch:" + MAPV.stretch)}` : ""}
     ${years.length ? `<div style="margin-top:6px"><label>Census year <select id="mv-year">${years.map((y) => `<option ${y === (MAPV.year || years[years.length - 1]) ? "selected" : ""}>${y}</option>`).join("")}</select></label></div>` : ""}`;
   if (MAPV.glyph === "colour") {
     h += f[3] ? spectrumHTML(scaleFor(f), f[5] ? DIV : RAMP, f[1] + (FILL_GROUP(f) === "Census" ? ` (census ${MAPV.year || years[years.length - 1] || "latest"})` : ""), f[4]) + (f[5] ? '<div class="muted">red = deficit, blue = surplus</div>' : "") : "";
+    h += `${hd("Information")}<div class="row" role="group" aria-label="Kinds of information shown (add several)" style="gap:3px;flex-wrap:wrap">${allGroups.map((g) => `<button type="button" class="btn" data-mvcat="${g}" aria-pressed="${MAPV.cats.has(g)}" style="padding:1px 7px;font-size:12px;${MAPV.cats.has(g) ? "border-color:var(--accent);background:var(--accent-soft)" : ""}">${MAPV.cats.has(g) ? "✓ " : "+ "}${g}</button>`).join("")}</div>`;
     h += `<div style="margin-top:6px">${groups.map((gname) => { const items = FILLS.filter((x) => FILL_GROUP(x) === gname); if (!items.length) return "";
       return `<div class="muted" style="font-size:11px;margin:5px 0 1px">${gname}</div>${items.map((x) => { const on = x[0] === MAPV.fill;
         return `<button type="button" data-mvfill="${x[0]}" aria-pressed="${on}" style="display:block;width:100%;text-align:left;border:1px solid ${on ? "var(--accent)" : "transparent"};background:${on ? "var(--accent-soft)" : "transparent"};border-radius:6px;padding:1px 6px;cursor:pointer;font:inherit;color:inherit">${esc(x[1])}${srcRef(x[4])}</button>`; }).join("")}`; }).join("")}</div>`;
@@ -392,7 +396,9 @@ function legendHTML() {
     h += `<p class="muted" style="margin:6px 0 2px">A square per suburb, sized by its median section and divided into what that section is made of.${srcRef(["linz_parcels", "linz_buildings", "imagery"])}</p>
       <div style="display:flex;flex-wrap:wrap;gap:2px 10px">${MAKEUP.map(([l, c]) => `<span><i style="display:inline-block;width:12px;height:10px;background:${c};vertical-align:-1px"></i> ${l}</span>`).join("")}</div>`;
   }
-  h += `${hd(MAPV.layout === "tiles" ? "Tile size" : "Scale suburbs by (cartogram)")}${MAPV.layout === "tiles" ? infoBtn("size:tiles") + infoBox("size:tiles") : ""}
+  if (MAPV.layout === "territory") h += `${hd("Territory tile size")}${[["sections", "Residential sections (water service size)"], ["connections", "Water connections (meter data)"], ["equal", "Equal"]].map(([k, l]) =>
+      `<label style="display:block"><input type="radio" name="mv-tasize" data-mvtasize="${k}" ${k === MAPV.taSize ? "checked" : ""}> ${l}</label>`).join("")}<div id="mv-note" class="muted" style="margin-top:6px">${esc(MAPV.note)}</div>`;
+  else h += `${hd(MAPV.layout === "tiles" ? "Tile size" : "Scale suburbs by (cartogram)")}${MAPV.layout === "tiles" ? infoBtn("size:tiles") + infoBox("size:tiles") : ""}
     ${SIZES.map(([k, l, , src]) => `<label style="display:block"><input type="radio" name="mv-size" data-mvsize="${k}" ${k === MAPV.sizeBy ? "checked" : ""}> ${k === "none" ? (MAPV.layout === "tiles" ? "Equal tiles" : "Real area") : "Area ∝ " + l.toLowerCase()}${src ? srcRef(src) : ""}${infoBtn("size:" + k)}</label>${infoBox("size:" + k)}`).join("")}
     ${hd("Symbols")}<p class="muted" style="margin:0 0 3px">Symbols that would overlap merge into one; hover to enlarge, click for the summary.</p>
     ${Object.entries(SYM).map(([k, [l, c]]) => `<label style="display:block"><input type="checkbox" data-mvpres="${k}" ${MAPV.pres.has(k) ? "checked" : ""}> ${symIcon(k)} ${l}${srcRef(k === "pools" || k === "green" ? ["imagery", "linz_parcels"] : k === "radar" ? ["cen_hou020", "linz_titles", "linz_parcels"] : ["openmeteo"])} <span class="muted">${{ pools: "size ∝ pools", green: "size ∝ green area", rain: "fill ∝ rainfall", temp: "fill ∝ temperature", et0: "more wisps = more ET₀", radar: "wedges: spatial statistics" }[k]}</span></label>`).join("")}
