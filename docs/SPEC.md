@@ -1334,3 +1334,13 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
 - **Scale and shading:** scale (as on the map, rank, linear or log); area colours (Dark 2, Set 2, Tableau, Slate); fill opacity; centre size; band shading; chevrons.
 - **File:** width (px).
 - **Removed:** the explanatory note under the chart.
+
+## 83. Mini targets; pivoted water service area table
+
+- **Mini targets:** the target chart is now a set of mini targets, one per water service area, all on the same scale per statistic (scaled across the areas shown).
+  - Each has a wedge per statistic, numbered round the rim, filled from the centre to the area's value. It also has bands for thirds, chevrons, and a dashed empty wedge where there is no value.
+  - The export has the header and subheader, then a key (a small target with the wedge numbers beside the list of statistics and units), then the mini targets in a grid labelled with the areas' numbers.
+  - Panel settings: colour (a colour per area from the palette, or one colour); radius in the file; and size on the map (× the median square).
+- **On the map:** while the target panel is open, the no-map view shows each area's mini target beside its square and label. Drag one to move it; positions are kept per study and scope, and *Reset positions on the map* clears them. They disappear when the panel closes.
+- **Header and subheader:** the panel's fields start with the map export's text. Clearing a field leaves that line out of the chart.
+- **Water service area LaTeX table:** pivoted, with a column per water service area (North Island first, then by number) and rows for Island, Suburbs and each statistic.
