@@ -223,6 +223,7 @@ def main(argv=None):
     ph = sub.add_parser("pool-households-apply"); ph.add_argument("--spec", required=True)
     pa = sub.add_parser("pool-review-apply"); pa.add_argument("--spec", required=True)
     sub.add_parser("pools-score-all")
+    rt = sub.add_parser("pool-retune-token"); rt.add_argument("--token", required=True)
     sub.add_parser("census-discover")
     sub.add_parser("census-ta")
     dd = sub.add_parser("pools-dedupe"); dd.add_argument("--apply", action="store_true")
@@ -278,6 +279,15 @@ def main(argv=None):
             poolstudy.pack_neg_fast(con, a.out, a.n, a.source[3:], a.region)
         else:
           {"validated": poolstudy.pack, "uncertain": poolstudy.pack_unlabelled, "households": poolstudy.pack_households, "confident": poolstudy.pack_confident, "negatives": poolstudy.pack_negatives}[a.source](con, a.out, a.n)
+    elif a.cmd == "pool-retune-token":   # queue 'Find more pools like these' for a region given by its anonymous token
+        regs = [r for (r,) in con.execute("select id from regions").fetchall() if token(r) == a.token]
+        if not regs: raise SystemExit(f"no region with token {a.token}")
+        if con.execute("""select 1 from jobs where region_id = %s and status in ('queued','scheduled','running','paused_quota')
+                          and coalesce(params -> 'steps', '[]'::jsonb) ? 'pool_retune'""", (regs[0],)).fetchone():
+            raise SystemExit("a re-search is already queued for this region")
+        jid = con.execute("""insert into jobs (type, region_id, params, status) values ('pool_retune', %s,
+                             jsonb_build_object('steps', jsonb_build_array('pool_retune', 'imagery', 'model', 'retune_review', 'publish'), 'suburbs', null), 'queued') returning id""", (regs[0],)).fetchone()[0]
+        con.commit(); print(f"re-search queued for region {a.token} (job {token(jid)})")
     elif a.cmd == "pool-households-apply":
         from . import poolstudy; poolstudy.apply_households(con, a.spec)
     elif a.cmd == "pools-dedupe":   # duplicate pools within one household boundary: anonymous counts; --apply marks them (dup_of)
