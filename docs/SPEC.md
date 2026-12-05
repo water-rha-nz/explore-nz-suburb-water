@@ -1319,3 +1319,8 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
 
 - **Sizing:** in the exported legend, each colour bar is at least as wide as its label and its end values at the legend size (at least 12 characters wide). Gaps between bars are about two characters wide.
 - **Wrapping:** bars that don't fit across the export width wrap onto further rows, each row centred. Row height and the space under the map grow with the legend size.
+
+## 81. Radar font sizes; island in LaTeX tables
+
+- **Radar chart** (Export settings → *Radar chart*): *Text size* (default 14) sets the wedge titles, their units and the ring labels. *Legend size* (default 13) sets the key and the note under it. The chart's radius shrinks to leave room for larger wedge titles, and the key's spacing grows with the legend size.
+- **Island in LaTeX tables:** the data map and region view tables start with an Island column (North or South Island, by the same rule as the no-map view: from the territory's or suburb's position). Rows are sorted North then South, so the table groups by island (`group=multirow`).
