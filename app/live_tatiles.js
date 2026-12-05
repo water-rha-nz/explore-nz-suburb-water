@@ -169,7 +169,7 @@ function carto() {
       if (showS) for (const sc of c.subcells) { const v = C.f[3] ? C.f[3](sc.s) : null;
         const e2 = f2() && f2()[3] ? col2(f2()[3](sc.s)) : null;
         h += `<rect x="${sc.r[0]}" y="${sc.r[1]}" width="${sc.r[2]}" height="${sc.r[3]}" fill="${colourOf(v, cl) || "var(--land)"}" stroke="${e2 || MSTYLE.stroke}" stroke-width="${e2 ? Math.max(1.5, MSTYLE.strokeW * 1.4) : MSTYLE.strokeW * 0.4}" vector-effect="non-scaling-stroke"><title>Suburb: ${esc(val(v))}</title></rect>`; }
-      if (showT || !showS) h += `<rect x="${c.r[0]}" y="${c.r[1]}" width="${c.r[2]}" height="${c.r[3]}" fill="${showS ? "none" : colourOf(c.v, cl) || "var(--land)"}" stroke="${showS ? MSTYLE.taStroke : f2() ? col2(c.v2) : MSTYLE.stroke}" stroke-width="${showS ? MSTYLE.taStrokeW : f2() ? Math.max(2.5, MSTYLE.strokeW * 2.2) : MSTYLE.strokeW}" vector-effect="non-scaling-stroke"><title>T${c.rank}: ${esc(val(c.v))} (${esc(C.f[1])})</title></rect>`
+      if (showT || !showS) h += `<rect x="${c.r[0]}" y="${c.r[1]}" width="${c.r[2]}" height="${c.r[3]}" fill="${showS ? "none" : colourOf(c.v, cl) || "var(--land)"}" stroke="${f2() ? col2(c.v2) : showS ? MSTYLE.taStroke : MSTYLE.stroke}" stroke-width="${f2() ? Math.max(2.5, (showS ? MSTYLE.taStrokeW : MSTYLE.strokeW) * 2.2) : showS ? MSTYLE.taStrokeW : MSTYLE.strokeW}" vector-effect="non-scaling-stroke"><title>T${c.rank}: ${esc(val(c.v))} (${esc(C.f[1])})</title></rect>`
         + (showT && c.r[2] > C.bbox[2] * 0.05 ? svgText(c.r[0] + c.r[2] / 2, c.r[1] + c.r[3] / 2, Math.min(c.r[2], c.r[3]) * 0.2 * MSTYLE.labelSize, `T${c.rank}`, `text-anchor="middle" dominant-baseline="middle" font-weight="600" paint-order="stroke" stroke="${MSTYLE.bg}" stroke-width="3"`, `fill:${MSTYLE.labelColour};font-family:${MSTYLE.labelFont}`) : ""); }
     const fs = Math.max(C.bbox[2], C.bbox[3]) * 0.03;
     for (const b of C.boxes) h += `<path d="${b.d}" fill="none" stroke="${MSTYLE.island}" stroke-width="${MSTYLE.islandW}" stroke-linejoin="round" vector-effect="non-scaling-stroke" style="pointer-events:none"/>${svgText(b.topX, b.top - fs * 0.4 * MSTYLE.islandLabelSize, fs * MSTYLE.islandLabelSize, b.k === "N" ? "North Island" : "South Island", `text-anchor="middle"`, `fill:${MSTYLE.islandLabelColour};font-family:${MSTYLE.labelFont}`)}`;
@@ -184,7 +184,7 @@ function taOnMap(svg) {
   if (!g) { g = document.createElementNS("http://www.w3.org/2000/svg", "g"); g.id = "mv-ta"; g.style.pointerEvents = "none"; const gl = svg.querySelector("#mv-glyph"); svg.insertBefore(g, MAPV.layers.has("suburbs") ? null : gl); }
   const C = carto(), cl = C.f[3] ? scaleFor(C.f) : null, byCode = new Map(C.cells.map((c) => [c.code, c]));
   g.innerHTML = (BATCH.tas || []).filter((t) => byCode.has(t.code) && t.geom && t.geom.coordinates).map((t) => { const c = byCode.get(t.code);
-    const e2 = !MAPV.layers.has("suburbs") && f2() ? col2(c.v2) : null;
+    const e2 = f2() ? col2(c.v2) : null;   // the territory's aggregate of the second statistic (its suburbs' edges show their own)
     return `<path d="${pathD(t.geom.coordinates)}" fill="${MAPV.layers.has("suburbs") ? "none" : colourOf(c.v, cl) || "var(--land)"}" fill-opacity=".85" stroke="${e2 || "var(--ink)"}" stroke-width="${e2 ? 3 : 1.6}" vector-effect="non-scaling-stroke"/>`; }).join("");
 }
 // with the map, suburbs off: no suburb glyphs
