@@ -96,6 +96,18 @@ function carto() {
       if (ox < oy) { const sx = Math.sign(dx || 1) * ox; A.cx -= sx * wa; B.cx += sx * wb; } else { const sy = Math.sign(dy || 1) * oy; A.cy -= sy * wa; B.cy += sy * wb; } }
     for (const c of cells) { const g = IC[c.isl]; c.cx += (c.x - c.cx) * 0.01 + (g[0] - c.cx) * 0.03; c.cy += (c.y - c.cy) * 0.01 + (g[1] - c.cy) * 0.03; }   // pull back toward the real place (keeps it compact)
     if (!moved && it > 600) break; }
+  // optional maximum spacing (Export settings): squares farther than the limit from their nearest neighbour move toward it,
+  // overlaps still pushed apart, so groups close up even where that departs from the real distances
+  const MS = (typeof MSTYLE === "object" && MSTYLE.maxGap != null && MSTYLE.maxGap !== "") ? +MSTYLE.maxGap : null;
+  if (MS != null && cells.length > 1) { const med = cells.map((c) => c.s).sort((a, b) => a - b)[Math.floor(cells.length / 2)], lim = MS * med;
+    for (let it = 0; it < 400; it++) { let moved = false;
+      for (const A of cells) { let best = null, bg = Infinity;
+        for (const B of cells) { if (B === A) continue; const gx = Math.abs(B.cx - A.cx) - (A.s + B.s) / 2, gy = Math.abs(B.cy - A.cy) - (A.s + B.s) / 2, g = gx > 0 && gy > 0 ? Math.hypot(gx, gy) : Math.max(gx, gy, 0); if (g < bg) { bg = g; best = B; } }
+        if (best && bg > lim) { const d = Math.hypot(best.cx - A.cx, best.cy - A.cy) || 1, m = Math.min(bg - lim, d) * 0.3; A.cx += (best.cx - A.cx) / d * m; A.cy += (best.cy - A.cy) / d * m; moved = true; } }
+      for (let a2 = 0; a2 < cells.length; a2++) for (let b2 = a2 + 1; b2 < cells.length; b2++) { const A = cells[a2], B = cells[b2], gap = (A.s + B.s) / 2 * 1.02;
+        const dx = B.cx - A.cx, dy = B.cy - A.cy, ox = gap - Math.abs(dx), oy = gap - Math.abs(dy); if (ox <= 0 || oy <= 0) continue;
+        if (ox < oy) { const sx = Math.sign(dx || 1) * ox / 2; A.cx -= sx; B.cx += sx; } else { const sy = Math.sign(dy || 1) * oy / 2; A.cy -= sy; B.cy += sy; } }
+      if (!moved) break; } }
   for (const c of cells) c.r = [c.cx - c.s / 2, -c.cy - c.s / 2, c.s, c.s];   // svg: y down
   // island outlines: the convex hull around each island's squares, padded
   const hull = (pts) => { pts = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]); const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
@@ -124,11 +136,11 @@ function carto() {
     const showT = MAPV.layers.has("territories"), showS = MAPV.layers.has("suburbs"); let h = "";
     for (const c of C.cells) {
       if (showS) for (const sc of c.subcells) { const v = C.f[3] ? C.f[3](sc.s) : null;
-        h += `<rect x="${sc.r[0]}" y="${sc.r[1]}" width="${sc.r[2]}" height="${sc.r[3]}" fill="${colourOf(v, cl) || "var(--land)"}" stroke="#fff" stroke-width="0.6" vector-effect="non-scaling-stroke"><title>Suburb: ${esc(val(v))}</title></rect>`; }
-      if (showT || !showS) h += `<rect x="${c.r[0]}" y="${c.r[1]}" width="${c.r[2]}" height="${c.r[3]}" fill="${showS ? "none" : colourOf(c.v, cl) || "var(--land)"}" stroke="${showS ? "var(--ink)" : "#fff"}" stroke-width="${showS ? 1.4 : 1.5}" vector-effect="non-scaling-stroke"><title>T${c.rank}: ${esc(val(c.v))} (${esc(C.f[1])})</title></rect>`
-        + (showT && c.r[2] > C.bbox[2] * 0.05 ? `<text x="${c.r[0] + c.r[2] / 2}" y="${c.r[1] + c.r[3] / 2}" text-anchor="middle" dominant-baseline="middle" fill="var(--ink)" style="pointer-events:none;font-size:${Math.min(c.r[2], c.r[3]) * 0.2}px;font-weight:600;paint-order:stroke;stroke:#fff;stroke-width:${Math.min(c.r[2], c.r[3]) * 0.03}px">T${c.rank}</text>` : ""); }
+        h += `<rect x="${sc.r[0]}" y="${sc.r[1]}" width="${sc.r[2]}" height="${sc.r[3]}" fill="${colourOf(v, cl) || "var(--land)"}" stroke="${MSTYLE.stroke}" stroke-width="${MSTYLE.strokeW * 0.4}" vector-effect="non-scaling-stroke"><title>Suburb: ${esc(val(v))}</title></rect>`; }
+      if (showT || !showS) h += `<rect x="${c.r[0]}" y="${c.r[1]}" width="${c.r[2]}" height="${c.r[3]}" fill="${showS ? "none" : colourOf(c.v, cl) || "var(--land)"}" stroke="${showS ? MSTYLE.taStroke : MSTYLE.stroke}" stroke-width="${showS ? MSTYLE.taStrokeW : MSTYLE.strokeW}" vector-effect="non-scaling-stroke"><title>T${c.rank}: ${esc(val(c.v))} (${esc(C.f[1])})</title></rect>`
+        + (showT && c.r[2] > C.bbox[2] * 0.05 ? `<text x="${c.r[0] + c.r[2] / 2}" y="${c.r[1] + c.r[3] / 2}" text-anchor="middle" dominant-baseline="middle" fill="${MSTYLE.labelColour}" style="pointer-events:none;font-family:${MSTYLE.labelFont};font-size:${Math.min(c.r[2], c.r[3]) * 0.2 * MSTYLE.labelSize}px;font-weight:600;paint-order:stroke;stroke:${MSTYLE.bg};stroke-width:${Math.min(c.r[2], c.r[3]) * 0.03}px">T${c.rank}</text>` : ""); }
     const fs = Math.max(C.bbox[2], C.bbox[3]) * 0.03;
-    for (const b of C.boxes) h += `<path d="${b.d}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke" style="pointer-events:none"/><text x="${b.topX}" y="${b.top - fs * 0.4}" text-anchor="middle" fill="var(--muted)" style="font-size:${fs}px;pointer-events:none">${b.k === "N" ? "North Island" : "South Island"}</text>`;
+    for (const b of C.boxes) h += `<path d="${b.d}" fill="none" stroke="${MSTYLE.island}" stroke-width="${MSTYLE.islandW}" stroke-linejoin="round" vector-effect="non-scaling-stroke" style="pointer-events:none"/><text x="${b.topX}" y="${b.top - fs * 0.4}" text-anchor="middle" fill="${MSTYLE.islandLabelColour}" style="font-family:${MSTYLE.labelFont};font-size:${fs * MSTYLE.islandLabelSize}px;pointer-events:none">${b.k === "N" ? "North Island" : "South Island"}</text>`;
     gG.innerHTML = h;
     for (const id of ["mv-pres", "mv-lab", "mv-selx"]) { const g = svg.querySelector("#" + id); if (g) g.innerHTML = ""; }
     MAPV.note = `No map: ${C.cells.length} territories as squares placed where they are (pushed apart to avoid overlap), area ∝ ${MAPV.taScale === "log" ? "log of " : ""}${MAPV.taSize === "equal" ? "equal" : MAPV.taSize === "connections" ? "water connections" : "residential sections"}${showS ? "; suburbs inside, area ∝ residential sections" : ""}. Unnamed: territories by rank of value (T1 = highest).`;
