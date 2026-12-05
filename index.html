@@ -6536,13 +6536,23 @@ function exportDecor(b, W) {
     const vals = allSubs().map(({ s }) => f[3](s)).filter(finite).sort((p, q) => p - q), sc = scaleFor(f);
     bars.push({ f, stops: stops || (f[5] ? DIV : RAMP), lo: vals[0], hi: vals[vals.length - 1], mode: sc ? (sc.rank ? " (by rank)" : sc.log ? " (log)" : "") : "" }); }
   let leg = "", bottom = 0;
-  if (bars.length) { const bw = Math.min(260, (W - 32) / bars.length - 24), gap = 28, tot = bars.length * bw + (bars.length - 1) * gap, x0 = b[0] + ((W - tot) / 2) * u, y0 = b[1] + b[3] + 12 * u;
-    bottom = 12 + ls * 4.2 + 8;
-    bars.forEach((r, i) => { const x = x0 + i * (bw + gap) * u, id = "mslg" + i;
-      leg += `<defs><linearGradient id="${id}">${r.stops.map((c, j) => `<stop offset="${j / (r.stops.length - 1)}" stop-color="${c}"/>`).join("")}</linearGradient></defs>`
-        + L(x + bw * u / 2, y0 + ls * u, ls, r.f[1] + r.mode, 'text-anchor="middle"')
-        + `<rect x="${x}" y="${y0 + ls * 1.5 * u}" width="${bw * u}" height="${ls * u}" fill="url(#${id})"/>`
-        + (finite(r.lo) ? L(x, y0 + ls * 3.6 * u, ls * 0.9, fmt(r.lo, r.f[2])) + L(x + bw * u, y0 + ls * 3.6 * u, ls * 0.9, fmt(r.hi, r.f[2]), 'text-anchor="end"') : ""); }); }
+  // legend layout scales with its font size: each bar at least as wide as its label (and its end values), gaps of two
+  // characters' width; bars that don't fit across the width wrap onto further rows, each row centred
+  if (bars.length) { const cw = ls * 0.56, gap = Math.max(16, ls * 2.2), rowH = ls * 4.6 + 6, avail = W - 32;
+    for (const r of bars) { const lab = (r.f[1] + r.mode).length * cw, ends = (fmt(r.lo, r.f[2]).length + fmt(r.hi, r.f[2]).length) * cw * 0.9 + ls * 2;
+      r.w = Math.min(avail, Math.max(ls * 12, lab, ends)); }
+    const rows = []; let cur = [], cw0 = 0;
+    for (const r of bars) { const add = (cur.length ? gap : 0) + r.w; if (cur.length && cw0 + add > avail) { rows.push(cur); cur = []; cw0 = 0; } cur.push(r); cw0 += (cur.length > 1 ? gap : 0) + r.w; }
+    if (cur.length) rows.push(cur);
+    bottom = 12 + rows.length * rowH + 4;
+    let k = 0;
+    rows.forEach((row, ri) => { const tot = row.reduce((t, r) => t + r.w, 0) + gap * (row.length - 1); let x = b[0] + ((W - tot) / 2) * u; const y0 = b[1] + b[3] + (12 + ri * rowH) * u;
+      for (const r of row) { const bw = r.w, id = "mslg" + (k++);
+        leg += `<defs><linearGradient id="${id}">${r.stops.map((c, j) => `<stop offset="${j / (r.stops.length - 1)}" stop-color="${c}"/>`).join("")}</linearGradient></defs>`
+          + L(x + bw * u / 2, y0 + ls * u, ls, r.f[1] + r.mode, 'text-anchor="middle"')
+          + `<rect x="${x}" y="${y0 + ls * 1.5 * u}" width="${bw * u}" height="${ls * u}" fill="url(#${id})"/>`
+          + (finite(r.lo) ? L(x, y0 + ls * 3.6 * u, ls * 0.9, fmt(r.lo, r.f[2])) + L(x + bw * u, y0 + ls * 3.6 * u, ls * 0.9, fmt(r.hi, r.f[2]), 'text-anchor="end"') : "");
+        x += (bw + gap) * u; } }); }
   return { top, bottom, head, leg, u };
 }
 let downloadSVG = function () {
