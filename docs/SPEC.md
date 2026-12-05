@@ -1092,10 +1092,10 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
 
 ## 65. Data map: SVG export with settings
 
-- **Export SVG…** on the map toolbar opens the export settings. Settings apply to the map at once, so what you see is what is exported, and they are kept in the browser (*Reset settings* restores the defaults).
+- **Export SVG…** on the map toolbar opens the export settings in the side panel, in place of the legend (*← Back to legend* returns). The map redraws as settings change, including while typing or picking a colour, so what you see is what is exported. Settings are kept in the browser; *Reset settings* restores the defaults but keeps the crop area.
   - **Text:** title and subtitle (font, sizes, colour); area labels (font, size ×, colour); island labels (size ×, colour); legend (font, size, on or off).
   - **Colours and lines:** background; area edges, territory outlines and island outlines (colour and width each); the colour ramp (default blue, or custom from → to).
   - **Spacing (no-map view):** the maximum gap between areas, as a multiple of the median square. Empty keeps the geographic spacing; 0 closes every gap. An area farther than this from its nearest neighbour is moved toward it while overlaps are still pushed apart, even where that departs from the real distances.
-  - **Export area:** *Place a crop area on the map* closes the settings and shows a red dashed box with the outside dimmed. Drag to draw it, drag inside it to move it, then *Done* (or Enter). Without a crop area the current view is exported; *Clear crop* removes it. The crop is kept per layout.
+  - **Export area:** *Place a crop area on the map* shows a red dashed box with the outside dimmed, and the panel stays open. Drag to draw it, drag inside it to move it, then *Done* (or Enter). Without a crop area the current view is exported; *Clear crop* removes it. The crop is kept per layout.
   - **File:** width in pixels.
 - **The file** is a self-contained SVG of the crop area (or view) with the visible layers. Title and subtitle sit in a band above and the legend (statistic, ramp, lowest and highest values) in a band below. Page colours are resolved to plain colours, and interaction, tooltips and the crop overlay are removed.
