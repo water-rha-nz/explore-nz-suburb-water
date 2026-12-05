@@ -390,6 +390,7 @@ function legendHTML() {
     + row("Territories", seg("data-mvscope", MAPV.taScope, [["study", "This study's"], ["all", "All"]]));
   const main = set; set = "";
   if (!geo && MAPV.layers.has("territories") && typeof MSTYLE === "object") set += row("Territory labels", `${seg("data-mvlabelmode", MSTYLE.labelFixed ? "same" : "scaled", [["scaled", "Scaled to area"], ["same", "Same size"]])}
+    <label class="small" style="display:block;margin-top:4px">Annotation size × <input type="number" data-mvannotsize value="${esc(MSTYLE.annotSize || 1)}" min="0.2" max="5" step="0.1" style="width:64px"></label>
     <label class="small" style="display:block;margin-top:4px"><input type="checkbox" data-mvlabelnum ${MSTYLE.labelNum === false ? "" : "checked"}> Show numbers</label>
     <label class="small" style="display:block;margin-top:4px">Prefix <input type="text" data-mvlabelpfx value="${esc(MSTYLE.labelPrefix == null ? "T" : MSTYLE.labelPrefix)}" maxlength="12" style="width:70px"></label>
     <div class="muted" style="font-size:11px">Labels that don't fit go outside, with a line.</div>`);

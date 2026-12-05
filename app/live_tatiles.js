@@ -233,10 +233,11 @@ function taLabel(c, C, minFs, showNum, annot) {
   const leader = (px, py) => `<line x1="${Math.min(c.r[0] + c.r[2], Math.max(c.r[0], px))}" y1="${Math.min(c.r[1] + c.r[3], Math.max(c.r[1], py))}" x2="${px}" y2="${py}" stroke="${MSTYLE.labelColour}" stroke-opacity=".6" stroke-width="0.8" vector-effect="non-scaling-stroke" style="pointer-events:none"/>`;
   const inside = (px, py) => px > c.r[0] && px < c.r[0] + c.r[2] && py > c.r[1] && py < c.r[1] + c.r[3];
   // inside: the number at its size, notes smaller under it, when all of it fits at a readable size
-  const fsN = Math.max(minFs * 0.8, fs * 0.4), hIn = (showNum ? fs : 0) + notes.length * fsN * 1.15, wIn = Math.max(showNum ? fs * 0.62 * num.length : 0, ...notes.map((n) => n.length * fsN * 0.55 + fsN * 1.3));
+  const AS = +MSTYLE.annotSize > 0 ? +MSTYLE.annotSize : 1;   // annotation size × (Territory labels)
+  const fsN = Math.max(minFs * 0.8, fs * 0.4) * AS, hIn = (showNum ? fs : 0) + notes.length * fsN * 1.15, wIn = Math.max(showNum ? fs * 0.62 * num.length : 0, ...notes.map((n) => n.length * fsN * 0.55 + fsN * 1.3));
   const fits = (showNum ? fs >= minFs : true) && hIn <= c.r[3] * 0.9 && wIn <= c.r[2] * 0.95;
   if (fits && !moved) return `<g data-mvdrag="lab|${c.code}">${block(x, y, fs, fsN, "middle")}</g>`;
-  const f0 = fits ? fs : minFs, f1 = fits ? fsN : minFs * 0.8, w = Math.max(showNum ? f0 * 0.62 * num.length : 0, ...notes.map((n) => n.length * f1 * 0.55 + f1 * 1.3)), hgt = (showNum ? f0 : 0) + notes.length * f1 * 1.15;
+  const f0 = fits ? fs : minFs, f1 = fits ? fsN : minFs * 0.8 * AS, w = Math.max(showNum ? f0 * 0.62 * num.length : 0, ...notes.map((n) => n.length * f1 * 0.55 + f1 * 1.3)), hgt = (showNum ? f0 : 0) + notes.length * f1 * 1.15;
   if (moved) { const px = x + moved[0], py = y + moved[1]; return `<g data-mvdrag="lab|${c.code}">${inside(px, py) ? "" : leader(px, py)}${block(px, py, f0, f1, "middle", !inside(px, py))}</g>`; }
   // outside: the best of several places around the square (clear of squares and labels placed so far, a short leader that
   // doesn't cross other squares)
@@ -447,3 +448,5 @@ const nullHTML = (id) => { const n = nullOf(id);
 document.addEventListener("change", (e) => { const t = e.target; if (!t || !t.dataset || !t.dataset.mvnull) return; const [id, k] = t.dataset.mvnull.split("|");
   MSTYLE.nulls = MSTYLE.nulls || {}; MSTYLE.nulls[id] = { ...(MSTYLE.nulls[id] || {}), [k]: k === "a" ? +t.value : t.value }; store.set("map-style", JSON.stringify(MSTYLE)); restyle(true); });
 document.addEventListener("input", (e) => { const t = e.target; if (t && t.dataset && t.dataset.mvnull && t.type === "range" && t.nextElementSibling) t.nextElementSibling.textContent = Math.round(t.value * 100) + "%"; });
+document.addEventListener("change", (e) => { const t = e.target; if (!t || !t.matches || !t.matches("#mv-legend [data-mvannotsize]")) return;
+  MSTYLE.annotSize = t.value === "" ? 1 : Math.max(0.2, Math.min(5, +t.value)); store.set("map-style", JSON.stringify(MSTYLE)); restyle(true); });

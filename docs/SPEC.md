@@ -1356,3 +1356,8 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
 
 - **Numbering:** the target's statistics from the map are numbered with the annotated statistics first, in the order of the annotation lines, then the levels' statistics not annotated. With fewer than 3, the radar wedges' statistics are added after them. Each annotation therefore reads [1], [2], [3] … top to bottom, matching the wedge numbers and the key.
 - **Statistics chosen in the panel:** the annotation lines are sorted by their numbers instead, with lines for statistics outside the target last.
+
+## 86. Annotation size; mini targets in the map export
+
+- **Annotation size:** *Annotation size ×* (Display → More settings → Territory labels; default 1) scales the annotation lines, inside squares and outside them.
+- **Mini targets in the map export:** opening the target panel turns on *Keep the mini targets on the map*. The mini targets then stay on the no-map view after the panel closes, so the SVG export includes them, with the annotation ids. The setting is also in the target panel and in Export settings (*Include the mini targets*).
