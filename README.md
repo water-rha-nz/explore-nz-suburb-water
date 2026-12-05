@@ -48,13 +48,13 @@ Cite the archived data set, not the live app (the live app changes; the archive 
 Hammond, R. (2026). *Explore NZ Suburb Water: source bibliography for New Zealand suburb-level water-demand variables* (Version 1.0) [Data set]. Zenodo. https://doi.org/10.5281/zenodo.24856530
 
 ```bibtex
-@misc{nzsuburbwater,
+@misc{hammond2026sources,
   author       = {Hammond, Rory},
   title        = {{Explore NZ Suburb Water: source bibliography for New Zealand suburb-level water-demand variables}},
   year         = {2026},
-  howpublished = {Data set, version 1.0. Zenodo},
+  howpublished = {Dataset, version 1.0. Zenodo},
   doi          = {10.5281/zenodo.24856530},
-  note         = {\url{https://doi.org/10.5281/zenodo.24856530}. Vibecoded using Claude Opus 5.5}
+  note         = {\url{https://doi.org/10.5281/zenodo.24856530}}
 }
 ```
 
