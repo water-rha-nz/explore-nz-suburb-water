@@ -1,0 +1,6 @@
+M_SUBURB,M_TERRITORY,SUBURB_LINZ_ID,MEASURE,SOURCE,N,MEAN,MEDIAN,SD,P10,P25,P75,P90,IQR
+Example Heights,Example District,9900001,LAND_M2_PER_TITLE,LINZ parcels and titles,60,582.2,522.0,267.8,333.2,397.6,683.6,851.5,286.0
+Example Heights,Example District,9900001,ROOF_M2_PER_TITLE,LINZ building outlines (roof),60,121.8,126.0,42.1,65.8,85.9,157.8,175.5,71.9
+Example Heights,Example District,9900001,UNBUILT_M2_PER_TITLE,LINZ parcels minus roofs,60,460.4,379.3,257.9,220.8,293.7,530.9,725.6,237.3
+Example Heights,Example District,9900001,GARDEN_M2_PER_TITLE,"Aerial imagery (vegetation, NDVI)",60,221.2,189.3,136.1,94.3,133.1,254.4,379.7,121.3
+Example Heights,Example District,9900001,TITLES_PER_SECTION,LINZ titles,60,1.6,1.0,0.7,1.0,1.0,2.0,3.0,1.0

@@ -1169,3 +1169,18 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
   - Tick statistics to write by each area's number.
   - Values are the area's own figure: territory figures, or the section-weighted mean over its suburbs. Suburbs are never annotated individually.
   - Annotations go inside the square when they fit, otherwise outside with the label.
+
+## 70. Hand-placed no-map view; garden re-search
+
+- **Display panel order:** settings first (Show, Territories, Territory labels, Default colour scale, Census year, Positions), then the levels, then the statistics.
+- **Spacing:** the no-map view's spacing settings are gone. Spacing is fixed and compact: squares 0.1 × their size apart, distant squares drawn to within 0.35 × the median square, the islands within 1.2 × it, and outlines 0.2 × it from their squares.
+- **Moving things by hand:**
+  - Drag a territory square (with its suburbs), a label, or an island name to move it.
+  - Positions are kept per study and territory scope. *Reset positions* clears them.
+  - A dragged label keeps a leader line back to its square whenever it sits outside it.
+- **Label placement:** an outside label takes the best of 96 places around its square. The choice weighs overlap with squares and labels already placed, leader length, leaders crossing other squares, and pointing away from the island's centre. All labels are drawn after all squares.
+- **Garden area (search again; pools kept)** in *Refresh a region*:
+  - The worker step `garden_rescan` resets the region's garden figures (valid, open and vegetated area per section).
+  - It queues every tile for a vegetation-only re-read (`imagery_tiles.gardens_only`, migration 0088), then metrics are recomputed.
+  - Pool candidates and their reviews are untouched.
+  - Until the re-read finishes, sections not yet re-read show zero garden area.

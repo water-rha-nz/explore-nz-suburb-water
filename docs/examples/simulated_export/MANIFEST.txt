@@ -1,0 +1,8 @@
+NZ Suburb Water Profiles export: SIMULATED EXAMPLE (format illustration only; every value is invented)
+Study: Example study
+Regions (1): Example District
+  Example District: climate 2023-07-01 to 2025-06-30 (region timeline); census 2023
+Statistics (6): LotSize, Footprint, Density, HhSize, Income, BRooms
+Files: nz_suburb_ref.csv, nz_household_ref.csv, nz_urban_rural.csv, nz_water_rates.csv, nz_suburb_demographics.csv, nz_suburb_hh_area_stats.csv, water_charges_by_period.csv, climate_timeseries.csv
+Coordinates are offshore (Tasman Sea) so they point at no real property; the suburb, district, provider, IDs and source link are made up.
+Real exports: Sources LINZ (CC BY 4.0), Stats NZ (CC BY 4.0), Open-Meteo (CC BY 4.0), water providers' published charges.

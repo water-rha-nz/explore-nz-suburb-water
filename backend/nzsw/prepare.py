@@ -447,7 +447,7 @@ def imagery(con, client, region, log):
         log(f"{reopened} tile(s) analysed before their sections were downloaded: analysed again")
     # best capture first (12.5 cm or finer, newest, finest; then coarser), so where captures overlap a section is analysed once,
     # from its best capture
-    todo = con.execute("""select t.capture_id, t.tile_id, t.cog_url, t.pools_only from imagery_tiles t left join imagery_captures c on c.id = t.capture_id
+    todo = con.execute("""select t.capture_id, t.tile_id, t.cog_url, t.pools_only, t.gardens_only from imagery_tiles t left join imagery_captures c on c.id = t.capture_id
                           where t.region_id=%s and t.processed_at is null
                           order by (coalesce(c.resolution_m, 0.1) > 0.125), case when coalesce(c.resolution_m, 0.1) > 0.125 then c.resolution_m else 0 end,
                                    c.year desc nulls last, c.resolution_m, t.tile_id""", (region,)).fetchall()
@@ -458,7 +458,7 @@ def imagery(con, client, region, log):
         n = con.execute("select count(*) from imagery_tiles where region_id=%s", (region,)).fetchone()[0]
         if not n: return "no imagery for this region: pools and gardens skipped"
     else:
-        est = sum(int(client.request("linz_imagery_s3", "HEAD", u).headers.get("Content-Length", 0)) // 4 for _, _, u, _ in todo[:3])
+        est = sum(int(client.request("linz_imagery_s3", "HEAD", u).headers.get("Content-Length", 0)) // 4 for _, _, u, _, _ in todo[:3])
         per_tile = max(1, est // max(1, min(3, len(todo))))
         # fit the part to the bytes left in today's imagery budget (a smaller part, not a paused job); pause only if not one tile fits
         room = L.effective("linz_imagery_s3")["bytes_day"] - client.ledger.bytes_today("linz_imagery_s3")
@@ -472,7 +472,7 @@ def imagery(con, client, region, log):
     dropped = con.execute("select buildings_dropped_at is not null from regions where id=%s", (region,)).fetchone()[0]
     done, base_cal, cals = 0, dict(cal), {}
     reg_cal = con.execute("select pool_calibration from regions where id=%s", (region,)).fetchone()[0] or {}
-    for cap, tid, url, pools_only in todo:
+    for cap, tid, url, pools_only, gardens_only in todo:
         if cap not in cals:   # each capture may have its own calibration; rules tuned to the region's verified pools go over it
             c2 = con.execute("select calibration from imagery_captures where id=%s", (cap,)).fetchone()
             cals[cap] = {**base_cal, **((c2 and c2[0]) or {}), **reg_cal}
@@ -490,7 +490,7 @@ def imagery(con, client, region, log):
                 fb = _wfs(client, "linz_wfs", LINZ, 101290, bbox=f"{lo[1]},{lo[0]},{lo[3]},{lo[2]},urn:ogc:def:crs:EPSG::4326")
                 blds = [(g.wkb,) for g in fb.geometry if g is not None]
             if not secs:
-                con.execute("update imagery_tiles set processed_at=now(), pools_only=false where capture_id=%s and tile_id=%s and region_id=%s", (cap, tid, region)); continue
+                con.execute("update imagery_tiles set processed_at=now(), pools_only=false, gardens_only=false where capture_id=%s and tile_id=%s and region_id=%s", (cap, tid, region)); continue
             sg = [(wkb.loads(bytes(g)), int(pid)) for pid, g in secs]; bg = [wkb.loads(bytes(g[0])).buffer(0.3) for g in blds]
             WIN, PAD = 4000, 100
             tallies, rows = {}, []
@@ -519,6 +519,7 @@ def imagery(con, client, region, log):
                         u, c = np.unique(ids[m & core], return_counts=True)
                         for i, n in zip(u, c):
                             if i: tallies.setdefault(int(i), {"valid": 0, "open": 0, "veg": 0})[name] += n * px
+                    if gardens_only: continue   # a garden re-search: vegetation tallies only, no pool candidates
                     mm = cv2.morphologyEx(water.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
                     mm = cv2.morphologyEx(mm, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
                     k, lab, st, cen = cv2.connectedComponentsWithStats(mm, connectivity=8)
@@ -552,7 +553,7 @@ def imagery(con, client, region, log):
             for r in rows:
                 cur.execute("""insert into pool_candidates (capture_id, section_id, geom, area_m2, features, tool_pool)
                                values (%s,%s, st_setsrid(st_makepoint(%s,%s),2193), %s,%s,%s)""", r)
-            cur.execute("update imagery_tiles set processed_at=now(), pools_only=false where capture_id=%s and tile_id=%s and region_id=%s", (cap, tid, region))
+            cur.execute("update imagery_tiles set processed_at=now(), pools_only=false, gardens_only=false where capture_id=%s and tile_id=%s and region_id=%s", (cap, tid, region))
         # estimated bytes read for this tile (its share of windows actually read), so the daily budget adds up
         client.ledger.add("linz_imagery_s3", 0, nbytes=int(per_tile * n_read / max(1, n_win)))
         done += 1
@@ -1047,11 +1048,11 @@ def pool_retune(con, client, region, log):
     if not tuned: return f"{len(verified)} validated pool(s): at least 5 needed to tune; nothing re-scanned"
     con.execute("update regions set pool_calibration = %s where id = %s", (json.dumps(tuned), region))
     if subs:
-        n = con.execute("""update imagery_tiles t set processed_at = null, pools_only = true where t.region_id = %s and t.processed_at is not null
+        n = con.execute("""update imagery_tiles t set processed_at = null, pools_only = true, gardens_only = false where t.region_id = %s and t.processed_at is not null
                            and exists (select 1 from sections s where s.region_id = %s and s.suburb_id = any(%s) and s.geom && t.geom and st_intersects(s.geom, t.geom))""",
                         (region, region, subs)).rowcount
     else:
-        n = con.execute("update imagery_tiles set processed_at = null, pools_only = true where region_id = %s and processed_at is not null", (region,)).rowcount
+        n = con.execute("update imagery_tiles set processed_at = null, pools_only = true, gardens_only = false where region_id = %s and processed_at is not null", (region,)).rowcount
     changed = ", ".join(f"{k} {base[k]}→{v}" for k, v in tuned.items() if v != base[k]) or "no threshold changed"
     nc, up, down = rejudge(con, region)
     changed += f"; stored candidates re-judged: {up} now pools, {down} no longer"
@@ -1073,7 +1074,16 @@ def retune_review(con, client, region, log, max_n=300):
     return f"{n} new candidate(s) flagged for review (Review tab of the region map)" if n else "no new candidates found by the re-scan"
 
 
-STEPS = {"linz": linz, "publish_partial": publish_partial, "imagery_index": imagery_index, "imagery": imagery, "model": model, "publish_new": publish_new,
+def garden_rescan(con, client, region, log):
+    """Garden area re-search: the region's garden figures (valid, open and vegetated area per section) are reset and every
+    imagery tile is queued to be read again for them only (the imagery step that follows). Pool candidates are kept."""
+    z = con.execute("""update section_imagery si set valid_m2 = 0, open_m2 = 0, veg_m2 = 0 from sections s
+                       where s.parcel_id = si.section_id and s.region_id = %s""", (region,)).rowcount
+    n = con.execute("update imagery_tiles set processed_at = null, gardens_only = true, pools_only = false where region_id = %s", (region,)).rowcount
+    return f"garden figures of {z:,} sections reset; {n:,} tiles queued for a garden-only re-read"
+
+
+STEPS = {"linz": linz, "garden_rescan": garden_rescan, "publish_partial": publish_partial, "imagery_index": imagery_index, "imagery": imagery, "model": model, "publish_new": publish_new,
          "pool_tags": pool_tags, "pool_retune": pool_retune, "retune_review": retune_review}
 
 

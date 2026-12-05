@@ -396,9 +396,11 @@ function legendHTML() {
   if (years.length) set += row("Census year", `<select id="mv-year">${years.map((y) => `<option ${y === (MAPV.year || years[years.length - 1]) ? "selected" : ""}>${y}</option>`).join("")}</select>`);
   if (geo) set += row("Symbols", `${Object.entries(SYM).map(([k, [l]]) => `<label style="display:block"><input type="checkbox" data-mvpres="${k}" ${MAPV.pres.has(k) ? "checked" : ""}> ${symIcon(k)} ${l}${srcRef(k === "pools" || k === "green" ? ["imagery", "linz_parcels"] : k === "radar" ? ["cen_hou020", "linz_titles", "linz_parcels"] : ["openmeteo"])} <span class="muted">${{ pools: "size ∝ pools", green: "size ∝ green area", rain: "fill ∝ rainfall", temp: "fill ∝ temperature", et0: "more wisps = more ET₀", radar: "wedges: spatial statistics" }[k]}</span></label>`).join("")}<div class="muted" style="font-size:11px">Symbols that would overlap merge into one; hover to enlarge, click for the summary.</div>`)
     + row("Labels", `<label><input type="checkbox" id="mv-labels" ${MAPV.labels ? "checked" : ""}> Suburb names${srcRef("linz_suburbs")}</label>`);
+  if (!geo) set += row("Positions", `<button type="button" class="btn" data-mvposreset style="padding:1px 8px;font-size:12px">Reset positions</button><div class="muted" style="font-size:11px">Drag squares, labels and island names on the map to move them.</div>`);
   let h = `<div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.04em;margin:0 0 3px">Display</div>
-    ${typeof levelRowsHTML === "function" && (!geo || MAPV.glyph === "colour") ? `<table class="small mv-disp"><tbody>${levelRowsHTML()}</tbody></table>` : ""}`;
-  const tail = `<table class="small mv-disp" style="margin-top:8px"><tbody>${set}</tbody></table>`;
+    <table class="small mv-disp"><tbody>${set}</tbody></table>
+    ${typeof levelRowsHTML === "function" && (!geo || MAPV.glyph === "colour") ? `<table class="small mv-disp" style="margin-top:6px"><tbody>${levelRowsHTML()}</tbody></table>` : ""}`;
+  const tail = "";
   if (geo && MAPV.glyph === "radar") {
     const axes = MAPV.axes.map(fillOf).filter((x) => x[3]);
     h += `${hd("Radar wedges")}<p class="muted" style="margin:2px 0">Each wedge is one spatial statistic, reaching from the suburb's centre toward its edge: the further, the higher the value among the suburbs shown.</p>
