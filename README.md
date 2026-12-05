@@ -36,15 +36,6 @@ Results export in the formats of the original `suburb_lookup.html` reference bui
 
 [`docs/citations.bib`](docs/citations.bib) is the curated BibTeX bibliography of every source the app uses. It covers LINZ and Stats NZ data, Open-Meteo and ERA5 climate data, each council's or water provider's residential water charges, and smart water meter deployment documents. Lines starting `% CHECK` flag entries still to verify; BibTeX ignores them. The app's *Export → Copy sources* uses this file as written. The file is also published with the app, as `citations.bib` next to its page.
 
-## How to cite
-Cite the archived release on Zenodo, not the live app: the live app and `docs/citations.bib` change, the release does not. GitHub's *Cite this repository* button reads [`CITATION.cff`](CITATION.cff); Zenodo reads [`.zenodo.json`](.zenodo.json).
-
-**Making a release (maintainers):**
-1. Sign in to Zenodo with GitHub and switch this repository on under *GitHub* in Zenodo's settings.
-2. Clear or resolve the `% CHECK` lines in `docs/citations.bib`: the archive is permanent and public.
-3. Publish a GitHub release (e.g. tag `v1.0.0`). Zenodo archives it and mints a version DOI plus a concept DOI that always points to the latest version.
-4. Add the DOI badge and the version DOI to this section.
-
 ## Licences
 - Code: **Apache-2.0** ([`LICENSE`](LICENSE)).
 - Data, exports and labels: **CC BY 4.0** ([`LICENSE-DATA`](LICENSE-DATA)).
