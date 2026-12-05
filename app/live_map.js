@@ -108,16 +108,20 @@ function scaleFor(f) {
   let lo = Math.min(...v), hi = Math.max(...v); const div = !!f[5];
   if (div) { const m = Math.max(Math.abs(lo), Math.abs(hi)) || 1; lo = -m; hi = m; }
   const [a, b] = MAPV.dom[f[0]] || [0, 1];
-  if (!div && MAPV.stretch === "rank" && v.length > 1) {
+  // colour scale per statistic (chosen in its Display level): rank, linear or log; unset: the Colour stretch default
+  // (rank, or value: log when right-skewed)
+  const mode = (MAPV.scaleOf || {})[f[0]] || (MAPV.stretch === "rank" ? "rank" : "auto");
+  if (!div && mode === "rank" && v.length > 1) {
     const sv = v.slice().sort((x, y) => x - y), n = sv.length;
     const rank = (x) => { let lo2 = 0, eq = 0; for (const y of sv) { if (y < x) lo2++; else if (y === x) eq++; } return (lo2 + Math.max(eq - 1, 0) / 2) / (n - 1); };
     const t = (x) => finite(x) ? Math.min(1, Math.max(0, (Math.min(1, rank(x)) - a) / ((b - a) || 1))) : null;
     const inv = (u) => { const w = (a + u * (b - a)) * (n - 1), i = Math.min(n - 2, Math.floor(w)); return sv[i] + (sv[i + 1] - sv[i]) * (w - i); };
     return { key: f[0], label: f[1], digits: f[2], src: f[4], t, inv, log: false, rank: true, div, lo, hi, a, b, zoomed: a > 0 || b < 1, n };
   }
-  const log = !div && lo > 0 && skewness(v) > 1, g = log ? Math.log : (x) => x, G0 = g(lo), G1 = g(hi), span = G1 - G0;
-  const t = (x) => { if (!finite(x) || (log && x <= 0)) return null; const w = span ? (g(x) - G0) / span : 1; return Math.min(1, Math.max(0, (w - a) / ((b - a) || 1))); };
-  const inv = (u) => { const y = G0 + (a + u * (b - a)) * span; return log ? Math.exp(y) : y; };
+  const log = !div && (mode === "log" || (mode === "auto" && lo > 0 && skewness(v) > 1)), sh = log && lo <= 0 ? 1 - lo : 0;   // zero or negative values: shifted to start at 1
+  const g = log ? (x) => Math.log(x + sh) : (x) => x, G0 = g(lo), G1 = g(hi), span = G1 - G0;
+  const t = (x) => { if (!finite(x) || (log && x + sh <= 0)) return null; const w = span ? (g(x) - G0) / span : 1; return Math.min(1, Math.max(0, (w - a) / ((b - a) || 1))); };
+  const inv = (u) => { const y = G0 + (a + u * (b - a)) * span; return log ? Math.exp(y) - sh : y; };
   return { key: f[0], label: f[1], digits: f[2], src: f[4], t, inv, log, div, lo, hi, a, b, zoomed: a > 0 || b < 1, n: v.length };
 }
 const hex = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
@@ -384,8 +388,11 @@ function legendHTML() {
   let set = row("Show", `<span class="row" style="gap:3px;flex-wrap:wrap">${LAYERS.map(([k, l, d]) => { const on = MAPV.layers && MAPV.layers.has(k);
       return `<button type="button" class="btn" data-mvlayer="${k}" aria-pressed="${on}" title="${esc(d)}" style="padding:1px 7px;font-size:12px;${on ? "border-color:var(--accent);background:var(--accent-soft)" : ""}">${on ? "✓ " : "+ "}${l}</button>`; }).join("")}</span>`, "Layers, combined")
     + row("Territories", seg("data-mvscope", MAPV.taScope, [["study", "This study's"], ["all", "All"]]));
+  if (!geo && MAPV.layers.has("territories") && typeof MSTYLE === "object") set += row("Territory labels", `${seg("data-mvlabelmode", MSTYLE.labelFixed ? "same" : "scaled", [["scaled", "Scaled to area"], ["same", "Same size"]])}
+    <label class="small" style="display:block;margin-top:4px">Prefix <input type="text" data-mvlabelpfx value="${esc(MSTYLE.labelPrefix == null ? "T" : MSTYLE.labelPrefix)}" maxlength="12" style="width:70px"></label>
+    <div class="muted" style="font-size:11px">Same size: the smallest label size (Export settings). Labels that don't fit go outside with a line.</div>`);
   if (geo) set += row("Suburb glyph", seg("data-mvglyph", MAPV.glyph, [["colour", "Colour"], ["radar", "Radar"], ["makeup", "Make-up"]]));
-  if (MAPV.glyph !== "makeup" || !geo) set += row("Colour stretch", `${seg("data-mvstretch", MAPV.stretch, [["rank", "Rank"], ["value", "Value"]])}${infoBtn("stretch:" + MAPV.stretch)}${infoBox("stretch:" + MAPV.stretch)}`);
+  if (MAPV.glyph !== "makeup" || !geo) set += row("Default colour scale", `${seg("data-mvstretch", MAPV.stretch, [["rank", "Rank"], ["value", "Value"]])}${infoBtn("stretch:" + MAPV.stretch)}${infoBox("stretch:" + MAPV.stretch)}`);
   if (years.length) set += row("Census year", `<select id="mv-year">${years.map((y) => `<option ${y === (MAPV.year || years[years.length - 1]) ? "selected" : ""}>${y}</option>`).join("")}</select>`);
   if (geo) set += row("Symbols", `${Object.entries(SYM).map(([k, [l]]) => `<label style="display:block"><input type="checkbox" data-mvpres="${k}" ${MAPV.pres.has(k) ? "checked" : ""}> ${symIcon(k)} ${l}${srcRef(k === "pools" || k === "green" ? ["imagery", "linz_parcels"] : k === "radar" ? ["cen_hou020", "linz_titles", "linz_parcels"] : ["openmeteo"])} <span class="muted">${{ pools: "size ∝ pools", green: "size ∝ green area", rain: "fill ∝ rainfall", temp: "fill ∝ temperature", et0: "more wisps = more ET₀", radar: "wedges: spatial statistics" }[k]}</span></label>`).join("")}<div class="muted" style="font-size:11px">Symbols that would overlap merge into one; hover to enlarge, click for the summary.</div>`)
     + row("Labels", `<label><input type="checkbox" id="mv-labels" ${MAPV.labels ? "checked" : ""}> Suburb names${srcRef("linz_suburbs")}</label>`);

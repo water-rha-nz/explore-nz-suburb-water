@@ -5,9 +5,9 @@
 // and are kept in the browser. The exported file is a self-contained SVG of the current view with title, subtitle and legend.
 "use strict";
 const MSTYLE_DEFAULT = { title: "", subtitle: "", titleFont: "system-ui, sans-serif", titleSize: 28, titleColour: "#1a1a1a", subtitleSize: 15,
-  labelFont: "system-ui, sans-serif", labelSize: 1, labelColour: "#333333", islandLabelColour: "#666666", islandLabelSize: 1, islandLabelDx: 0, islandLabelDy: 0,
+  labelFont: "system-ui, sans-serif", labelSize: 1, minLabel: 1, labelColour: "#333333", islandLabelColour: "#666666", islandLabelSize: 1, islandLabelDx: 0, islandLabelDy: 0,
   legendFont: "system-ui, sans-serif", legendSize: 13, bg: "#ffffff", stroke: "#ffffff", strokeW: 1.5, taStroke: "#1a1a1a", taStrokeW: 1.4,
-  island: "#1f6fd1", islandW: 2.5, ramp: "default", rampLo: "#deebf7", rampHi: "#08306b", maxGap: "", spacing: 0.12, islandGap: "", islandPad: 0.25, legend: true, width: 1600 };
+  island: "#1f6fd1", islandW: 2.5, ramp: "default", rampLo: "#deebf7", rampHi: "#08306b", maxGap: "", spacing: 0.12, islandGap: "", islandPad: 0.25, legend: true, width: 1600, annot: [], labelPrefix: "T", labelFixed: false };
 const MSTYLE = Object.assign({}, MSTYLE_DEFAULT, jget("map-style", {}));
 const RAMP0 = RAMP.slice();
 function applyRamp() {
@@ -31,7 +31,7 @@ let exportDialogHTML = function () {
     <div style="display:flex;flex-direction:column;gap:10px">
       <div><b class="small">Text</b>${msField("title", "Title", "text")}${msField("subtitle", "Subtitle", "text")}
         ${msField("titleFont", "Title font", "font")}${msField("titleSize", "Title size", "num", 'min="8" max="96"')}${msField("subtitleSize", "Subtitle size", "num", 'min="6" max="64"')}${msField("titleColour", "Title colour", "colour")}
-        ${msField("labelFont", "Area label font", "font")}${msField("labelSize", "Label size ×", "num", 'min="0.2" max="4" step="0.1"')}${msField("labelColour", "Label colour", "colour")}
+        ${msField("labelFont", "Area label font", "font")}${msField("labelSize", "Label size ×", "num", 'min="0.2" max="4" step="0.1"')}${msField("minLabel", "Smallest label × (smaller areas: label outside, with a line)", "num", 'min="0.2" max="4" step="0.1"')}${msField("labelColour", "Label colour", "colour")}
         ${msField("islandLabelSize", "Island label size ×", "num", 'min="0.2" max="4" step="0.1"')}${msField("islandLabelDx", "Island label offset → (× label size)", "num", 'min="-50" max="50" step="0.5"')}${msField("islandLabelDy", "↓", "num", 'min="-50" max="50" step="0.5"')}${msField("islandLabelColour", "Island label colour", "colour")}
         ${msField("legendFont", "Legend font", "font")}${msField("legendSize", "Legend size", "num", 'min="6" max="48"')}${msField("legend", "Include legend", "check")}</div>
       <div><b class="small">Colours and lines</b><div>${msField("bg", "Background", "colour")}${msField("stroke", "Area edges", "colour")}${msField("strokeW", "width", "num", 'min="0" max="10" step="0.1"')}</div>
@@ -45,6 +45,9 @@ let exportDialogHTML = function () {
         <p class="small muted" style="margin:2px 0">Empty keeps geographic spacing; 0 closes every gap. Areas farther from their nearest neighbour are moved toward it, even where that departs from the real distances.</p>
         <label class="small" style="display:block;margin-top:4px">Maximum gap between the islands, × median square <input type="number" data-ms="islandGap" value="${esc(MSTYLE.islandGap)}" min="0" max="20" step="0.1" style="width:70px" placeholder="none"></label>
         <label class="small" style="display:block">Island outline distance from its areas, × median square <input type="number" data-ms="islandPad" value="${esc(MSTYLE.islandPad)}" min="0" max="5" step="0.05" style="width:70px"></label>
+        <b class="small" style="display:block;margin-top:8px">Annotate water service areas (no-map view)</b>
+        <p class="small muted" style="margin:2px 0">Each area's own figure (territory figures, or the mean over its suburbs), written by its number; never per suburb. Small areas: outside, with a line.</p>
+        <div style="max-height:160px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:3px 6px">${[...MAPV.cats].map((g) => { const items = FILLS.filter((x) => x[3] && FILL_GROUP(x) === g); return items.length ? `<div class="muted small" style="margin-top:3px">${esc(g)}</div>${items.map((x) => `<label class="small" style="display:block"><input type="checkbox" data-msannot="${x[0]}" ${(MSTYLE.annot || []).includes(x[0]) ? "checked" : ""}> ${esc(x[1])}</label>`).join("")}` : ""; }).join("")}</div>
         <b class="small" style="display:block;margin-top:8px">File</b>${msField("width", "Width (px)", "num", 'min="200" max="10000" step="50"')}</div></div>
     <div class="row" style="gap:6px;margin-top:10px;position:sticky;bottom:0;background:var(--panel);padding:6px 0"><button class="btn primary" type="button" data-msdownload>Download SVG</button><button class="btn" type="button" data-msreset>Reset settings</button></div></div>`;
 };
@@ -137,3 +140,5 @@ document.addEventListener("keydown", (e) => { if (e.key === "Enter" && MCROP.edi
 { const f = downloadSVG; downloadSVG = function () { const svg = $("#mv-map svg"), b = cropNow(); if (!svg || !b) return f();
     const keep = svg.getAttribute("viewBox"), g = svg.querySelector("#ms-crop"); if (g) g.remove();
     svg.setAttribute("viewBox", b.join(" ")); try { f(); } finally { svg.setAttribute("viewBox", keep); drawCrop(); } }; }
+document.addEventListener("change", (e) => { const t = e.target; if (!t || !t.dataset || !t.dataset.msannot) return; const k = t.dataset.msannot, a = (Array.isArray(MSTYLE.annot) ? MSTYLE.annot : []).filter((x) => x !== k);
+  if (t.checked) a.push(k); MSTYLE.annot = a; msSave(); });
