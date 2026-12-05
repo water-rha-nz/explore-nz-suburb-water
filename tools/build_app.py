@@ -37,8 +37,8 @@ s = s[:boot] + "/* live: boot is in live.js */\n" + s[end:]
 s = re.sub(r'<meta name="description" content="[^"]*">', '<meta name="description" content="NZ Suburb Water Profiles: suburb-level data for residential water-demand analysis in Aotearoa New Zealand (pools, gardens, sections, census, climate, water charges).">', s, count=1)
 s = s.replace('<main id="main"><p class="muted">Loading data…</p></main>', '<main id="main"><p class="muted">Checking sign-in…</p></main>')
 live = "\n".join(open(os.path.join(ROOT, "app", f), encoding="utf-8").read() for f in ("live.js", "live_batch_ui.js", "live_map.js", "live_batch.js", "live_xlsx.js", "live_flow.js", "live_export.js", "live_tables.js", "live_context.js", "live_sync.js", "live_ux.js", "live_mapx.js", "live_dtable.js", "live_dtables.js", "live_explore.js", "live_meters.js", "live_tatiles.js", "live_svgexport.js"))
-# the curated bibliography (app/citations.bib): the BibTeX copy uses its entries as they are
-cites = json.dumps(open(os.path.join(ROOT, "app", "citations.bib"), encoding="utf-8").read(), ensure_ascii=False).replace("</", "<\\/")
+# the curated bibliography (docs/citations.bib): the BibTeX copy uses its entries as they are
+cites = json.dumps(open(os.path.join(ROOT, "docs", "citations.bib"), encoding="utf-8").read(), ensure_ascii=False).replace("</", "<\\/")
 inject = (f'<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>\n'
           f'<script>\nconst SB_URL = {json.dumps(url)}, SB_KEY = {json.dumps(key)};\nconst CITATIONS_BIB = {cites};\n{live}\n</script>\n</body>')
 s = s.replace("</body>", inject, 1)

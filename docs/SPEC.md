@@ -1281,13 +1281,13 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
 
 ## 76. Curated bibliography
 
-- `app/citations.bib` is the author's corrected bibliography, with keys unchanged. The build embeds it in the app, and the BibTeX copy uses its entries exactly as written, each with its `% CHECK` comments.
+- `docs/citations.bib` is the author's corrected bibliography, with keys unchanged. The build embeds it in the app, and the BibTeX copy uses its entries exactly as written, each with its `% CHECK` comments.
 - **Matching:** source list entries by key (`linz_suburbs`, `cen_hou020`, …), water charges by `rates_<provider code>` or address, and smart meter documents by address. Archive copies match their original.
 - ***All sources in the database:*** every curated entry in the file's order and sections.
 - ***Sources of the data shown:*** the curated entries for the statistics and territories shown, in the same sections.
 - **Not yet curated:** sources in the database that aren't in the file follow under "Not yet in the curated bibliography (generated: check before use)", generated as in section 75 with keys in the original scheme (`rates_<code>`, `meters_<place>_<address>`), so curating them later keeps their keys.
 - **ERA5:** Hersbach et al. (2020) is added there, with a CHECK note, while the file has no entry for it.
-- **Updating:** edit `app/citations.bib`, then rebuild and deploy.
+- **Updating:** edit `docs/citations.bib`, then rebuild and deploy.
 
 ## 77. Periods in the description, annotation keys, target shading
 

@@ -32,6 +32,10 @@ Results export in the formats of the original `suburb_lookup.html` reference bui
 - The maintainers of [water-rha-nz/explore-nz-suburb-water](https://github.com/water-rha-nz/explore-nz-suburb-water).
 - **Co-author: Claude Opus 5.5** (Anthropic, model `claude-opus-5-5`), via Claude Code: design, code, data research and documentation, written with and reviewed by the maintainers. Commits it contributed carry the trailer `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 
+## Sources and citations
+
+[`docs/citations.bib`](docs/citations.bib) is the curated BibTeX bibliography of every source the app uses. It covers LINZ and Stats NZ data, Open-Meteo and ERA5 climate data, each council's or water provider's residential water charges, and smart water meter deployment documents. Lines starting `% CHECK` flag entries still to verify; BibTeX ignores them. The app's *Export → Copy sources* uses this file as written. The file is also published with the app, as `citations.bib` next to its page.
+
 ## Licences
 - Code: **Apache-2.0** ([`LICENSE`](LICENSE)).
 - Data, exports and labels: **CC BY 4.0** ([`LICENSE-DATA`](LICENSE-DATA)).
