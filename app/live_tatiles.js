@@ -432,7 +432,8 @@ function annText(f, v) {
     if (/1 = yes/.test(unit)) val = v >= 0.5 ? "yes" : "no";
     else if (unit === "$") val = "$" + n; else if (/^\$\//.test(unit)) val = "$" + n + unit.slice(1);
     else if (unit === "%") val = n + "%"; else if (unit) val = `${n} ${unit}`; else val = n; }
-  return `${ANN_CAT(f)} · ${name}: ${val}`; }
+  const id = typeof tgIdOf === "function" ? tgIdOf(f[0]) : null;   // the statistic's number in the target chart, while its panel is open
+  return `${id ? `[${id}] ` : ""}${ANN_CAT(f)} · ${name}: ${val}`; }
 document.addEventListener("change", (e) => { const t = e.target; if (!t || !t.matches || !t.matches("#mv-legend [data-mvlabelnum]")) return; MSTYLE.labelNum = t.checked; store.set("map-style", JSON.stringify(MSTYLE)); restyle(true); });
 // how a level shows areas with no value: a colour and an opacity per level (area fill, boundary colour, water service area
 // colour); defaults: the land colour, grey edges, light grey water service areas, all opaque
