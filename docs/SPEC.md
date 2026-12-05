@@ -1077,10 +1077,10 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
 
 ## 64. Data map: layouts, territories, information tabs, water services
 
-- **Layouts** (each button says what it shows):
-  - **Map**: suburbs on the map, with GIS outlines and places.
-  - **Suburb tiles**: no map. One square per suburb, sized by the chosen statistic; no territory outlines are drawn.
-  - **Territory tiles**: no map and nothing identifiable. One anonymous square per territory, with area proportional to its water service (residential sections, or water connections from meter data, or equal). Tiles are ordered by value and named by rank (T1 = highest). Names, outlines, pools, labels, suburb selection and Region detail are all off.
+- **Layers, combined freely:** *Map*, *Territories* and *Suburbs*.
+  - **With the map:** suburbs and territories are their outlines. Territories are filled by their value when suburbs are off.
+  - **Without the map (no GIS information):** territories are rectangles packed with no gaps, area proportional to their water service (residential sections, water connections from meter data, or equal). A geographic treemap keeps them roughly where they are: each split follows the longer side, ordered west to east or north to south. North and South Island are outlined around their territories, and suburbs are packed the same way inside their territory (area ∝ residential sections).
+  - **Nothing is named without the map:** territories show their rank of value (T1 = highest), tooltips give values only, and suburb selection, pools and labels are off.
 - **Territories:** *This study's* or *All*. On the map this filters the territory outlines; in territory tiles it sets which territories get a tile. Territories without loaded suburbs have no suburb statistics, but they do have water-service values.
 - **Information tabs**, added additively: Census, Property (LINZ), Imagery, Climate and Water services. Only the statistics of the selected tabs are listed.
 - **Water services**, at territory level (each suburb takes its territory's value):
