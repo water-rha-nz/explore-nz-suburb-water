@@ -213,23 +213,29 @@ function taLabel(c, C, minFs, showNum, annot) {
   const fs = MSTYLE.labelFixed ? minFs : Math.min(c.r[2], c.r[3]) * 0.2 * MSTYLE.labelSize, x = c.r[0] + c.r[2] / 2, y = c.r[1] + c.r[3] / 2;
   const css = `fill:${MSTYLE.labelColour};font-family:${MSTYLE.labelFont};pointer-events:auto;cursor:move`;
   const halo = `font-weight="600" paint-order="stroke" stroke="${MSTYLE.bg}" stroke-width="3"`, halo2 = `paint-order="stroke" stroke="${MSTYLE.bg}" stroke-width="3"`;
-  const notes = annot.map((f) => annText(f, taValue(f, c.code, c.subs)));
+  // each note with the colour its value has on the map (the level showing that statistic), as a small square before it
+  const noteCol = (f, v) => { if (!finite(v)) return null; if (lvOn("fill") && LV("fill").get() === f[0]) return colourOf(v, scaleFor(f));
+    if (lvOn("edge") && LV("edge").get() === f[0]) return col2(v); if (lvOn("wsa") && LV("wsa").get() === f[0]) return col3(v); return null; };
+  const notesV = annot.map((f) => { const v = taValue(f, c.code, c.subs); return { t: annText(f, v), col: noteCol(f, v) }; }), notes = notesV.map((n) => n.t);
   if (!showNum && !notes.length) return "";
   if (MSTYLE.labelNum === false) showNum = false;   // numbers hidden (Territory labels)
   if (!showNum && !notes.length) return "";
   const num = taName(c.rank), POS = posGet(), moved = POS.lab[c.code];
   const block = (px, py, f0, f1, anchor, bg) => { const h = (showNum ? f0 : 0) + notes.length * f1 * 1.15; let yy = py - h / 2 + (showNum ? f0 / 2 : f1 * 0.6), out = "";
-    if (bg) { const bw = Math.max(showNum ? f0 * 0.62 * num.length : 0, ...notes.map((n) => n.length * f1 * 0.55)) + f1 * 0.8, bh = h + f1 * 0.5;   // a panel under the text: the leader line ends at its edge
+    const wN = notes.length ? Math.max(...notes.map((n) => n.length * f1 * 0.55)) + f1 * 1.3 : 0, left = px - wN / 2;   // notes left-aligned behind their squares
+    if (bg) { const bw = Math.max(showNum ? f0 * 0.62 * num.length : 0, wN) + f1 * 0.8, bh = h + f1 * 0.5;   // a panel under the text: the leader line ends at its edge
       out += `<rect x="${px - bw / 2}" y="${py - bh / 2}" width="${bw}" height="${bh}" rx="${f1 * 0.3}" fill="${MSTYLE.bg}" fill-opacity=".9" stroke="${MSTYLE.labelColour}" stroke-opacity=".25" stroke-width="0.6" vector-effect="non-scaling-stroke"/>`; }
     if (showNum) { out += svgText(px, yy, f0, num, `text-anchor="${anchor}" dominant-baseline="middle" ${halo}`, css); yy += f0 / 2 + f1 * 0.65; }
-    for (const n of notes) { out += svgText(px, yy, f1, n, `text-anchor="${anchor}" dominant-baseline="middle" ${halo2}`, css); yy += f1 * 1.15; } return out; };
+    notesV.forEach((n) => { const q = f1 * 0.78;
+      out += `<rect x="${left}" y="${yy - q / 2}" width="${q}" height="${q}" fill="${n.col || "none"}" stroke="${MSTYLE.labelColour}" stroke-opacity="${n.col ? 0.45 : 0.6}" stroke-width="0.8" vector-effect="non-scaling-stroke"${n.col ? "" : ' stroke-dasharray="2 1.5"'}/>`
+        + svgText(left + f1 * 1.15, yy, f1, n.t, `text-anchor="start" dominant-baseline="middle" ${halo2}`, css); yy += f1 * 1.15; }); return out; };
   const leader = (px, py) => `<line x1="${Math.min(c.r[0] + c.r[2], Math.max(c.r[0], px))}" y1="${Math.min(c.r[1] + c.r[3], Math.max(c.r[1], py))}" x2="${px}" y2="${py}" stroke="${MSTYLE.labelColour}" stroke-opacity=".6" stroke-width="0.8" vector-effect="non-scaling-stroke" style="pointer-events:none"/>`;
   const inside = (px, py) => px > c.r[0] && px < c.r[0] + c.r[2] && py > c.r[1] && py < c.r[1] + c.r[3];
   // inside: the number at its size, notes smaller under it, when all of it fits at a readable size
-  const fsN = Math.max(minFs * 0.8, fs * 0.4), hIn = (showNum ? fs : 0) + notes.length * fsN * 1.15, wIn = Math.max(showNum ? fs * 0.62 * num.length : 0, ...notes.map((n) => n.length * fsN * 0.55));
+  const fsN = Math.max(minFs * 0.8, fs * 0.4), hIn = (showNum ? fs : 0) + notes.length * fsN * 1.15, wIn = Math.max(showNum ? fs * 0.62 * num.length : 0, ...notes.map((n) => n.length * fsN * 0.55 + fsN * 1.3));
   const fits = (showNum ? fs >= minFs : true) && hIn <= c.r[3] * 0.9 && wIn <= c.r[2] * 0.95;
   if (fits && !moved) return `<g data-mvdrag="lab|${c.code}">${block(x, y, fs, fsN, "middle")}</g>`;
-  const f0 = fits ? fs : minFs, f1 = fits ? fsN : minFs * 0.8, w = Math.max(showNum ? f0 * 0.62 * num.length : 0, ...notes.map((n) => n.length * f1 * 0.55)), hgt = (showNum ? f0 : 0) + notes.length * f1 * 1.15;
+  const f0 = fits ? fs : minFs, f1 = fits ? fsN : minFs * 0.8, w = Math.max(showNum ? f0 * 0.62 * num.length : 0, ...notes.map((n) => n.length * f1 * 0.55 + f1 * 1.3)), hgt = (showNum ? f0 : 0) + notes.length * f1 * 1.15;
   if (moved) { const px = x + moved[0], py = y + moved[1]; return `<g data-mvdrag="lab|${c.code}">${inside(px, py) ? "" : leader(px, py)}${block(px, py, f0, f1, "middle", !inside(px, py))}</g>`; }
   // outside: the best of several places around the square (clear of squares and labels placed so far, a short leader that
   // doesn't cross other squares)

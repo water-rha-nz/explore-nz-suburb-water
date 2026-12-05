@@ -90,7 +90,8 @@ async function loadRegion(r, progress) {
     return Object.values(byY).sort((a, b) => a.year - b.year);
   };
   const annual = (cell) => { const rows = monthly.filter((m) => m.cell_id === cell && +m.month.slice(0, 4) >= 2008 && +m.month.slice(0, 4) <= 2025); const yrs = new Set(rows.map((m) => m.month.slice(0, 4))).size || 1;
-    return rows.length ? { rain_mm: rows.reduce((t, m) => t + +m.rain_mm, 0) / yrs, et0_mm: rows.reduce((t, m) => t + +m.et0_mm, 0) / yrs, tmean_c: rows.reduce((t, m) => t + +m.tmean_c, 0) / rows.length } : null; };
+    const ms = rows.map((m) => m.month.slice(0, 7)).sort();   // the months actually averaged (for the map's description)
+    return rows.length ? { rain_mm: rows.reduce((t, m) => t + +m.rain_mm, 0) / yrs, et0_mm: rows.reduce((t, m) => t + +m.et0_mm, 0) / yrs, tmean_c: rows.reduce((t, m) => t + +m.tmean_c, 0) / rows.length, from: ms[0], to: ms[ms.length - 1], n_months: ms.length } : null; };
   const censusOf = (rows, keyf) => { const o = {}; for (const c of rows) { const y = String(c.year); o[y] = { ...c }; } return o; };
   const suburbs = outl.map((o) => {
     const m = mets.find((x) => String(x.linz_id) === String(o.id)) || {};

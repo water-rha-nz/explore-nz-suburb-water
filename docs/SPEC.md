@@ -1288,3 +1288,19 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
 - **Not yet curated:** sources in the database that aren't in the file follow under "Not yet in the curated bibliography (generated: check before use)", generated as in section 75 with keys in the original scheme (`rates_<code>`, `meters_<place>_<address>`), so curating them later keeps their keys.
 - **ERA5:** Hersbach et al. (2020) is added there, with a CHECK note, while the file has no entry for it.
 - **Updating:** edit `app/citations.bib`, then rebuild and deploy.
+
+## 77. Periods in the description, annotation keys, target shading
+
+- **Periods in the description:** the automatic description says what period each figure covers.
+  - **Census:** the year (the census year chosen, or the latest).
+  - **Climate:** the months the annual means average (Open-Meteo, ERA5). When the water service areas differ, it gives each area's range, e.g. `T1 Jan 2008 to Dec 2025; T2 …`.
+  - **Imagery:** the capture date or dates.
+  - **Water charges:** in force on today's date, with the valid-from dates of the charges used for the territories shown.
+  - **Meters:** the years of the deployments.
+  - Each annual climate figure records the first and last month it averages.
+- **Annotation keys:** each annotation line starts with a small square in the colour its value has on the map (from the level showing that statistic: area fill, boundary or water service area colour). Statistics on no level get a dashed empty square. The lines are left-aligned behind their squares.
+- **Radar chart shading** (after the target chart example):
+  - A pale hollow centre (0.3 × radius) and faint thirds in each wedge, with white gaps between wedges and dashed rings at the thirds.
+  - Each water service area has a slot in every wedge (side by side, in key order), filled from the centre to its value (fill opacity 0.35) with a heavier arc at the value. Faint chevrons point outward, stronger for higher values. A dashed empty slot means no value.
+  - With more than 10 areas, the slots would be too thin, so stepped outlines are drawn instead.
+  - Export settings → *Radar chart*: fill opacity, centre size and chevrons.
