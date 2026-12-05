@@ -92,6 +92,9 @@ jobs:
               households) python -m nzsw.cli pool-pack --source households --out "$out" ;;
               confident) python -m nzsw.cli pool-pack --source confident --out "$out" ;;
               negatives:[0-9]*) python -m nzsw.cli pool-pack --source negatives --n "${PACK#negatives:}" --out "$out" ;;
+              negreg:*:[0-9]*) r="${PACK#negreg:}"; python -m nzsw.cli pool-pack --source negreg --region "${r%%:*}" --n "${r##*:}" --out "$out" ;;
+              negshape:[0-9]*) python -m nzsw.cli pool-pack --source negshape --n "${PACK#negshape:}" --out "$out" ;;
+              negrandom:[0-9]*) python -m nzsw.cli pool-pack --source negrandom --n "${PACK#negrandom:}" --out "$out" ;;
               *) python -m nzsw.cli pool-pack --out "$out" ;;
             esac
           else python -m nzsw.cli pool-fine --spec "$PACK" --out "$out"; fi
