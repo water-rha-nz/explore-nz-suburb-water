@@ -7,7 +7,7 @@
 const MSTYLE_DEFAULT = { title: "", subtitle: "", titleFont: "system-ui, sans-serif", titleSize: 28, titleColour: "#1a1a1a", subtitleSize: 15,
   labelFont: "system-ui, sans-serif", labelSize: 1, minLabel: 1, labelColour: "#333333", islandLabelColour: "#666666", islandLabelSize: 1, islandLabelDx: 0, islandLabelDy: 0,
   legendFont: "system-ui, sans-serif", legendSize: 13, bg: "#ffffff", stroke: "#ffffff", strokeW: 1.5, taStroke: "#1a1a1a", taStrokeW: 1.4,
-  island: "#1f6fd1", islandW: 2.5, ramp: "default", rampLo: "#deebf7", rampHi: "#08306b", maxGap: "", spacing: 0.12, islandGap: "", islandPad: 0.25, legend: true, width: 1600, annot: [], labelPrefix: "T", labelFixed: false };
+  island: "#1f6fd1", islandW: 2.5, ramp: "default", rampLo: "#deebf7", rampHi: "#08306b", maxGap: "", spacing: 0.12, islandGap: "", islandPad: 0.25, legend: true, width: 1600, radarFill: 0.35, radarHole: 0.3, radarChevrons: true, annot: [], labelPrefix: "T", labelFixed: false };
 const MSTYLE = Object.assign({}, MSTYLE_DEFAULT, jget("map-style", {}));
 // colour schemes, one per colour level (chosen in each Display level): a preset, or a custom "from → to"
 const SCHEMES = { blues: ["Blues", ["#c6dbef", "#9ecae1", "#6baed6", "#3182bd", "#08519c"]], oranges: ["Oranges", ["#fdd0a2", "#fdae6b", "#fd8d3c", "#e6550d", "#a63603"]],
@@ -53,6 +53,7 @@ let exportDialogHTML = function () {
         <div>${msField("island", "Island outlines", "colour")}${msField("islandW", "width", "num", 'min="0" max="10" step="0.1"')}</div>
         <p class="small muted" style="margin:4px 0">Colour schemes: one per colour level, in the Display panel.</p>
         <p class="small muted" style="margin:8px 0 2px">No-map view: spacing is set automatically; drag squares, labels and island names on the map to move them (<i>Reset positions</i> in the Display panel).</p>
+        <b class="small" style="display:block;margin-top:8px">Radar chart</b><div>${msField("radarFill", "Fill opacity", "num", 'min="0" max="1" step="0.05"')}${msField("radarHole", "Centre size × radius", "num", 'min="0.05" max="0.6" step="0.05"')}</div>${msField("radarChevrons", "Chevrons (direction of higher values)", "check")}
         <b class="small" style="display:block;margin-top:8px">Annotate water service areas (no-map view)</b>
         <p class="small muted" style="margin:2px 0">Each area's own figure (territory figures, or the mean over its suburbs), written by its number; never per suburb. Small areas: outside, with a line.</p>
         <div style="max-height:160px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:3px 6px">${[...MAPV.cats].map((g) => { const items = FILLS.filter((x) => x[3] && FILL_GROUP(x) === g); return items.length ? `<div class="muted small" style="margin-top:3px">${esc(g)}</div>${items.map((x) => `<label class="small" style="display:block"><input type="checkbox" data-msannot="${x[0]}" ${(MSTYLE.annot || []).includes(x[0]) ? "checked" : ""}> ${esc(x[1])}</label>`).join("")}` : ""; }).join("")}</div>
@@ -182,6 +183,7 @@ function autoFootnote(radar) {
   if (img) parts.push("Pools and garden area are estimated from aerial imagery by automated detection with sampled human and AI review, and may miss or misclassify some features.");
   if (radar) parts.push("Each wedge's reach is 20% plus 80% of the suburb's position among the suburbs shown for that statistic (rank or value, as set on the map).");
   if (keys.has("meters") || keys.has("rates")) parts.push("Water service figures are territory-level and apply to every suburb in the territory.");
+  const per = periodsNote(radar, stats, keys); if (per) parts.push(per);
   parts.push(`Stats NZ, LINZ and Open-Meteo data are used under CC BY 4.0. Prepared ${new Date().toISOString().slice(0, 10)} with NZ Suburb Water Profiles.`);
   return parts.join(" "); }
 const footnote = () => (MSTYLE.footnote || "").trim() || autoFootnote();
@@ -218,7 +220,7 @@ async function downloadRadarSVG() {
     if (mode === "log") { const sh = lo <= 0 ? 1 - lo : 0, g = (x) => Math.log(x + sh); return (x) => x == null ? null : hi > lo ? (g(x) - g(lo)) / (g(hi) - g(lo)) : 0.5; }
     return (x) => x == null ? null : hi > lo ? (x - lo) / (hi - lo) : 0.5; });
   const lf = +MSTYLE.legendSize || 13, tsz = +MSTYLE.titleSize || 28, ssz = +MSTYLE.subtitleSize || 15, ff = esc(MSTYLE.legendFont), ink = MSTYLE.titleColour;
-  const W = 1000, R = 300, R0 = 34, n = axes.length, U = 2 * Math.PI / n, bgc = MSTYLE.bg, muted = "#8a8a8a"; let h = "", y = 16;
+  const W = 1000, R = 300, R0 = R * Math.max(0.05, Math.min(0.6, MSTYLE.radarHole === "" || MSTYLE.radarHole == null ? 0.3 : +MSTYLE.radarHole)), FOP = MSTYLE.radarFill === "" || MSTYLE.radarFill == null ? 0.35 : +MSTYLE.radarFill, CHEV = MSTYLE.radarChevrons !== false, n = axes.length, U = 2 * Math.PI / n, bgc = MSTYLE.bg, muted = "#8a8a8a"; let h = "", y = 16;
   if (MSTYLE.title) { y += tsz; h += `<text x="${W / 2}" y="${y}" text-anchor="middle" font-family="${esc(MSTYLE.titleFont)}" font-size="${tsz}" font-weight="700" fill="${ink}">${esc(MSTYLE.title)}</text>`; y += tsz * 0.3; }
   if (MSTYLE.subtitle) { y += ssz * 1.2; h += `<text x="${W / 2}" y="${y}" text-anchor="middle" font-family="${esc(MSTYLE.titleFont)}" font-size="${ssz}" fill="${ink}" fill-opacity=".8">${esc(MSTYLE.subtitle)}</text>`; }
   // a target: a wedge per statistic (the first centred at 12 o'clock), banded in thirds, a hollow centre; each water service
@@ -226,8 +228,10 @@ async function downloadRadarSVG() {
   const cx = W / 2, cy = y + 70 + lf * 2 + R, f2d = (v) => +v.toFixed(2), P = (r, a) => [f2d(cx + Math.cos(a) * r), f2d(cy + Math.sin(a) * r)];
   const a0 = (j) => -Math.PI / 2 - U / 2 + j * U, rr = (t) => R0 + (R - R0) * (0.04 + 0.96 * t);
   const annulus = (r1, r2, b0, b1) => { const lg = b1 - b0 > Math.PI ? 1 : 0, [x1, y1] = P(r2, b0), [x2, y2] = P(r2, b1), [x3, y3] = P(r1, b1), [x4, y4] = P(r1, b0); return `M${x1},${y1}A${r2},${r2} 0 ${lg} 1 ${x2},${y2}L${x3},${y3}A${r1},${r1} 0 ${lg} 0 ${x4},${y4}Z`; };
-  for (let j = 0; j < n; j++) for (let k = 1; k <= 3; k++) h += `<path d="${annulus(rr((k - 1) / 3), rr(k / 3), a0(j), a0(j + 1))}" fill="${muted}" fill-opacity="${k % 2 ? 0.07 : 0.13}" stroke="${bgc}" stroke-width="1.5"/>`;
-  h += `<circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="${ink}" stroke-opacity=".3" stroke-width="1"/><circle cx="${cx}" cy="${cy}" r="${R0}" fill="none" stroke="${ink}" stroke-opacity=".3" stroke-width="1"/>`;
+  // background: thirds of each wedge, faint, white gaps between wedges; dashed rings at the thirds; a pale hollow centre
+  for (let j = 0; j < n; j++) for (let k = 1; k <= 3; k++) h += `<path d="${annulus(rr((k - 1) / 3), rr(k / 3), a0(j), a0(j + 1))}" fill="${muted}" fill-opacity="${k % 2 ? 0.06 : 0.11}" stroke="${bgc}" stroke-width="2"/>`;
+  for (const t of [1 / 3, 2 / 3]) h += `<circle cx="${cx}" cy="${cy}" r="${f2d(rr(t))}" fill="none" stroke="${ink}" stroke-opacity=".22" stroke-width="1" stroke-dasharray="5 5"/>`;
+  h += `<circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="${ink}" stroke-opacity=".3" stroke-width="1"/>`;
   // ring labels along the first wedge edge: thirds of the range among the areas shown
   ["low", "mid", "high"].forEach((l, k) => { const [x, yy] = P(rr((k + 0.5) / 3), a0(0)); h += `<text x="${x}" y="${yy}" font-family="${ff}" font-size="${lf * 0.75}" fill="${muted}" text-anchor="middle" dominant-baseline="middle" paint-order="stroke" stroke="${bgc}" stroke-width="3" transform="rotate(${f2d(a0(0) * 180 / Math.PI + 90)} ${x} ${yy})">${l}</text>`; });
   // wedge titles round the rim: the short name, then the unit, read upright
@@ -235,20 +239,31 @@ async function downloadRadarSVG() {
     const up = Math.sin(am) <= 0, deg = am * 180 / Math.PI + 90 + (up ? 0 : 180), lines = [[name, 600, 1, lf * 1.05]].concat(unit && !/1 = yes/.test(unit) ? [[unit, 400, 0.7, lf * 0.85]] : []);
     lines.forEach(([t, w, op, fs], i) => { const r = R + 16 + (up ? (lines.length - 1 - i) : i) * lf * 1.15, [x, yy] = P(r, am);
       h += `<text x="${x}" y="${yy}" font-family="${ff}" font-size="${f2d(fs)}" font-weight="${w}" fill="${ink}" fill-opacity="${op}" text-anchor="middle" dominant-baseline="middle" transform="rotate(${f2d(deg)} ${x} ${yy})">${esc(t)}</text>`; }); });
+  // each water service area: a slot in every wedge (side by side, in key order), filled from the centre to its value in its
+  // colour, its value marked by a heavier arc; faint chevrons point outward along each slot (stronger for higher values);
+  // with more than 10 areas, slots get too thin: stepped outlines instead
+  const slots = cells.length <= 10;
   cells.forEach((c, i) => { const col = AREA_COL[i % AREA_COL.length], dash = i >= AREA_COL.length ? ` stroke-dasharray="${[6, 3, 2][Math.floor(i / AREA_COL.length) % 3]} 4"` : "";
-    const ts = norm.map((fn, j) => fn(vals[i][j])), k0 = Math.max(0, ts.findIndex((t) => t == null)); let d = "", open = false, full = true, fill = "";
-    for (let k = 0; k < n; k++) { const j = (k0 + k) % n, t = ts[j]; if (t == null) { open = false; full = false; continue; } const r = rr(t), [px, py] = P(r, a0(j)), [qx, qy] = P(r, a0(j + 1));
-      d += `${open ? "L" : "M"}${px},${py}A${f2d(r)},${f2d(r)} 0 0 1 ${qx},${qy}`; open = true; }
-    if (full && d) d += "Z";
-    if (cells.length <= 4) ts.forEach((t, j) => { if (t != null) fill += `<path d="${annulus(R0, rr(t), a0(j), a0(j + 1))}" fill="${col}" fill-opacity=".07" stroke="none"/>`; });
-    h += fill + (d ? `<path d="${d}" fill="none" stroke="${col}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"${dash}/>` : "")
-      + ts.map((t, j) => t == null ? "" : (([mx, my]) => `<circle cx="${mx}" cy="${my}" r="4" fill="${col}" stroke="${bgc}" stroke-width="1.5"/>`)(P(rr(t), a0(j) + U / 2))).join(""); });
+    const ts = norm.map((fn, j) => fn(vals[i][j]));
+    if (slots) { ts.forEach((t, j) => { const w = U, pad = w * 0.06, sw = (w - 2 * pad) / cells.length, b0 = a0(j) + pad + i * sw + sw * 0.05, b1 = b0 + sw * 0.9, bm = (b0 + b1) / 2;
+        if (t == null) { h += `<path d="${annulus(R0, R, b0, b1)}" fill="none" stroke="${col}" stroke-opacity=".35" stroke-width="1" stroke-dasharray="3 3"/>`; return; }
+        const r = rr(t), arc = (rad) => { const [p1, q1] = P(rad, b0), [p2, q2] = P(rad, b1); return `M${p1},${q1}A${f2d(rad)},${f2d(rad)} 0 0 1 ${p2},${q2}`; };
+        h += `<path d="${annulus(R0, r, b0, b1)}" fill="${col}" fill-opacity="${FOP}" stroke="${col}" stroke-opacity=".8" stroke-width="1"/><path d="${arc(r)}" fill="none" stroke="${col}" stroke-width="2.6"${dash}/>`;
+        if (CHEV) for (let k = 1; k <= 3; k++) { const rc = R0 + (R - R0) * (0.08 + 0.84 * k / 4), sz = 13 * (0.6 + 0.7 * k / 3), da = Math.min((b1 - b0) * 0.34, sz * 0.9 / rc), [ax, ay] = P(rc - sz * 0.5, bm - da), [tx, ty] = P(rc + sz * 0.5, bm), [ex, ey] = P(rc - sz * 0.5, bm + da);
+          h += `<path d="M${ax},${ay}L${tx},${ty}L${ex},${ey}" fill="none" stroke="${ink}" stroke-opacity="${f2d(0.45 * (0.2 + 0.8 * t))}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`; } }); }
+    else { const k0 = Math.max(0, ts.findIndex((t) => t == null)); let d = "", open = false, full = true;
+      for (let k = 0; k < n; k++) { const j = (k0 + k) % n, t = ts[j]; if (t == null) { open = false; full = false; continue; } const r = rr(t), [px, py] = P(r, a0(j)), [qx, qy] = P(r, a0(j + 1));
+        d += `${open ? "L" : "M"}${px},${py}A${f2d(r)},${f2d(r)} 0 0 1 ${qx},${qy}`; open = true; }
+      if (full && d) d += "Z";
+      h += (d ? `<path d="${d}" fill="none" stroke="${col}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"${dash}/>` : "")
+        + ts.map((t, j) => t == null ? "" : (([mx, my]) => `<circle cx="${mx}" cy="${my}" r="4" fill="${col}" stroke="${bgc}" stroke-width="1.5"/>`)(P(rr(t), a0(j) + U / 2))).join(""); } });
+  h += `<circle cx="${cx}" cy="${cy}" r="${f2d(R0)}" fill="#e9edf2" stroke="${ink}" stroke-opacity=".25" stroke-width="1"/>`;
   // key: one entry per area
   const ky = cy + R + lf * 4.5, per = Math.max(1, Math.min(cells.length, Math.floor((W - 64) / 110))), rows = Math.ceil(cells.length / per), kx0 = (W - per * 110) / 2;
   cells.forEach((c, i) => { const col = AREA_COL[i % AREA_COL.length], dash = i >= AREA_COL.length ? ` stroke-dasharray="${[6, 3, 2][Math.floor(i / AREA_COL.length) % 3]} 4"` : "", x = kx0 + (i % per) * 110, yy = ky + Math.floor(i / per) * lf * 1.8;
     h += `<line x1="${x}" y1="${yy - lf * 0.35}" x2="${x + 26}" y2="${yy - lf * 0.35}" stroke="${col}" stroke-width="2.6"${dash}/><circle cx="${x + 13}" cy="${yy - lf * 0.35}" r="4" fill="${col}" stroke="${MSTYLE.bg}" stroke-width="1.5"/><text x="${x + 32}" y="${yy}" font-family="${ff}" font-size="${lf}" fill="${ink}">${esc(taName(c.rank))}</text>`; });
   let yn = ky + rows * lf * 1.8 + lf * 0.4;
-  for (const l of wrapText("Each outline is one water service area: across each wedge, its distance from the centre shows its position among the areas shown for that statistic (rank, linear or log as set on the map); bands mark thirds of the range. A gap means no value.", Math.floor((W - 64) / (lf * 0.85 * 0.58)))) { yn += lf * 1.2; h += `<text x="${W / 2}" y="${yn}" text-anchor="middle" font-family="${ff}" font-size="${lf * 0.85}" fill="${ink}" fill-opacity=".7">${esc(l)}</text>`; }
+  for (const l of wrapText("Each water service area has a slot in every wedge (in key order), filled from the centre to its position among the areas shown for that statistic (rank, linear or log as set on the map); dashed rings mark thirds of the range; chevrons point to higher values; a dashed empty slot means no value.", Math.floor((W - 64) / (lf * 0.85 * 0.58)))) { yn += lf * 1.2; h += `<text x="${W / 2}" y="${yn}" text-anchor="middle" font-family="${ff}" font-size="${lf * 0.85}" fill="${ink}" fill-opacity=".7">${esc(l)}</text>`; }
   const H = Math.round(yn + 20);
   let out = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><rect x="0" y="0" width="${W}" height="${H}" fill="${MSTYLE.bg}"/>${h}</svg>`;
   const cs = getComputedStyle(document.documentElement); out = out.replace(/var\((--[a-z0-9-]+)\)/gi, (m, v) => cs.getPropertyValue(v).trim() || "#888888");
@@ -369,3 +384,30 @@ document.addEventListener("click", async (e) => { const t = e.target; if (!t || 
   if ((b = t.closest("[data-bibcopy]"))) { e.preventDefault(); const [where, scope] = b.dataset.bibcopy.split("|"); const d = b.closest("details"); if (d) d.open = false;
     try { if (MD.rows == null && typeof mdLoad === "function") await mdLoad(); const T = scope === "all" ? {} : where === "region" ? regionTable() : mapTable();
       const txt = bibOf(scope === "all", T); await copyText(txt, `Copied ${(txt.match(/^@misc/gm) || []).length} BibTeX entries (${scope === "all" ? "all sources in the database" : "sources of the data shown"})`); } catch (err) { toastMsg("Copy failed: " + err.message); } } });
+// the periods behind the figures shown: census year, the months each climate average covers (per water service area in the
+// no-map view, when they differ), imagery capture dates, the date charges were in force, and the years of meter deployments
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const monTxt = (m) => m ? `${MON[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}` : "";
+function periodsNote(radar, stats, keys) {
+  const grp = (f) => FILL_GROUP(f), carto = !radar && MAPV.layout === "carto", out = [];
+  // the suburbs behind what is shown: per water service area (no-map view) or all suburbs shown
+  let groups;
+  try { groups = carto ? carto().cells.filter((c) => c.subs.length).sort((a, b) => a.rank - b.rank).map((c) => ({ name: taName(c.rank), subs: c.subs })) : [{ name: "", subs: allSubs().filter(({ s }) => typeof resident !== "function" || resident(s)) }]; } catch (_) { groups = [{ name: "", subs: allSubs() }]; }
+  if (stats.some((f) => grp(f) === "Census")) { const ys = [...new Set(allSubs().flatMap(({ s }) => Object.keys(s.census || {})))].sort(); const y = MAPV.year || ys[ys.length - 1] || "2023";
+    out.push(`Census figures are from the ${y} Census.`); }
+  if (stats.some((f) => grp(f) === "Climate")) {
+    const rng = (subs) => { const a = subs.map(({ s }) => s.climate_annual).filter((c) => c && c.from); if (!a.length) return null; const f = a.map((c) => c.from).sort()[0], t = a.map((c) => c.to).sort().pop(); return `${monTxt(f)} to ${monTxt(t)}`; };
+    const per = groups.map((g) => [g.name, rng(g.subs)]).filter(([, r]) => r), uniq = [...new Set(per.map(([, r]) => r))];
+    if (uniq.length === 1) out.push(`Climate figures are annual means of daily Open-Meteo (ERA5) data from ${uniq[0]}${carto ? " for every water service area shown" : ""}.`);
+    else if (uniq.length) out.push(`Climate figures are annual means of daily Open-Meteo (ERA5) data over the months held for each ${carto ? "water service area" : "region"}: ${per.map(([n, r]) => `${n || ""} ${r}`.trim()).join("; ")}.`); }
+  if (keys.has("imagery")) { const caps = [...new Set(allSubs().map(({ g }) => g.cap_date).filter(Boolean).map(String))].sort();
+    const on = (d) => (/^\d{4}$/.test(d) ? "in " : "on ") + d;
+    if (caps.length) out.push(`Aerial imagery was captured ${caps.length === 1 ? on(caps[0]) : "between " + caps[0] + " and " + caps[caps.length - 1]}.`); }
+  if (keys.has("rates")) { const t = new Date().toISOString().slice(0, 10);
+    // the charges used: each shown territory's charge in force today
+    const codes = carto ? (() => { try { return carto().cells.map((c) => c.code); } catch (_) { return []; } })() : [...new Set(allSubs().map(({ s, g }) => taOfSub(s, g)).filter(Boolean))];
+    const vf = codes.map((c) => (D.water_rates || []).filter((w) => w.TA_CODE === c && (!w.VALID_FROM || w.VALID_FROM <= t)).map((w) => w.VALID_FROM).filter(Boolean).sort().pop()).filter(Boolean).sort();
+    out.push(`Water charges are those in force on ${t}${vf.length ? ` (valid from ${vf[0] === vf[vf.length - 1] ? vf[0] : vf[0] + " to " + vf[vf.length - 1]})` : ""}.`); }
+  if (keys.has("meters")) { const ys = (MD.rows || []).flatMap((r) => [r.year_start, r.year_end]).filter((y) => y != null).map(Number).sort((a, b) => a - b);
+    if (ys.length) out.push(`Smart meter figures cover deployments from ${ys[0]}${ys[ys.length - 1] !== ys[0] ? " to " + ys[ys.length - 1] : ""}.`); }
+  return out.join(" "); }
