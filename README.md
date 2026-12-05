@@ -34,16 +34,31 @@ Results export in the formats of the original `suburb_lookup.html` reference bui
 
 ## Sources and citations
 
-[`docs/citations.bib`](docs/citations.bib) is the curated BibTeX bibliography of every source the app uses. It covers LINZ and Stats NZ data, Open-Meteo and ERA5 climate data, each council's or water provider's residential water charges, and smart water meter deployment documents. Lines starting `% CHECK` flag entries still to verify; BibTeX ignores them. The app's *Export → Copy sources* uses this file as written. The file is also published with the app, as `citations.bib` next to its page.
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24856530.svg)](https://doi.org/10.5281/zenodo.24856530)
+
+The source bibliography is archived on Zenodo as a data set: [10.5281/zenodo.24856530](https://doi.org/10.5281/zenodo.24856530) (version 1.0; [10.5281/zenodo.24856529](https://doi.org/10.5281/zenodo.24856529) always resolves to the latest version). It lists LINZ and Stats NZ data, Open-Meteo with the ERA5 and ERA5-Land reanalyses, each council's or water provider's residential water charges for 2026/27, and smart water meter deployment documents. The files are the BibTeX and CSV in [water-rha-nz/nz-suburb-water-sources](https://github.com/water-rha-nz/nz-suburb-water-sources).
+
+Vibecoded using Claude Opus 5.5. This repository has been developed with minimal validation and is more a form of guidance than a source of truth. Reference with caution.
+
+[`docs/citations.bib`](docs/citations.bib) is the same bibliography as version 1.0. The app's *Export → Copy sources* uses it as written, and it is published with the app as `citations.bib` next to its page.
 
 ## How to cite
-Cite the archived release on Zenodo, not the live app: the live app and `docs/citations.bib` change, the release does not. GitHub's *Cite this repository* button reads [`CITATION.cff`](CITATION.cff); Zenodo reads [`.zenodo.json`](.zenodo.json).
+Cite the archived data set, not the live app (the live app changes; the archive does not):
 
-**Making a release (maintainers):**
-1. Sign in to Zenodo with GitHub and switch this repository on under *GitHub* in Zenodo's settings.
-2. Clear or resolve the `% CHECK` lines in `docs/citations.bib`: the archive is permanent and public.
-3. Publish a GitHub release (e.g. tag `v1.0.0`). Zenodo archives it and mints a version DOI plus a concept DOI that always points to the latest version.
-4. Add the DOI badge and the version DOI to this section.
+Hammond, R. (2026). *Explore NZ Suburb Water: source bibliography for New Zealand suburb-level water-demand variables* (Version 1.0) [Data set]. Zenodo. https://doi.org/10.5281/zenodo.24856530
+
+```bibtex
+@misc{nzsuburbwater,
+  author       = {Hammond, Rory},
+  title        = {{Explore NZ Suburb Water: source bibliography for New Zealand suburb-level water-demand variables}},
+  year         = {2026},
+  howpublished = {Data set, version 1.0. Zenodo},
+  doi          = {10.5281/zenodo.24856530},
+  note         = {\url{https://doi.org/10.5281/zenodo.24856530}. Vibecoded using Claude Opus 5.5}
+}
+```
+
+GitHub's *Cite this repository* button reads [`CITATION.cff`](CITATION.cff), which points to the same record.
 
 ## Licences
 - Code: **Apache-2.0** ([`LICENSE`](LICENSE)).
