@@ -1361,3 +1361,8 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
 
 - **Annotation size:** *Annotation size ×* (Display → More settings → Territory labels; default 1) scales the annotation lines, inside squares and outside them.
 - **Mini targets in the map export:** opening the target panel turns on *Keep the mini targets on the map*. The mini targets then stay on the no-map view after the panel closes, so the SVG export includes them, with the annotation ids. The setting is also in the target panel and in Export settings (*Include the mini targets*).
+
+## 87. Statistic letters; background territories in the map view
+
+- **Statistic ids are letters:** A, B, C … (then AA, AB …) in the mini targets' wedges, the key and the annotation lines, e.g. `[A] Census · Owner-occupied: 68%`. They no longer clash with the water service areas' numbers (T1, T2 …).
+- **Map view:** every territory is drawn as background land, with the study's highlighted. *Territories: This study's* limits only the territories that carry data (and the no-map view's squares). It no longer hides the rest of the map.
