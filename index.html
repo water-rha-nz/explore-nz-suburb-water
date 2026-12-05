@@ -2888,7 +2888,8 @@ function dynLayers(svg, box) {
   let lab = "";
   if (MAPV.labels && box[2] < 80000) { const G = MAPV.layout === "tiles" ? tileGrid() : null;
     for (const { s } of allSubs()) { const [x, y] = G ? G.pos.get(s.linz_id) || centroid(s) : centroid(s); if (x < box[0] || x > box[0] + box[2] || -y < box[1] || -y > box[1] + box[3]) continue;
-      lab += `<text x="${x}" y="${-y + (G ? G.L * 0.46 + 12 * px : 16 * px)}" font-size="${14 * px}" font-weight="600" text-anchor="middle" style="fill:var(--ink);paint-order:stroke;stroke:var(--panel);stroke-width:${4 * px}px">${esc(s.name)}</text>`; } }
+      const ms = typeof MSTYLE === "object" ? MSTYLE : null, ls = ms ? +ms.labelSize || 1 : 1;
+      lab += `<text x="${x}" y="${-y + (G ? G.L * 0.46 + 12 * px : 16 * px)}" font-size="${14 * px * ls}" font-weight="600" text-anchor="middle" style="${ms ? `font-family:${ms.labelFont};` : ""}fill:${ms ? ms.labelColour : "var(--ink)"};paint-order:stroke;stroke:${ms ? ms.bg : "var(--panel)"};stroke-width:${4 * px * ls}px">${esc(s.name)}</text>`; } }
   gL.innerHTML = lab;
   const n = $("#mv-note"); if (n) n.textContent = MAPV.note;
 }
@@ -5990,6 +5991,8 @@ function geoTreemap(items, r, out) {
 MAPV.taScale = store.get("map-tascale", "linear");
 // area scale: linear, or logarithmic (log₁₀(1 + n)) so small territories and suburbs stay visible beside large ones
 const scaleW = (w) => MAPV.taScale === "log" ? Math.max(0.05, Math.log10(1 + Math.max(0, w))) : Math.max(1, w);
+// text at a size browsers render (they cap font sizes, and map units are metres): drawn at 100 and scaled to the size wanted
+const svgText = (x, y, size, txt, attrs, css) => `<text transform="translate(${x},${y}) scale(${size / 100})" style="pointer-events:none;font-size:100px;${css || ""}" ${attrs || ""}>${esc(txt)}</text>`;
 function carto() {
   const f = fillOf(MAPV.fill), st = studyOf_(), inStudy = (c) => st && (st.ta_codes || []).includes(c);
   const tas = (BATCH.tas || []).filter((t) => MAPV.taScope === "all" || inStudy(t.code));
@@ -6041,13 +6044,23 @@ function carto() {
         const dx = B.cx - A.cx, dy = B.cy - A.cy, ox = gap - Math.abs(dx), oy = gap - Math.abs(dy); if (ox <= 0 || oy <= 0) continue;
         if (ox < oy) { const sx = Math.sign(dx || 1) * ox / 2; A.cx -= sx; B.cx += sx; } else { const sy = Math.sign(dy || 1) * oy / 2; A.cy -= sy; B.cy += sy; } }
       if (!moved) break; } }
+  // optional maximum gap between the islands (Export settings): the South Island's squares move together toward the North
+  // Island until the closest pair is that far apart (never overlapping)
+  const IG = (typeof MSTYLE === "object" && MSTYLE.islandGap != null && MSTYLE.islandGap !== "") ? +MSTYLE.islandGap : null;
+  const NI = cells.filter((c) => c.isl === "N"), SI = cells.filter((c) => c.isl === "S");
+  if (IG != null && NI.length && SI.length) { const medS = cells.map((c) => c.s).sort((a, b) => a - b)[Math.floor(cells.length / 2)], lim = IG * medS;
+    const cen = (l) => [l.reduce((t, c) => t + c.cx, 0) / l.length, l.reduce((t, c) => t + c.cy, 0) / l.length], a = cen(NI), b = cen(SI), v = [a[0] - b[0], a[1] - b[1]];
+    const gapAt = (t) => { let g = Infinity; for (const A of NI) for (const B of SI) { const dx = Math.abs(A.cx - (B.cx + v[0] * t)) - (A.s + B.s) / 2, dy = Math.abs(A.cy - (B.cy + v[1] * t)) - (A.s + B.s) / 2;
+      const d = dx > 0 && dy > 0 ? Math.hypot(dx, dy) : Math.max(dx, dy); if (d < g) g = d; } return g; };
+    if (gapAt(0) > lim) { let lo = 0, hi = 1; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (gapAt(m) >= lim) lo = m; else hi = m; }
+      for (const c of SI) { c.cx += v[0] * lo; c.cy += v[1] * lo; } } }
   for (const c of cells) c.r = [c.cx - c.s / 2, -c.cy - c.s / 2, c.s, c.s];   // svg: y down
   // island outlines: the convex hull around each island's squares, padded
   const hull = (pts) => { pts = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]); const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
     const lo = [], up = []; for (const p of pts) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
     for (const p of pts.slice().reverse()) { while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
     return lo.slice(0, -1).concat(up.slice(0, -1)); };
-  const boxes = ["N", "S"].map((k) => { const l = cells.filter((c) => c.isl === k); if (!l.length) return null; const pad = kk * 0.08 * Math.sqrt(Math.max(...l.map((c) => c.w)));
+  const boxes = ["N", "S"].map((k) => { const l = cells.filter((c) => c.isl === k); if (!l.length) return null; const medS2 = cells.map((c) => c.s).sort((a, b) => a - b)[Math.floor(cells.length / 2)], pad = (MSTYLE.islandPad === "" || MSTYLE.islandPad == null ? 0.25 : +MSTYLE.islandPad) * medS2;
     const pts = l.flatMap((c) => [[c.r[0] - pad, c.r[1] - pad], [c.r[0] + c.r[2] + pad, c.r[1] - pad], [c.r[0] - pad, c.r[1] + c.r[3] + pad], [c.r[0] + c.r[2] + pad, c.r[1] + c.r[3] + pad]]);
     const h = hull(pts), topP = h.reduce((a, p) => p[1] < a[1] ? p : a, h[0]); return { k, topX: topP[0], d: "M" + h.map((p) => p.map(Math.round).join(",")).join("L") + "Z", top: Math.min(...h.map((p) => p[1])), left: Math.min(...h.map((p) => p[0])) }; }).filter(Boolean);
   const xs = cells.flatMap((c) => [c.r[0], c.r[0] + c.r[2]]), ys = cells.flatMap((c) => [c.r[1], c.r[1] + c.r[3]]);
@@ -6071,9 +6084,9 @@ function carto() {
       if (showS) for (const sc of c.subcells) { const v = C.f[3] ? C.f[3](sc.s) : null;
         h += `<rect x="${sc.r[0]}" y="${sc.r[1]}" width="${sc.r[2]}" height="${sc.r[3]}" fill="${colourOf(v, cl) || "var(--land)"}" stroke="${MSTYLE.stroke}" stroke-width="${MSTYLE.strokeW * 0.4}" vector-effect="non-scaling-stroke"><title>Suburb: ${esc(val(v))}</title></rect>`; }
       if (showT || !showS) h += `<rect x="${c.r[0]}" y="${c.r[1]}" width="${c.r[2]}" height="${c.r[3]}" fill="${showS ? "none" : colourOf(c.v, cl) || "var(--land)"}" stroke="${showS ? MSTYLE.taStroke : MSTYLE.stroke}" stroke-width="${showS ? MSTYLE.taStrokeW : MSTYLE.strokeW}" vector-effect="non-scaling-stroke"><title>T${c.rank}: ${esc(val(c.v))} (${esc(C.f[1])})</title></rect>`
-        + (showT && c.r[2] > C.bbox[2] * 0.05 ? `<text x="${c.r[0] + c.r[2] / 2}" y="${c.r[1] + c.r[3] / 2}" text-anchor="middle" dominant-baseline="middle" fill="${MSTYLE.labelColour}" style="pointer-events:none;font-family:${MSTYLE.labelFont};font-size:${Math.min(c.r[2], c.r[3]) * 0.2 * MSTYLE.labelSize}px;font-weight:600;paint-order:stroke;stroke:${MSTYLE.bg};stroke-width:${Math.min(c.r[2], c.r[3]) * 0.03}px">T${c.rank}</text>` : ""); }
+        + (showT && c.r[2] > C.bbox[2] * 0.05 ? svgText(c.r[0] + c.r[2] / 2, c.r[1] + c.r[3] / 2, Math.min(c.r[2], c.r[3]) * 0.2 * MSTYLE.labelSize, `T${c.rank}`, `text-anchor="middle" dominant-baseline="middle" font-weight="600" paint-order="stroke" stroke="${MSTYLE.bg}" stroke-width="3"`, `fill:${MSTYLE.labelColour};font-family:${MSTYLE.labelFont}`) : ""); }
     const fs = Math.max(C.bbox[2], C.bbox[3]) * 0.03;
-    for (const b of C.boxes) h += `<path d="${b.d}" fill="none" stroke="${MSTYLE.island}" stroke-width="${MSTYLE.islandW}" stroke-linejoin="round" vector-effect="non-scaling-stroke" style="pointer-events:none"/><text x="${b.topX}" y="${b.top - fs * 0.4}" text-anchor="middle" fill="${MSTYLE.islandLabelColour}" style="font-family:${MSTYLE.labelFont};font-size:${fs * MSTYLE.islandLabelSize}px;pointer-events:none">${b.k === "N" ? "North Island" : "South Island"}</text>`;
+    for (const b of C.boxes) h += `<path d="${b.d}" fill="none" stroke="${MSTYLE.island}" stroke-width="${MSTYLE.islandW}" stroke-linejoin="round" vector-effect="non-scaling-stroke" style="pointer-events:none"/>${svgText(b.topX, b.top - fs * 0.4 * MSTYLE.islandLabelSize, fs * MSTYLE.islandLabelSize, b.k === "N" ? "North Island" : "South Island", `text-anchor="middle"`, `fill:${MSTYLE.islandLabelColour};font-family:${MSTYLE.labelFont}`)}`;
     gG.innerHTML = h;
     for (const id of ["mv-pres", "mv-lab", "mv-selx"]) { const g = svg.querySelector("#" + id); if (g) g.innerHTML = ""; }
     MAPV.note = `No map: ${C.cells.length} territories as squares placed where they are (pushed apart to avoid overlap), area ∝ ${MAPV.taScale === "log" ? "log of " : ""}${MAPV.taSize === "equal" ? "equal" : MAPV.taSize === "connections" ? "water connections" : "residential sections"}${showS ? "; suburbs inside, area ∝ residential sections" : ""}. Unnamed: territories by rank of value (T1 = highest).`;
@@ -6106,7 +6119,7 @@ document.addEventListener("change", (e) => { const t = e.target; if (t && t.data
 const MSTYLE_DEFAULT = { title: "", subtitle: "", titleFont: "system-ui, sans-serif", titleSize: 28, titleColour: "#1a1a1a", subtitleSize: 15,
   labelFont: "system-ui, sans-serif", labelSize: 1, labelColour: "#333333", islandLabelColour: "#666666", islandLabelSize: 1,
   legendFont: "system-ui, sans-serif", legendSize: 13, bg: "#ffffff", stroke: "#ffffff", strokeW: 1.5, taStroke: "#1a1a1a", taStrokeW: 1.4,
-  island: "#1f6fd1", islandW: 2.5, ramp: "default", rampLo: "#deebf7", rampHi: "#08306b", maxGap: "", legend: true, width: 1600 };
+  island: "#1f6fd1", islandW: 2.5, ramp: "default", rampLo: "#deebf7", rampHi: "#08306b", maxGap: "", islandGap: "", islandPad: 0.25, legend: true, width: 1600 };
 const MSTYLE = Object.assign({}, MSTYLE_DEFAULT, jget("map-style", {}));
 const RAMP0 = RAMP.slice();
 function applyRamp() {
@@ -6141,6 +6154,8 @@ let exportDialogHTML = function () {
         <b class="small" style="display:block;margin-top:8px">Spacing (no-map view)</b>
         <label class="small" style="display:block">Maximum gap between areas, × median square <input type="number" data-ms="maxGap" value="${esc(MSTYLE.maxGap)}" min="0" max="5" step="0.05" style="width:70px" placeholder="none"></label>
         <p class="small muted" style="margin:2px 0">Empty keeps geographic spacing; 0 closes every gap. Areas farther from their nearest neighbour are moved toward it, even where that departs from the real distances.</p>
+        <label class="small" style="display:block;margin-top:4px">Maximum gap between the islands, × median square <input type="number" data-ms="islandGap" value="${esc(MSTYLE.islandGap)}" min="0" max="20" step="0.1" style="width:70px" placeholder="none"></label>
+        <label class="small" style="display:block">Island outline distance from its areas, × median square <input type="number" data-ms="islandPad" value="${esc(MSTYLE.islandPad)}" min="0" max="5" step="0.05" style="width:70px"></label>
         <b class="small" style="display:block;margin-top:8px">File</b>${msField("width", "Width (px)", "num", 'min="200" max="10000" step="50"')}</div></div>
     <div class="row" style="gap:6px;margin-top:10px;position:sticky;bottom:0;background:var(--panel);padding:6px 0"><button class="btn primary" type="button" data-msdownload>Download SVG</button><button class="btn" type="button" data-msreset>Reset settings</button></div></div>`;
 };
