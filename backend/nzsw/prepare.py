@@ -880,6 +880,13 @@ def _verified_pool_feats(con, region, suburbs=None):
     for f, a, lab in rows:
         k = json.dumps(f, sort_keys=True); e = by.setdefault(k, [f if isinstance(f, dict) else json.loads(f or "{}"), a, 0])
         e[2] += 1 if lab == "pool" else -1 if lab in ("not_pool", "water") else 0
+    # pools confirmed by blind review (ai_pool) count too, where no person labelled them otherwise
+    ai = con.execute("""select p.features, p.area_m2 from pool_candidates p join sections s on s.parcel_id = p.section_id
+                        where s.region_id = %s and p.ai_pool is true and p.dup_of is null and coalesce(p.human_pool, true)
+                          and (%s::int[] is null or s.suburb_id = any(%s::int[]))""", (region, suburbs or None, suburbs or None)).fetchall()
+    for f, a in ai:
+        k = json.dumps(f, sort_keys=True)
+        if k not in by: by[k] = [f if isinstance(f, dict) else json.loads(f or "{}"), a, 1]
     return [(f, a) for f, a, v in by.values() if v > 0]
 
 

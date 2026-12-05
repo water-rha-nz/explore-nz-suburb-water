@@ -14,7 +14,7 @@ on:
       steps: { description: "Steps", required: false, default: "climate,census,publish" }
       slot: { description: "Manual slot (1 or 2): a run in another slot runs alongside", required: false, default: "1" }
       chain: { description: "Follow-up runs so far (set by the workflow itself)", required: false, default: "0" }
-      diagnose: { description: "Instead of running jobs: pools = anonymous pool-detection diagnostics; rejudge = re-apply pool rules, then diagnostics; study = recognition study; pack / fine = encrypted Claude review pack; apply = apply review verdicts; score = all-regions learned check; republish = publish every published region; dedupe / dedupe-apply = duplicate pools per household", required: false, default: "" }
+      diagnose: { description: "Instead of running jobs: pools = anonymous pool-detection diagnostics; rejudge = re-apply pool rules, then diagnostics; retune = queue a pool re-search for the region whose token is in pack; study = recognition study; pack / fine = encrypted Claude review pack; apply = apply review verdicts; score = all-regions learned check; republish = publish every published region; dedupe / dedupe-apply = duplicate pools per household", required: false, default: "" }
       pack: { description: "diagnose = pack: uncertain for unvalidated candidates (else validated); fine: PACKID:1,2,3; apply: PACKID|12p,13n,14tu", required: false, default: "" }
       pubkey: { description: "Review pack: base64 of the reviewer's RSA public key (PEM); the pack artifact is encrypted to it", required: false, default: "" }
 # one scheduled run and one manually started run may overlap (at most six workers); claim_job gives each job to one worker
@@ -76,6 +76,10 @@ jobs:
         run: |
           if [ "$KIND" = dedupe-apply ]; then python -m nzsw.cli pools-dedupe --apply && python -m nzsw.cli enqueue-published --steps publish && python -m nzsw.cli worker
           else python -m nzsw.cli pools-dedupe; fi
+      - name: Queue a pool re-search for a region (by its anonymous token)
+        if: github.event_name == 'workflow_dispatch' && inputs.diagnose == 'retune' && matrix.leg == 1
+        env: { TOKEN: "${{ inputs.pack }}" }
+        run: python -m nzsw.cli pool-retune-token --token "$TOKEN"
       - name: Republish every published region (manual; after reviews)
         if: github.event_name == 'workflow_dispatch' && inputs.diagnose == 'republish' && matrix.leg == 1
         run: python -m nzsw.cli enqueue-published --steps publish && python -m nzsw.cli worker
