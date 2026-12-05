@@ -345,7 +345,8 @@ function dynLayers(svg, box) {
   let lab = "";
   if (MAPV.labels && box[2] < 80000) { const G = MAPV.layout === "tiles" ? tileGrid() : null;
     for (const { s } of allSubs()) { const [x, y] = G ? G.pos.get(s.linz_id) || centroid(s) : centroid(s); if (x < box[0] || x > box[0] + box[2] || -y < box[1] || -y > box[1] + box[3]) continue;
-      lab += `<text x="${x}" y="${-y + (G ? G.L * 0.46 + 12 * px : 16 * px)}" font-size="${14 * px}" font-weight="600" text-anchor="middle" style="fill:var(--ink);paint-order:stroke;stroke:var(--panel);stroke-width:${4 * px}px">${esc(s.name)}</text>`; } }
+      const ms = typeof MSTYLE === "object" ? MSTYLE : null, ls = ms ? +ms.labelSize || 1 : 1;
+      lab += `<text x="${x}" y="${-y + (G ? G.L * 0.46 + 12 * px : 16 * px)}" font-size="${14 * px * ls}" font-weight="600" text-anchor="middle" style="${ms ? `font-family:${ms.labelFont};` : ""}fill:${ms ? ms.labelColour : "var(--ink)"};paint-order:stroke;stroke:${ms ? ms.bg : "var(--panel)"};stroke-width:${4 * px * ls}px">${esc(s.name)}</text>`; } }
   gL.innerHTML = lab;
   const n = $("#mv-note"); if (n) n.textContent = MAPV.note;
 }
