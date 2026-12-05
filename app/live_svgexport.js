@@ -53,6 +53,7 @@ let exportDialogHTML = function () {
         <div>${msField("island", "Island outlines", "colour")}${msField("islandW", "width", "num", 'min="0" max="10" step="0.1"')}</div>
         <p class="small muted" style="margin:4px 0">Colour schemes: one per colour level, in the Display panel.</p>
         <p class="small muted" style="margin:8px 0 2px">No-map view: spacing is set automatically; drag squares, labels and island names on the map to move them (<i>Reset positions</i> in the Display panel).</p>
+        <label class="small" style="display:block;margin-top:8px"><input type="checkbox" data-msonmap ${tgOpt().onMap === true ? "checked" : ""}> Include the mini targets (no-map view; set them up under Export → Target chart…)</label>
         <b class="small" style="display:block;margin-top:8px">Annotate water service areas (no-map view)</b>
         <p class="small muted" style="margin:2px 0">Each area's own figure (territory figures, or the mean over its suburbs), written by its number; never per suburb. Small areas: outside, with a line.</p>
         <div style="max-height:160px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:3px 6px">${[...MAPV.cats].map((g) => { const items = FILLS.filter((x) => x[3] && FILL_GROUP(x) === g); return items.length ? `<div class="muted small" style="margin-top:3px">${esc(g)}</div>${items.map((x) => `<label class="small" style="display:block"><input type="checkbox" data-msannot="${x[0]}" ${(MSTYLE.annot || []).includes(x[0]) ? "checked" : ""}> ${esc(x[1])}</label>`).join("")}` : ""; }).join("")}</div>
@@ -241,7 +242,7 @@ function targetData() { const TG = tgOpt(), AREA_COL = TG_PALETTES[TG.palette] |
 // the wedge label: the statistic's number (its id in the key and in annotations) or its short name
 const wedgeLabels = (axes) => tgVal("wedgeLabel", "id") === "name" ? axes.map(axisName) : axes.map((_, j) => String(j + 1));
 // the id of a statistic among the target's statistics (for annotations), while the target panel is open
-function tgIdOf(key) { if (typeof TGP !== "object" || !TGP.open) return null; try { const T = tgOpt(), ks = Array.isArray(T.stats) && T.stats.length ? T.stats : radarStats().map((f) => f[0]); const i = ks.indexOf(key); return i >= 0 ? i + 1 : null; } catch (_) { return null; } }
+function tgIdOf(key) { if (typeof TGP !== "object" || !(TGP.open || tgOpt().onMap === true)) return null; try { const T = tgOpt(), ks = Array.isArray(T.stats) && T.stats.length ? T.stats : radarStats().map((f) => f[0]); const i = ks.indexOf(key); return i >= 0 ? i + 1 : null; } catch (_) { return null; } }
 const axisName = (a) => (typeof ANN_SHORT === "object" && ANN_SHORT[a[0]]) || a[1].replace(/\s*\(.*\)\s*$/, "");
 const axisUnit = (a) => { const u = ((a[1].match(/\(([^)]*)\)\s*$/) || [])[1] || "").replace(/^mean,?\s*/, ""); return /1 = yes/.test(u) ? "" : u; };
 // one mini target: a wedge per statistic (the first centred at 12 o'clock), banded in thirds, a pale hollow centre, each
@@ -484,6 +485,7 @@ function tgPanelHTML() {
         ${sel("wedgeLabel", "Wedge labels", [["id", "Statistic number (as in the key and annotations)"], ["name", "Short name"]], "id")}
         <div>${num("wedgeSize", "Wedge label size in the file (px)", 'min="5" max="48"', Math.round((+MSTYLE.radarTextSize || 14) * 0.75))}${num("mapWedgeSize", "on the map × target", 'min="0.05" max="1" step="0.01"', 0.18)}</div>
         ${chk("mapWedges", "Wedge labels on the map")}
+        <label class="small" style="display:block"><input type="checkbox" data-tg="onMap" ${tgOpt().onMap === true ? "checked" : ""}> Keep the mini targets on the map after closing this panel (they are then in the SVG export)</label>
         <button class="btn" type="button" data-tgposreset style="padding:0 6px;font-size:12px">Reset positions on the map</button></div>
       <div><b class="small">File</b> ${num("width", "Width (px)", 'min="500" max="3000" step="50"', 1000)}</div></div>
     <div class="row" style="gap:6px;margin-top:10px;position:sticky;bottom:0;background:var(--panel);padding:6px 0"><button class="btn primary" type="button" data-tgdownload>Download target chart (SVG)</button><button class="btn" type="button" data-tgreset>Reset</button></div></div>`; }
@@ -501,7 +503,7 @@ for (const ev of ["input", "change"]) document.addEventListener(ev, (e) => { con
   if (ev === "change" && t.dataset.tgstat) { const all = [...document.querySelectorAll("#tg-panel [data-tgstat]")].filter((x) => x.checked).map((x) => x.dataset.tgstat); T.stats = all; return tgSave(true); }
   if (ev === "change" && t.dataset.tgarea) { const box = [...document.querySelectorAll("#tg-panel [data-tgarea]")], on = box.filter((x) => x.checked).map((x) => x.dataset.tgarea); T.areas = on.length === box.length ? [] : on; return tgSave(true); } });
 document.addEventListener("click", (e) => { const t = e.target; if (!t || !t.closest) return;
-  if (t.closest("[data-tgopen]")) { e.preventDefault(); MSP.open = false; TGP.open = true; const T0 = tgOpt(); if (T0.title == null) T0.title = MSTYLE.title || ""; if (T0.subtitle == null) T0.subtitle = MSTYLE.subtitle || ""; tgPanel(); tgMapRedraw(); const m = $("#datamap"); if (m && m.scrollIntoView) m.scrollIntoView({ block: "start", behavior: "smooth" }); return; }
+  if (t.closest("[data-tgopen]")) { e.preventDefault(); MSP.open = false; TGP.open = true; const T0 = tgOpt(); if (T0.title == null) T0.title = MSTYLE.title || ""; if (T0.subtitle == null) T0.subtitle = MSTYLE.subtitle || ""; if (T0.onMap == null) T0.onMap = true; store.set("map-style", JSON.stringify(MSTYLE)); tgPanel(); tgMapRedraw(); const m = $("#datamap"); if (m && m.scrollIntoView) m.scrollIntoView({ block: "start", behavior: "smooth" }); return; }
   if (t.closest("[data-tgclose]")) { TGP.open = false; legendHTML(); tgMapRedraw(); return; }
   if (t.closest("[data-tgposreset]")) { const P = posGet(); P.tg = {}; store.set(posKey(), JSON.stringify(P)); tgMapRedraw(); return; }
   if (t.closest("[data-tgdownload]")) { downloadRadarSVG().catch((err) => toastMsg("Export failed: " + err.message)); return; }
@@ -510,9 +512,10 @@ document.addEventListener("click", (e) => { const t = e.target; if (!t || !t.clo
 
 { const f = dynLayers; dynLayers = function (svg, box) { f(svg, box); try { tgOnMap(svg); } catch (_) { const g = svg && svg.querySelector("#mv-tg"); if (g) g.innerHTML = ""; } }; }
 function tgOnMap(svg) { if (!svg || !svg.isConnected) return; let g = svg.querySelector("#mv-tg");
-  if (!TGP.open || MAPV.layout !== "carto") { if (g) g.remove(); return; }
+  if (!(TGP.open || tgOpt().onMap === true) || MAPV.layout !== "carto") { if (g) g.remove(); return; }
   if (!g) { g = document.createElementNS("http://www.w3.org/2000/svg", "g"); g.id = "mv-tg"; svg.appendChild(g); }
   const T = targetData(), C = carto(), med = C.cells.map((c) => c.s).sort((a, b) => a - b)[Math.floor(C.cells.length / 2)] || 1, R = med * (+tgVal("mapR", 0.6)), P = posGet().tg || {}, byCode = new Map(C.cells.map((c) => [c.code, c]));
   g.innerHTML = T.cells.map((c0, i) => { const c = byCode.get(c0.code); if (!c) return ""; const o = P[c.code] || [0, 0], cx = c.r[0] + c.r[2] + R * 1.25 + o[0], cy = c.r[1] + c.r[3] / 2 + o[1];
     return `<g data-mvdrag="tg|${esc(c.code)}" style="cursor:move"><title>${esc(taName(c.rank))}</title><circle cx="${cx}" cy="${cy}" r="${R * 1.05}" fill="${MSTYLE.bg}" fill-opacity=".85"/>${miniTarget(cx, cy, R, T.ts[i], T.col(i), { ink: MSTYLE.labelColour, bg: MSTYLE.bg, bands: T.TG.bands, sw: R * 0.012, wedgeLabels: tgVal("mapWedges", true) !== false ? wedgeLabels(T.axes) : null, numSize: R * (+tgVal("mapWedgeSize", 0.18)),
       text: (x, y, size, t, anchor) => svgText(x, y, size, t, `text-anchor="${anchor}" dominant-baseline="middle" paint-order="stroke" stroke="${MSTYLE.bg}" stroke-width="3"`, `fill:${MSTYLE.labelColour};font-family:${MSTYLE.labelFont}`) })}</g>`; }).join(""); }
+document.addEventListener("change", (e) => { const t = e.target; if (!t || !t.dataset || t.dataset.msonmap === undefined) return; tgOpt().onMap = t.checked; store.set("map-style", JSON.stringify(MSTYLE)); tgMapRedraw(); });
