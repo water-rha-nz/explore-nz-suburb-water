@@ -1314,3 +1314,8 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
 
 - **LaTeX tables:** every *Copy LaTeX table* note (data tables, data map and region view) ends with "Source: compiled from the sources listed in \citet{hammond2026sources}; data as displayed in NZ Suburb Water Profiles on <date>."
 - **Copy sources:** the output starts with the `hammond2026sources` entry (Hammond, 2026, Dataset version 1.0, Zenodo, doi 10.5281/zenodo.24856530), so that citation resolves. The bibliography's own entries follow.
+
+## 80. Legend spacing follows its size
+
+- **Sizing:** in the exported legend, each colour bar is at least as wide as its label and its end values at the legend size (at least 12 characters wide). Gaps between bars are about two characters wide.
+- **Wrapping:** bars that don't fit across the export width wrap onto further rows, each row centred. Row height and the space under the map grow with the legend size.

@@ -151,6 +151,14 @@ with sync_playwright() as p:
             js2("document.querySelector('[data-mscropdone]').click()"); pg.wait_for_timeout(500)
             with pg.expect_download() as dl: js2("document.querySelector('#ms-panel [data-msdownload]').click()")
             path = os.path.join(OUT, "export.svg"); dl.value.save_as(path); txt = open(path).read()
+            errors.append("legend layout: " + str(js2("""(() => { const svg = document.querySelector('#mv-map svg'), keep = MSTYLE.legendSize, out = [];
+              if (!MAPV.fill2) MAPV.fill2 = 'income'; if (!MAPV.fill3) MAPV.fill3 = 'owner';
+              for (const ls of [13, 28, 44]) { MSTYLE.legendSize = ls; const D = exportDecor(vbOf(svg), 1600);
+                const rs = [...D.leg.matchAll(/<rect x="([^"]+)" y="([^"]+)" width="([^"]+)"/g)].map((m) => [+m[1], +m[2], +m[3]]);
+                const ys = [...new Set(rs.map((r) => r[1]))]; let ok = true;
+                for (const y of ys) { const row = rs.filter((r) => r[1] === y).sort((a, b) => a[0] - b[0]); for (let i = 1; i < row.length; i++) if (row[i][0] < row[i - 1][0] + row[i - 1][2]) ok = false; }
+                out.push(ls + 'px: ' + rs.length + ' bars, ' + ys.length + ' row(s), no overlap ' + ok + ', bottom ' + Math.round(D.bottom)); }
+              MSTYLE.legendSize = keep; return out.join(' | '); })()""")))
             errors.append(f"svg export: {len(txt)} bytes, title {'Test export' in txt}, vars left {'var(--' in txt}, crop overlay left {'ms-crop' in txt}, rects {txt.count('<rect')}")
             errors.append(f"export: description left out {'Sources:' not in txt}, title scaled {'scale(' in txt and 'Test export' in txt}; preview on map: {js2('document.querySelectorAll(\'#ms-decor text\').length')} texts; description under map: {str(js2('(document.querySelector(\'#mv-foot\') || {}).value || \'\''))[:80]}")
             with pg.expect_download() as dl: js2("document.querySelector('[data-msradar]').click()")
