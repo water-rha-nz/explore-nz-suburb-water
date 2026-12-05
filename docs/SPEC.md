@@ -1351,3 +1351,8 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
   - Sizes: *Wedge label size in the file (px)* and *on the map × target*.
   - *Wedge labels on the map* turns them off on the map.
 - **Annotation ids:** while the target panel is open, annotation lines for statistics in the target start with the statistic's id, e.g. `[1] Census · Owner-occupied: 68%`, matching the wedge numbers and the key.
+
+## 85. Statistic numbers follow the annotations
+
+- **Numbering:** the target's statistics from the map are numbered with the annotated statistics first, in the order of the annotation lines, then the levels' statistics not annotated. With fewer than 3, the radar wedges' statistics are added after them. Each annotation therefore reads [1], [2], [3] … top to bottom, matching the wedge numbers and the key.
+- **Statistics chosen in the panel:** the annotation lines are sorted by their numbers instead, with lines for statistics outside the target last.
