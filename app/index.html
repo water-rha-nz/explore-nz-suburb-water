@@ -6125,8 +6125,9 @@ function msField(k, label, type, extra) {
   return `<label class="small" style="display:inline-flex;gap:4px;align-items:center;margin-right:10px">${label} <input type="number" data-ms="${k}" value="${esc(v)}" ${extra || ""} style="width:70px"></label>`;
 }
 let exportDialogHTML = function () {
-  return `<h3 style="margin:0 0 8px">Export the map as SVG</h3><p class="small muted" style="margin:0 0 8px">Settings apply to the map now: what you see is what is exported (the current view and layers).</p>
-    <div class="grid g2" style="gap:12px">
+  return `<div id="ms-panel"><div class="row" style="justify-content:space-between;align-items:center;gap:6px"><b>Export settings</b><button class="btn" type="button" data-msclose style="padding:0 8px">← Back to legend</button></div>
+    <p class="small muted" style="margin:2px 0 8px">Changes show on the map as you make them: what you see is what is exported.</p>
+    <div style="display:flex;flex-direction:column;gap:10px">
       <div><b class="small">Text</b>${msField("title", "Title", "text")}${msField("subtitle", "Subtitle", "text")}
         ${msField("titleFont", "Title font", "font")}${msField("titleSize", "Title size", "num", 'min="8" max="96"')}${msField("subtitleSize", "Subtitle size", "num", 'min="6" max="64"')}${msField("titleColour", "Title colour", "colour")}
         ${msField("labelFont", "Area label font", "font")}${msField("labelSize", "Label size ×", "num", 'min="0.2" max="4" step="0.1"')}${msField("labelColour", "Label colour", "colour")}
@@ -6141,17 +6142,21 @@ let exportDialogHTML = function () {
         <label class="small" style="display:block">Maximum gap between areas, × median square <input type="number" data-ms="maxGap" value="${esc(MSTYLE.maxGap)}" min="0" max="5" step="0.05" style="width:70px" placeholder="none"></label>
         <p class="small muted" style="margin:2px 0">Empty keeps geographic spacing; 0 closes every gap. Areas farther from their nearest neighbour are moved toward it, even where that departs from the real distances.</p>
         <b class="small" style="display:block;margin-top:8px">File</b>${msField("width", "Width (px)", "num", 'min="200" max="10000" step="50"')}</div></div>
-    <div class="row" style="gap:6px;justify-content:flex-end;margin-top:10px"><button class="btn" type="button" data-msreset>Reset settings</button><button class="btn" type="button" data-msclose>Close</button><button class="btn primary" type="button" data-msdownload>Download SVG</button></div>`;
+    <div class="row" style="gap:6px;margin-top:10px;position:sticky;bottom:0;background:var(--panel);padding:6px 0"><button class="btn primary" type="button" data-msdownload>Download SVG</button><button class="btn" type="button" data-msreset>Reset settings</button></div></div>`;
 };
-function openExport() { let d = $("#ms-dialog"); if (!d) { d = document.createElement("dialog"); d.id = "ms-dialog"; d.style.cssText = "max-width:760px;width:94vw;border:1px solid var(--line);border-radius:10px;padding:16px;background:var(--panel);color:var(--ink)"; document.body.appendChild(d); }
-  d.innerHTML = exportDialogHTML(); if (d.showModal) d.showModal(); else d.setAttribute("open", ""); }
-const msSave = () => { store.set("map-style", JSON.stringify(MSTYLE)); applyRamp(); restyle(true); };
-document.addEventListener("change", (e) => { const t = e.target; if (!t || !t.dataset || !t.dataset.ms) return; const k = t.dataset.ms;
-  MSTYLE[k] = t.type === "checkbox" ? t.checked : t.type === "number" ? (t.value === "" ? "" : +t.value) : t.value; msSave(); });
+const MSP = { open: false };
+function openExport() { MSP.open = true; msPanel(true); const m = $("#datamap"); if (m && m.scrollIntoView) m.scrollIntoView({ block: "start", behavior: "smooth" }); }
+function msPanel(force) { const el = $("#mv-legend"); if (!el) return; if (!force && el.querySelector("#ms-panel")) return; el.innerHTML = exportDialogHTML(); }
+// while the panel is open the legend column shows it (and isn't re-rendered under the cursor while settings change)
+{ const f = legendHTML; legendHTML = function () { if (MSP.open) return msPanel(false); return f(); }; }
+let msT = 0;
+const msSave = () => { store.set("map-style", JSON.stringify(MSTYLE)); applyRamp(); clearTimeout(msT); msT = setTimeout(() => drawDataMap(), 120); };
+for (const ev of ["input", "change"]) document.addEventListener(ev, (e) => { const t = e.target; if (!t || !t.dataset || !t.dataset.ms) return; const k = t.dataset.ms;
+  const v = t.type === "checkbox" ? t.checked : t.type === "number" ? (t.value === "" ? "" : +t.value) : t.value; if (MSTYLE[k] === v) return; MSTYLE[k] = v; msSave(); });
 document.addEventListener("click", (e) => { const t = e.target; if (!t || !t.closest) return;
   if (t.closest("[data-msopen]")) { e.preventDefault(); return openExport(); }
-  if (t.closest("[data-msclose]")) { const d = $("#ms-dialog"); if (d) d.close ? d.close() : d.removeAttribute("open"); return; }
-  if (t.closest("[data-msreset]")) { Object.assign(MSTYLE, MSTYLE_DEFAULT); msSave(); const d = $("#ms-dialog"); if (d) d.innerHTML = exportDialogHTML(); return; }
+  if (t.closest("[data-msclose]")) { MSP.open = false; MCROP.edit = false; drawCrop(); legendHTML(); return; }
+  if (t.closest("[data-msreset]")) { const crop = MSTYLE.crop; for (const k of Object.keys(MSTYLE)) delete MSTYLE[k]; Object.assign(MSTYLE, MSTYLE_DEFAULT); if (crop) MSTYLE.crop = crop; msSave(); msPanel(true); return; }
   if (t.closest("[data-msdownload]")) { try { downloadSVG(); } catch (err) { toastMsg("Export failed: " + err.message); } } });
 // toolbar button
 { const f = drawDataMap; drawDataMap = async function () { await f(); const row = $("#mv-map .zmap > .row"); if (row && !row.querySelector("[data-msopen]")) row.insertAdjacentHTML("beforeend", `<button class="btn" type="button" data-msopen title="Export this view as an SVG file, with fonts, colours and spacing settings">Export SVG…</button>`); }; }
@@ -6196,7 +6201,8 @@ function drawCrop() { const svg = $("#mv-map svg"); if (!svg) return; let g = sv
     + `<rect x="${b[0]}" y="${b[1]}" width="${b[2]}" height="${b[3]}" fill="transparent" stroke="#e34948" stroke-width="2" stroke-dasharray="6 4" vector-effect="non-scaling-stroke" style="cursor:${MCROP.edit ? "move" : "default"}"/>` : "";
   let bar = $("#ms-cropbar"); if (MCROP.edit && !bar) { $("#mv-map").insertAdjacentHTML("afterbegin", `<div id="ms-cropbar" class="row small" style="position:absolute;left:8px;top:8px;z-index:3;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px 8px"><span>Drag to draw the export area; drag inside it to move it.</span><button class="btn primary" type="button" data-mscropdone style="padding:0 8px">Done</button></div>`); $("#mv-map").style.position = "relative"; }
   if (!MCROP.edit && bar) bar.remove(); }
-{ const f = dynLayers; dynLayers = function (svg, box) { f(svg, box); drawCrop(); }; }
+{ const f = dynLayers; dynLayers = function (svg, box) { f(svg, box); drawCrop();
+    if (svg && svg.isConnected) { svg.setAttribute("font-family", MSTYLE.labelFont); svg.style.background = MSTYLE.bg; } }; }
 document.addEventListener("pointerdown", (e) => { if (!MCROP.edit || e.button !== 0) return; const svg = e.target.closest && e.target.closest("#mv-map svg"); if (!svg) return;
   e.stopPropagation(); e.preventDefault(); const p = svgXY(svg, e), b = cropNow();
   MCROP.drag = b && p[0] >= b[0] && p[0] <= b[0] + b[2] && p[1] >= b[1] && p[1] <= b[1] + b[3] ? { mode: "move", p, b: b.slice() } : { mode: "draw", p };
@@ -6206,17 +6212,17 @@ document.addEventListener("pointermove", (e) => { const d = MCROP.drag; if (!d) 
   if (box[2] > 0 && box[3] > 0) { MSTYLE.crop = { layout: MAPV.layout, box }; drawCrop(); } }, true);
 document.addEventListener("pointerup", () => { if (MCROP.drag) { MCROP.drag = null; store.set("map-style", JSON.stringify(MSTYLE)); } }, true);
 document.addEventListener("click", (e) => { const t = e.target; if (!t || !t.closest) return;
-  if (t.closest("[data-mscrop]")) { e.preventDefault(); MCROP.edit = true; const d = $("#ms-dialog"); if (d) d.close ? d.close() : d.removeAttribute("open");
+  if (t.closest("[data-mscrop]")) { e.preventDefault(); MCROP.edit = true;
     if (!cropNow()) { const svg = $("#mv-map svg"), vb = vbOf(svg); MSTYLE.crop = { layout: MAPV.layout, box: [vb[0] + vb[2] * 0.1, vb[1] + vb[3] * 0.1, vb[2] * 0.8, vb[3] * 0.8] }; }
-    drawCrop(); const m = $("#mv-map"); if (m && m.scrollIntoView) m.scrollIntoView({ block: "center" }); return; }
-  if (t.closest("[data-mscropdone]")) { MCROP.edit = false; store.set("map-style", JSON.stringify(MSTYLE)); drawCrop(); openExport(); return; }
-  if (t.closest("[data-mscropclear]")) { delete MSTYLE.crop; store.set("map-style", JSON.stringify(MSTYLE)); drawCrop(); const d = $("#ms-dialog"); if (d) d.innerHTML = exportDialogHTML(); } }, true);
-document.addEventListener("keydown", (e) => { if (e.key === "Enter" && MCROP.edit) { MCROP.edit = false; drawCrop(); openExport(); } });
+    drawCrop(); msPanel(true); return; }
+  if (t.closest("[data-mscropdone]")) { MCROP.edit = false; store.set("map-style", JSON.stringify(MSTYLE)); drawCrop(); msPanel(true); return; }
+  if (t.closest("[data-mscropclear]")) { delete MSTYLE.crop; store.set("map-style", JSON.stringify(MSTYLE)); drawCrop(); msPanel(true); } }, true);
+document.addEventListener("keydown", (e) => { if (e.key === "Enter" && MCROP.edit && !(e.target && e.target.matches && e.target.matches("input,select,textarea"))) { MCROP.edit = false; drawCrop(); msPanel(true); } });
 // the settings: a crop section; the export uses the crop area (else the current view) and leaves the crop overlay out
 { const f = exportDialogHTML; exportDialogHTML = function () { const b = cropNow();
     return f().replace('<b class="small" style="display:block;margin-top:8px">File</b>', `<b class="small" style="display:block;margin-top:8px">Export area</b>
-      <p class="small muted" style="margin:2px 0">${b ? "A crop area is placed on the map (red dashed box)." : "No crop area: the current view is exported."}</p>
-      <div class="row" style="gap:6px"><button class="btn" type="button" data-mscrop>${b ? "Adjust crop area on the map" : "Place a crop area on the map"}</button>${b ? '<button class="btn" type="button" data-mscropclear>Clear crop</button>' : ""}</div>
+      <p class="small muted" style="margin:2px 0">${b ? MCROP.edit ? "Drag on the map to draw it; drag inside it to move it; then Done." : "A crop area is placed on the map (red dashed box)." : "No crop area: the current view is exported."}</p>
+      <div class="row" style="gap:6px"><button class="btn" type="button" data-mscrop>${MCROP.edit ? "Placing…" : b ? "Adjust crop area on the map" : "Place a crop area on the map"}</button>${b ? '<button class="btn" type="button" data-mscropclear>Clear crop</button>' : ""}</div>
       <b class="small" style="display:block;margin-top:8px">File</b>`); }; }
 { const f = downloadSVG; downloadSVG = function () { const svg = $("#mv-map svg"), b = cropNow(); if (!svg || !b) return f();
     const keep = svg.getAttribute("viewBox"), g = svg.querySelector("#ms-crop"); if (g) g.remove();
