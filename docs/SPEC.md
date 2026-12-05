@@ -1309,3 +1309,8 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
 
 - **Sources section (Explore):** lists only the core datasets, numbered for the superscripts: LINZ, Stats NZ, Open-Meteo and the imagery collection. Then one line for residential water charges and smart meter deployments, which links to the project bibliography (`citations.bib` on the site, `docs/citations.bib` in the repository). The per-region imagery captures and per-provider charge links are no longer listed. Each table's "R" for water charges points to that line.
 - **Map description:** names the core sources, says that charges and meter figures come from council and water provider documents, and gives the bibliography's address for full references.
+
+## 79. Citing the archived bibliography
+
+- **LaTeX tables:** every *Copy LaTeX table* note (data tables, data map and region view) ends with "Source: compiled from the sources listed in \citet{hammond2026sources}; data as displayed in NZ Suburb Water Profiles on <date>."
+- **Copy sources:** the output starts with the `hammond2026sources` entry (Hammond, 2026, Dataset version 1.0, Zenodo, doi 10.5281/zenodo.24856530), so that citation resolves. The bibliography's own entries follow.

@@ -174,6 +174,6 @@ function texTable(cap, head, rows, nums, notes) {
   const layout = head.map((h, j) => `${h}: wrap ${nums[j] ? Math.min(0.12, Math.max(0.05, Math.round(lens[j] * 0.007 * 100) / 100)).toFixed(2) + " right" : lens[j] > 45 ? "fill left" : Math.min(0.15, Math.max(0.06, Math.round(lens[j] * 0.0045 * 100) / 100)).toFixed(2) + " left"}`);
   const units = head.filter((h) => /\(([^)]+)\)\s*$/.test(h)).map((h) => `${h.replace(/\s*\(([^)]+)\)\s*$/, "")}, ${h.match(/\(([^)]+)\)\s*$/)[1]}`);
   if (units.length) notes.unshift("Units: " + units.join("; ") + ".");
-  notes.push(`Data as displayed in NZ Suburb Water Profiles on ${new Date().toISOString().slice(0, 10)}; sources as listed under Sources.`);
+  notes.push(`Source: compiled from the sources listed in \\citet{hammond2026sources}; data as displayed in NZ Suburb Water Profiles on ${new Date().toISOString().slice(0, 10)}.`);
   return [`caption: ${cap}`, `label: tab:${slug}`, `placement: htbp | landscape: ${head.length > 6 ? "yes" : "no"} | size: small`, `long: ${rows.length > 25 ? "yes" : "no"}`,
     `layout: ${grouped ? "group=multirow | " : ""}${layout.join(" | ")}`, head.join("\t"), ...rows.map((r) => r.join("\t")), "", "Notes", ...notes.map((n) => "Note:\t" + n)].join("\n"); }

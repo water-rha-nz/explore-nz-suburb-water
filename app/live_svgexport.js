@@ -326,6 +326,15 @@ const orgOfTa = (code, fallback) => { const w = (D.water_rates || []).find((x) =
 // the curated bibliography (docs/citations.bib, corrected by the author; keys unchanged): parsed once into entries with their
 // "% CHECK" comments and section; matched by key (source list, rates_<provider>) or by address (meters, rates)
 const normUrl = (u) => String(u || "").trim().replace(/^https?:\/\/(www\.)?/i, "").replace(/\/+$/, "").toLowerCase();
+// the archived source bibliography itself (Zenodo), cited in LaTeX tables' source notes
+const HAMMOND2026 = String.raw`@misc{hammond2026sources,
+  author       = {Hammond, Rory},
+  title        = {{Explore NZ Suburb Water: source bibliography for New Zealand suburb-level water-demand variables}},
+  year         = {2026},
+  howpublished = {Dataset, version 1.0. Zenodo},
+  doi          = {10.5281/zenodo.24856530},
+  note         = {\url{https://doi.org/10.5281/zenodo.24856530}}
+}`;
 let CITES = null;
 function cites() { if (CITES) return CITES; CITES = { head: [], list: [], byKey: {}, byUrl: {} };
   const txt = typeof CITATIONS_BIB === "string" ? CITATIONS_BIB : ""; let sec = "", check = [], i = 0, started = false;
@@ -366,6 +375,7 @@ function bibOf(all, ctx) { const C = cites(), today = new Date().toISOString().s
   // curated entries in the file's order and sections (all of them for "all sources"), then entries not yet curated
   const use = all ? C.list : C.list.filter((e) => picked.has(e)); let out = (C.head.length ? C.head.join("\n") + "\n" : ""), sec = null;
   if (!all) out += `% Sources of the data shown, ${today}.\n`;
+  out += "\n% --- The archived source bibliography (cite in tables as \\citet{hammond2026sources}) ---\n" + HAMMOND2026 + "\n";
   for (const e of use) { if (e.sec !== sec) { sec = e.sec; out += `\n% --- ${sec} ---\n`; } out += (e.check.length ? e.check.join("\n") + "\n" : "") + e.text + "\n\n"; }
   if (gen.length || skipped.length) out += `\n% --- Not yet in the curated bibliography (generated: check before use) ---\n` + skipped.map((x) => "% Not included: " + x).join("\n") + (skipped.length ? "\n" : "") + gen.join("\n\n") + "\n";
   return out.replace(/\n{3,}/g, "\n\n"); }
