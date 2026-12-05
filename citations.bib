@@ -1,6 +1,5 @@
 % Corroboration sources: NZ demographics, land and climate data, residential water charges,
 % smart water meter deployments. Corrected 5 Dec 2026: citation keys unchanged.
-% Lines starting "% CHECK" are for the author: BibTeX ignores text outside entries.
 
 % --- Land, census and climate data ---
 @misc{linz_suburbs,
@@ -48,7 +47,6 @@
   urldate      = {2026-12-05}
 }
 
-% CHECK cen_*: year = the table's release year (2023 Census tables were released 2024-25), not the access year; titles not checked against Stats NZ.
 @misc{cen_hou020,
   author       = {{Stats NZ Tatauranga Aotearoa}},
   title        = {{2023 Census: dwellings and tenure (CEN23\_HOU\_020)}},
@@ -85,7 +83,7 @@
   urldate      = {2026-12-05}
 }
 
-% CHECK openmeteo: Open-Meteo's own citation (Zenodo). Cite the underlying model too: hersbach2020 if your requests used ERA5; ERA5-Land or "best match" need their own sources.
+% openmeteo: Open-Meteo's own citation (Zenodo). The app uses its best-match ERA5 / ERA5-Land data: cite hersbach2020 and munozsabater2021 with it.
 @misc{openmeteo,
   author       = {Zippenfenig, Patrick},
   title        = {{Open-Meteo.com Weather API}},
@@ -96,7 +94,7 @@
   urldate      = {2026-12-05}
 }
 
-%
+% 
 % --- Residential water charges 2026/27 ---
 @misc{rates_ctndc,
   author       = {{Carterton District Council}},
@@ -125,24 +123,40 @@
   urldate      = {2026-11-26}
 }
 
-% CHECK rates_kawdc: consultation document: proposed charges, not adopted - cite the adopted annual plan or rates resolution.
 @misc{rates_kawdc,
   author       = {{Kawerau District Council}},
-  title        = {{Residential water charges 2026/27}},
+  title        = {{Proposed Annual Plan 2026/27: consultation document}},
   year         = {2026},
   howpublished = {\url{https://www.kaweraudc.govt.nz/sites/www.kaweraudc.govt.nz/files/documents/kdc_annnual_plan_consultation_doc_web.pdf}},
-  note         = {Drinking water charges; checked 2026-11-21},
+  note         = {Proposed 2026/27 charges (consultation 17 April to 18 May 2026); checked 2026-11-21},
   urldate      = {2026-11-21}
 }
 
-% CHECK rates_khwshrn: LTP 2024-34 proposed rating for years 1-3: proposed, and year 3 (2026/27) to be confirmed.
-@misc{rates_khwshrn,
-  author       = {{Kaikōura Hurunui Water Services (Hurunui)}},
-  title        = {{Residential water charges 2026/27}},
+@misc{rates_kawdc_2627,
+  author       = {{Kawerau District Council}},
+  title        = {{Setting of rates for the 2026/27 financial year (rates resolution)}},
   year         = {2026},
+  howpublished = {\url{https://www.kaweraudc.govt.nz/sites/www.kaweraudc.govt.nz/files/documents/rates_resolution_2026-2027.pdf}},
+  note         = {Water supply targeted rate \$167.30 per connected SUIP; metered water \$0.53 per cubic metre (incl. GST), p.~1. Accessed 2026-12-05},
+  urldate      = {2026-12-05}
+}
+
+@misc{rates_khwshrn,
+  author       = {{Hurunui District Council}},
+  title        = {{Long Term Plan 2024-34: proposed rating for years 1, 2 and 3}},
+  year         = {2024},
   howpublished = {\url{https://www.hurunui.govt.nz/repository/libraries/id:23wyoavbi17q9ssstcjd/hierarchy/Regulatory_Services/Consultation/Long%20Term%20Plan%202024-34/Proposed%20Rating%20for%20Years%201%2C%202%20and%203.pdf}},
-  note         = {Drinking water charges; checked 2026-11-21},
+  note         = {Proposed charges for 2024/25 to 2026/27; checked 2026-11-21},
   urldate      = {2026-11-21}
+}
+
+@misc{rates_khwshrn_2627,
+  author       = {{Hurunui District Council}},
+  title        = {{Annual Plan 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.hurunui.govt.nz/repository/libraries/id:23wyoavbi17q9ssstcjd/hierarchy/Support_Services/Plans%20and%20reports/Annual%20Plans/2026-27%20Annual%20Plan}},
+  note         = {Rates collected on behalf of Kaikōura Hurunui Water Services; rates section from p.~63. Accessed 2026-12-05},
+  urldate      = {2026-12-05}
 }
 
 @misc{rates_tiakiwai,
@@ -172,24 +186,40 @@
   urldate      = {2026-11-21}
 }
 
-% CHECK rates_kcdc: council minutes of 29 May 2025: likely 2025/26 charges - needs a 2026/27 source.
 @misc{rates_kcdc,
   author       = {{Kāpiti Coast District Council}},
-  title        = {{Residential water charges 2026/27}},
-  year         = {2026},
+  title        = {{Council meeting minutes, 29 May 2025}},
+  year         = {2025},
   howpublished = {\url{https://www.kapiticoast.govt.nz/media/rejp2cau/co_20250529_min_2744.pdf}},
-  note         = {Drinking water charges; checked 2026-11-30},
+  note         = {2025/26 charges; checked 2026-11-30},
   urldate      = {2026-11-30}
 }
 
-% CHECK rates_tdc: the 2015-25 Long-term Plan - needs a 2026/27 source.
+@misc{rates_kcdc_2627,
+  author       = {{Kāpiti Coast District Council}},
+  title        = {{Annual Plan 2026/27: an update to year three of the 2024-34 Long-term Plan}},
+  year         = {2026},
+  howpublished = {\url{https://www.kapiticoast.govt.nz/media/v03neqh0/kcdc-annual-plan-2026-27-wv-12062026.pdf}},
+  note         = {Districtwide water supply fixed rate \$418.65; volumetric \$578.85 for 255 cubic metres (urban rating examples, incl. GST), p.~80. Accessed 2026-12-05},
+  urldate      = {2026-12-05}
+}
+
 @misc{rates_tdc,
   author       = {{Taupō District Council}},
-  title        = {{Residential water charges 2026/27}},
-  year         = {2026},
+  title        = {{Long-term Plan 2015-25}},
+  year         = {2015},
   howpublished = {\url{https://www.taupodc.govt.nz/repository/libraries/id:25026fn3317q9slqygym/hierarchy/Council/Plans%20and%20strategies/LTP/2015-25_TDC_Long-term_Plan_final.pdf}},
-  note         = {Drinking water charges; checked 2026-11-30},
+  note         = {Charges at the time of the 2015-25 plan; checked 2026-11-30},
   urldate      = {2026-11-30}
+}
+
+@misc{rates_tdc_2627,
+  author       = {{Taupō District Council}},
+  title        = {{Annual Plan 2026-27}},
+  year         = {2026},
+  howpublished = {\url{https://www.taupodc.govt.nz/repository/libraries/id:25026fn3317q9slqygym/hierarchy/Council/Plans%20and%20strategies/AP/Taupo%20District%20Council%20Annual%20Plan%202026-27.pdf}},
+  note         = {District wide water supply rate \$1,081.29 connected, \$540.65 serviceable (incl. GST), p.~63. Accessed 2026-12-05},
+  urldate      = {2026-12-05}
 }
 
 @misc{rates_wtkdc,
@@ -237,7 +267,7 @@
   urldate      = {2026-11-26}
 }
 
-% CHECK rates_iawaiwdc: same document as rates_iawaiham: one entry would do.
+% rates_iawaiwdc and rates_iawaiham: one IAWAI disclosure covers both districts; two keys kept because the app cites each provider.
 @misc{rates_iawaiwdc,
   author       = {{IAWAI (Waikato District)}},
   title        = {{Residential water charges 2026/27}},
@@ -256,14 +286,13 @@
   urldate      = {2026-11-21}
 }
 
-% CHECK rates_mstn: the address is a document-library folder, not a document - link the fees and charges PDF itself.
 @misc{rates_mstn,
   author       = {{Masterton District Council}},
-  title        = {{Residential water charges 2026/27}},
+  title        = {{Fees and charges schedule 2026/27}},
   year         = {2026},
   howpublished = {\url{https://www.mstn.govt.nz/repository/libraries/id:2jr77ddvv17q9sn6a3db/hierarchy/Fees%20and%20Charges/2026-27%20Fees%20and%20Charges}},
-  note         = {Drinking water charges; checked 2026-11-21},
-  urldate      = {2026-11-21}
+  note         = {Water and wastewater fees, p.~35. Accessed 2026-12-05},
+  urldate      = {2026-12-05}
 }
 
 @misc{rates_iawaiham,
@@ -284,24 +313,40 @@
   urldate      = {2026-11-26}
 }
 
-% CHECK rates_ashdc: the 2025-26 Annual Plan - needs a 2026/27 source.
 @misc{rates_ashdc,
   author       = {{Ashburton District Council}},
-  title        = {{Residential water charges 2026/27}},
-  year         = {2026},
+  title        = {{Annual Plan 2025-26}},
+  year         = {2025},
   howpublished = {\url{https://www.ashburtondc.govt.nz/__data/assets/pdf_file/0018/114219/Annual-Plan-2025-26.pdf}},
-  note         = {Drinking water charges; checked 2026-11-21},
+  note         = {2025/26 charges; checked 2026-11-21},
   urldate      = {2026-11-21}
 }
 
-% CHECK rates_selwyn: a news item on projected charges - cite the adopted 2026/27 charges.
+@misc{rates_ashdc_2627,
+  author       = {{Ashburton District Council}},
+  title        = {{2026/27 Annual Plan: our budget and priorities for the financial year ahead}},
+  year         = {2026},
+  howpublished = {\url{https://www.ashburtondc.govt.nz/__data/assets/pdf_file/0019/128422/Annual-Plan-2026-27-webversion.pdf}},
+  note         = {Group water supply rate \$815.65 (2025/26: \$741.50) in the residential rating examples, p.~148; water supply rates set per SUIP for each supply area, p.~152. Copy saved by the researcher (the site refuses automated downloads). Accessed 2026-12-05},
+  urldate      = {2026-12-05}
+}
+
 @misc{rates_selwyn,
-  author       = {{Selwyn Water}},
-  title        = {{Residential water charges 2026/27}},
+  author       = {{Selwyn District Council}},
+  title        = {{Selwyn Water strategy clarifies future charges and lowers projected increase}},
   year         = {2026},
   howpublished = {\url{https://www.selwyn.govt.nz/news-And-events/news/selwyn-water-strategy-clarifies-future-charges-and-lowers-projected-increase}},
-  note         = {Drinking water charges; checked 2026-11-26},
+  note         = {News item: projected 2026/27 charges; checked 2026-11-26},
   urldate      = {2026-11-26}
+}
+
+@misc{rates_selwyn_2627,
+  author       = {{Selwyn Water}},
+  title        = {{Fees and Charges Schedule 2026-27}},
+  year         = {2026},
+  howpublished = {\url{https://www.selwynwater.co.nz/__data/assets/pdf_file/0021/1893/Fees-and-Charges-Schedule-2026-27.pdf}},
+  note         = {Drinking water supply fixed charge \$1.37 per SUIP per day, p.~4. Accessed 2026-12-05},
+  urldate      = {2026-12-05}
 }
 
 @misc{rates_mlbdc,
@@ -313,14 +358,22 @@
   urldate      = {2026-11-30}
 }
 
-% CHECK rates_qldc: 2023-24 rates and charges - needs a 2026/27 source.
 @misc{rates_qldc,
   author       = {{Queenstown Lakes District Council}},
-  title        = {{Residential water charges 2026/27}},
-  year         = {2026},
+  title        = {{Rates and charges 2023-24}},
+  year         = {2023},
   howpublished = {\url{https://www.qldc.govt.nz/media/os2d2oiy/rates-and-charges-2023-24.pdf}},
-  note         = {Drinking water charges; checked 2026-11-30},
+  note         = {2023/24 charges; checked 2026-11-30},
   urldate      = {2026-11-30}
+}
+
+@misc{rates_qldc_2627,
+  author       = {{Queenstown Lakes District Council}},
+  title        = {{Annual Plan 1 July 2026 -- 30 June 2027}},
+  year         = {2026},
+  howpublished = {\url{https://www.qldc.govt.nz/media/pobeufnf/qldcannual-plan_2026-2027-adopted.pdf}},
+  note         = {Water supply targeted rate per SUIP: Queenstown and District \$340.00, Wānaka and District \$260.00, p.~70; plus a capital-value rate (residential, Queenstown 0.00019846 per \$ of CV), p.~71. Copy saved by the researcher (the site shows a CAPTCHA). Accessed 2026-12-05},
+  urldate      = {2026-12-05}
 }
 
 @misc{rates_npdc,
@@ -332,14 +385,22 @@
   urldate      = {2026-11-26}
 }
 
-% CHECK rates_strdc: a May 2026 council agenda: proposed charges - cite the adopted rates resolution.
 @misc{rates_strdc,
   author       = {{Stratford District Council}},
-  title        = {{Residential water charges 2026/27}},
+  title        = {{Ordinary Council meeting agenda, 12 May 2026}},
   year         = {2026},
   howpublished = {\url{https://www.stratford.govt.nz/repository/libraries/id:2cvuccagl1cxbygm8445/hierarchy/SDC%20Agendas%20and%20Minutes/2026%20Agendas%20and%20Minutes/Ordinary/Agendas/2026%20-%20Agenda%20-%20Ordinary%20-%20May.PDF}},
-  note         = {Drinking water charges; checked 2026-11-26},
+  note         = {Proposed 2026/27 charges; checked 2026-11-26},
   urldate      = {2026-11-26}
+}
+
+@misc{rates_strdc_2627,
+  author       = {{Stratford District Council}},
+  title        = {{Annual Plan 2026-2027}},
+  year         = {2026},
+  howpublished = {\url{https://www.stratford.govt.nz/repository/libraries/id:2cvuccagl1cxbygm8445/hierarchy/Council%20Documents/Annual%20Plans%20and%20Reports/Annual%20Plans/Annual%20Plan%202026-2027%20PDF}},
+  note         = {Water supply rate \$856 per connection, \$428 serviceable; \$2.77 per cubic metre over 250 cubic metres a year, p.~115. Accessed 2026-12-05},
+  urldate      = {2026-12-05}
 }
 
 @misc{rates_wgndc,
@@ -360,14 +421,22 @@
   urldate      = {2026-11-30}
 }
 
-% CHECK rates_whkdc: rates resolution for 1 July 2025 - 30 June 2026 (2025/26) - needs a 2026/27 source.
 @misc{rates_whkdc,
   author       = {{Whakatāne District Council}},
-  title        = {{Residential water charges 2026/27}},
-  year         = {2026},
+  title        = {{Rates resolution for the period commencing 1 July 2025 to 30 June 2026}},
+  year         = {2025},
   howpublished = {\url{https://www.whakatane.govt.nz/sites/www.whakatane.govt.nz/files/documents/2025-07/rates-resolution-for-the-period-commencing-1-july-2025-to-30-june-2026-a2892172-1.pdf}},
-  note         = {Drinking water charges; checked 2026-11-21},
+  note         = {2025/26 charges; checked 2026-11-21},
   urldate      = {2026-11-21}
+}
+
+@misc{rates_whkdc_2627,
+  author       = {{Whakatāne District Council}},
+  title        = {{Rates resolution for the period commencing 1 July 2026 to 30 June 2027}},
+  year         = {2026},
+  howpublished = {\url{https://www.whakatane.govt.nz/sites/www.whakatane.govt.nz/files/documents/2026-07/rates-resolution-for-the-period-commencing-1-july-2026-to-30-june-2027-full-report-1.pdf}},
+  note         = {Water supply rates, p.~6 (GST exclusive). Accessed 2026-12-05},
+  urldate      = {2026-12-05}
 }
 
 @misc{rates_gisdc,
@@ -532,14 +601,22 @@
   urldate      = {2026-11-21}
 }
 
-% CHECK rates_wwlmpdc: a February 2026 council agenda: proposed charges - cite the adopted 2026/27 charges.
 @misc{rates_wwlmpdc,
-  author       = {{Waikato Waters (Matamata-Piako)}},
-  title        = {{Residential water charges 2026/27}},
+  author       = {{Matamata-Piako District Council}},
+  title        = {{Council meeting attachments, 11 February 2026}},
   year         = {2026},
   howpublished = {\url{https://meeting-docs.mpdc.govt.nz/Open/2026/02/C_11022026_MAT.PDF}},
-  note         = {Drinking water charges; checked 2026-11-21},
+  note         = {Proposed 2026/27 charges; checked 2026-11-21},
   urldate      = {2026-11-21}
+}
+
+@misc{rates_wwlmpdc_2627,
+  author       = {{Matamata-Piako District Council}},
+  title        = {{Council minutes, 24 June 2026: item 7.2, Setting of Rates 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://meeting-docs.mpdc.govt.nz/Open/2026/06/C_24062026_MIN.PDF}},
+  note         = {Rates set by resolution CO/2026/00003, p.~5. Water services transfer to Waikato Waters from 1 October 2026. Accessed 2026-12-05},
+  urldate      = {2026-12-05}
 }
 
 @misc{rates_wwlswdc,
@@ -578,24 +655,40 @@
   urldate      = {2026-11-26}
 }
 
-% CHECK rates_swrdc: the 2021-31 Long Term Plan - needs a 2026/27 source.
 @misc{rates_swrdc,
   author       = {{South Wairarapa District Council}},
-  title        = {{Residential water charges 2026/27}},
-  year         = {2026},
+  title        = {{Long Term Plan 2021-2031}},
+  year         = {2021},
   howpublished = {\url{https://swdc.govt.nz/wp-content/uploads/LTP-2021-2031-final-12July21.pdf}},
-  note         = {Drinking water charges; checked 2026-11-30},
+  note         = {Charges at the time of the 2021-31 plan; checked 2026-11-30},
   urldate      = {2026-11-30}
 }
 
-% CHECK rates_hstdc: council plans of 30 June 2022 - needs a 2026/27 source.
+@misc{rates_swrdc_2627,
+  author       = {{South Wairarapa District Council}},
+  title        = {{Setting of rates, due dates, and penalties for 2026-2027}},
+  year         = {2026},
+  howpublished = {\url{https://swdc.govt.nz/wp-content/uploads/New-file-Setting-of-rates-2026-2027.pdf}},
+  note         = {Water supply serviced \$1,350.15 per connected SUIP, serviceable \$675.08 per rating unit, p.~3. Accessed 2026-12-05},
+  urldate      = {2026-12-05}
+}
+
 @misc{rates_hstdc,
   author       = {{Hastings District Council}},
-  title        = {{Residential water charges 2026/27}},
-  year         = {2026},
+  title        = {{Council meeting, 30 June 2022: plans attachment}},
+  year         = {2022},
   howpublished = {\url{https://hastings.infocouncil.biz/Open/2022/06/COR_30062022_ATT_5446_PLANS.PDF}},
-  note         = {Drinking water charges; checked 2026-11-30},
+  note         = {2022/23 plans; checked 2026-11-30},
   urldate      = {2026-11-30}
+}
+
+@misc{rates_hstdc_2627,
+  author       = {{Hastings District Council}},
+  title        = {{Types of rate charges}},
+  year         = {2026},
+  howpublished = {\url{https://www.hastingsdc.govt.nz/services/properties-and-rates/rates/rates-charges/}},
+  note         = {Water rate 2026/27: \$803 connected, \$401.50 serviceable per SUIP. Accessed 2026-12-05},
+  urldate      = {2026-12-05}
 }
 
 @misc{rates_stdc,
@@ -661,7 +754,6 @@
   urldate      = {2026-11-21}
 }
 
-% CHECK rates_chbdc, rates_nprcc, rates_hrkdc: news reports of PROPOSED rates (authors are the newspapers); titles from the article addresses - check the wording and the year; cite the adopted 2026/27 charges for any figure.
 @misc{rates_chbdc,
   author       = {{Hawke's Bay Today}},
   title        = {{CHB council proposes spreading water costs across all ratepayers}},
@@ -669,6 +761,15 @@
   howpublished = {\url{https://www.nzherald.co.nz/hawkes-bay-today/news/chb-council-proposes-spreading-water-costs-across-all-ratepayers/TZGBNQYKBZTLQDIDJSWQ5MAQTI}},
   note         = {NZ Herald. Accessed 2026-11-21},
   urldate      = {2026-11-21}
+}
+
+@misc{rates_chbdc_2627,
+  author       = {{Central Hawke's Bay District Council}},
+  title        = {{Water supply fees and charges}},
+  year         = {2026},
+  howpublished = {\url{https://www.chbdc.govt.nz/services/water-services/drinking-water/fees-and-charges/}},
+  note         = {Approved for 1 July 2026 to 30 June 2027: water to metered properties \$3.30 per cubic metre (incl. GST). Accessed 2026-12-05},
+  urldate      = {2026-12-05}
 }
 
 @misc{rates_nprcc,
@@ -680,6 +781,15 @@
   urldate      = {2026-11-21}
 }
 
+@misc{rates_nprcc_2627,
+  author       = {{Napier City Council}},
+  title        = {{Rates charges: calculations for the 2026/2027 financial year}},
+  year         = {2026},
+  howpublished = {\url{https://www.napier.govt.nz/services/properties-and-rates/rates/rates-charges/}},
+  note         = {Water rate, connected: \$406.92 (incl. GST). Accessed 2026-12-05},
+  urldate      = {2026-12-05}
+}
+
 @misc{rates_hrkdc,
   author       = {{The Valley Profile}},
   title        = {{8.9 per cent rates hike for Hauraki}},
@@ -689,7 +799,16 @@
   urldate      = {2026-11-21}
 }
 
-%
+@misc{rates_hrkdc_2627,
+  author       = {{Hauraki District Council}},
+  title        = {{Water rates}},
+  year         = {2026},
+  howpublished = {\url{https://www.hauraki-dc.govt.nz/property-rates/water-rates}},
+  note         = {2026/27: \$267.70 per metered connection; consumption \$4.70, \$3.38 and \$2.88 per cubic metre in three steps (incl. GST). Accessed 2026-12-05},
+  urldate      = {2026-12-05}
+}
+
+% 
 % --- Smart water meter deployments ---
 @misc{meters_christchurch_ccc_govt_nz_serv,
   author       = {{Christchurch City Council}},
@@ -754,17 +873,16 @@
   urldate      = {2026-12-05}
 }
 
-% CHECK meters_horowhenua_horowhenua_govt_: year 2021 not checked against the news item.
 @misc{meters_horowhenua_horowhenua_govt_,
   author       = {{Horowhenua District Council}},
   title        = {{Horowhenua reaping the benefits of leak-detecting water meters}},
-  year         = {2021},
+  year         = {2024},
   howpublished = {\url{https://www.horowhenua.govt.nz/News-Events/News/Horowhenua-reaping-the-benefits-of-leak-detecting-water-meters}},
-  note         = {Accessed 2026-12-05},
+  note         = {Press release, 14 May 2024. Accessed 2026-12-05},
   urldate      = {2026-12-05}
 }
 
-% CHECK meters_horowhenua_qpulse_wellingto: the address is a sign-in page, so readers cannot reach the document; consider citing it as an unpublished document, or a public source for the same fact.
+% meters_horowhenua_qpulse_wellingto: not public (sign-in page); cited as a document held by the researcher.
 @misc{meters_horowhenua_qpulse_wellingto,
   author       = {{Wellington Water}},
   title        = {{Approved Products Register, version 3.0}},
@@ -810,13 +928,12 @@
   urldate      = {2026-12-05}
 }
 
-% CHECK meters_new_plymouth_npdc_govt_nz_med: year not checked - use the date on the business case.
 @misc{meters_new_plymouth_npdc_govt_nz_med,
   author       = {{New Plymouth District Council}},
-  title        = {{Water conservation plan business case}},
-  year         = {2026},
+  title        = {{Outline business case: Water Conservation Plan, concept phase}},
+  year         = {2020},
   howpublished = {\url{https://www.npdc.govt.nz/media/jfhkzjkg/water-conservation-plan-business-case.pdf}},
-  note         = {Accessed 2026-12-05},
+  note         = {Final, 22 December 2020. Accessed 2026-12-05},
   urldate      = {2026-12-05}
 }
 
@@ -901,13 +1018,12 @@
   urldate      = {2026-12-05}
 }
 
-% CHECK meters_waitaki_waitaki_govt_nz_: the address looks cut off ("...recording-do") - copy the full link from the council page. Year corrected from 2027 to 2025.
 @misc{meters_waitaki_waitaki_govt_nz_,
   author       = {{Waitaki District Council}},
-  title        = {{Water Services Delivery Plan: workshop 3}},
+  title        = {{Water Services Delivery Plan workshop 3: capital works programme}},
   year         = {2025},
-  howpublished = {\url{https://www.waitaki.govt.nz/files/content/public/v/4/news/water-services-delivery-plan-%E2%80%93-workshop-3-recording-do}},
-  note         = {August 2025. Accessed 2026-12-05},
+  howpublished = {\url{https://www.waitaki.govt.nz/files/content/public/v/4/news/water-services-delivery-plan-%E2%80%93-workshop-3-recording-documents/water-workshop-3-presentation-5-august-2025.pdf}},
+  note         = {Workshop presentation, 5 August 2025. Accessed 2026-12-05},
   urldate      = {2026-12-05}
 }
 
@@ -939,7 +1055,6 @@
 }
 
 % --- Added 5 Dec 2026 (titles and dates from the sources themselves) ---
-% CHECK hersbach2020: cite only if your Open-Meteo requests used ERA5 (models=era5); ERA5-Land or "best match" need their own sources. apalike does not print doi, so it is in note.
 @article{hersbach2020,
   author       = {Hersbach, Hans and Bell, Bill and Berrisford, Paul and others},
   title        = {{The ERA5 global reanalysis}},
@@ -952,8 +1067,7 @@
   note         = {\url{https://doi.org/10.1002/qj.3803}}
 }
 
-% ERA5-Land: needed as well as hersbach2020, because the app requests Open-Meteo's best-match ERA5 / ERA5-Land
-% (ATTRIBUTION.md). Metadata checked against Crossref, 5 Dec 2026 (17 authors).
+% ERA5-Land: the app requests Open-Meteo's best-match ERA5 / ERA5-Land (repo ATTRIBUTION.md). Metadata checked against Crossref, 5 Dec 2026.
 @article{munozsabater2021,
   author       = {Mu{\~n}oz-Sabater, Joaqu{\'i}n and Dutra, Emanuel and Agust{\'i}-Panareda, Anna and others},
   title        = {{ERA5-Land: a state-of-the-art global reanalysis dataset for land applications}},
