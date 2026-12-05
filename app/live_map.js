@@ -205,7 +205,7 @@ async function drawDataMap() {
   const host = $("#mv-map"); if (!host) return;
   try { if (!BATCH.tas) BATCH.tas = await q(sb.rpc("ta_outlines", { p_tol: 200 })); } catch (e) { BATCH.tas = BATCH.tas || []; }
   const subs = allSubs(), st = studyOf_(), inStudy = (t) => st && (st.ta_codes || []).includes(t.code);
-  const base = MAPV.layout !== "geo" ? [] : (BATCH.tas || []).filter((t) => t.geom && t.geom.coordinates && (MAPV.taScope === "all" || inStudy(t))).map((t) => ({ d: pathD(t.geom.coordinates), fill: inStudy(t) ? "var(--accent-soft)" : "var(--land)", stroke: inStudy(t) ? "var(--accent)" : "var(--landline)", sw: inStudy(t) ? 1.4 : 0.6, title: t.name + (inStudy(t) ? " (in this study)" : "") }));
+  const base = MAPV.layout !== "geo" ? [] : (BATCH.tas || []).filter((t) => t.geom && t.geom.coordinates).map((t) => ({ d: pathD(t.geom.coordinates), fill: inStudy(t) ? "var(--accent-soft)" : "var(--land)", stroke: inStudy(t) ? "var(--accent)" : "var(--landline)", sw: inStudy(t) ? 1.4 : 0.6, title: t.name + (inStudy(t) ? " (in this study)" : "") }));
   // suburbs: clickable outlines (geographic layout); the glyphs are drawn on top, see glyphs()
   const outl = MAPV.layout === "geo" ? subs.map(({ s, k, g }) => ({ attr: `data-mvsub="${s.linz_id}" data-reg="${esc(k)}"`, click: true, d: pathD(s.geom), fill: "#ffffff", op: 0.35, sw: 0.6, title: `${s.name}, a suburb of ${g.label}` })) : [];
   const stTas = (BATCH.tas || []).filter(inStudy);

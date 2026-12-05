@@ -240,7 +240,9 @@ function targetData() { const TG = tgOpt(), AREA_COL = TG_PALETTES[TG.palette] |
   const ts = cells.map((c, i) => norm.map((fn, j) => fn(vals[i][j])));
   return { TG, axes, cells, vals, ts, col: (i) => TG.colour === "single" ? (TG.single || "#5f7480") : AREA_COL[i % AREA_COL.length] }; }
 // the wedge label: the statistic's number (its id in the key and in annotations) or its short name
-const wedgeLabels = (axes) => tgVal("wedgeLabel", "id") === "name" ? axes.map(axisName) : axes.map((_, j) => String(j + 1));
+// statistic ids are letters (A, B, C …), so they don't clash with the water service areas' numbers (T1, T2 …)
+const statLetter = (j) => { let s = "", n = j; do { s = String.fromCharCode(65 + (n % 26)) + s; n = Math.floor(n / 26) - 1; } while (n >= 0); return s; };
+const wedgeLabels = (axes) => tgVal("wedgeLabel", "id") === "name" ? axes.map(axisName) : axes.map((_, j) => statLetter(j));
 // the id of a statistic among the target's statistics (for annotations), while the target panel is open
 function tgIdOf(key) { if (typeof TGP !== "object" || !(TGP.open || tgOpt().onMap === true)) return null; try { const T = tgOpt(), ks = Array.isArray(T.stats) && T.stats.length ? T.stats : radarStats().map((f) => f[0]); const i = ks.indexOf(key); return i >= 0 ? i + 1 : null; } catch (_) { return null; } }
 const axisName = (a) => (typeof ANN_SHORT === "object" && ANN_SHORT[a[0]]) || a[1].replace(/\s*\(.*\)\s*$/, "");
@@ -262,7 +264,7 @@ function miniTarget(cx, cy, R, ts, col, o) { o = o || {}; const n = ts.length, U
     if (MSTYLE.radarChevrons !== false) for (let k = 1; k <= 2; k++) { const rc = R0 + (R - R0) * (0.15 + 0.7 * k / 3), sz = R * 0.07 * (0.7 + 0.5 * k / 2), da = Math.min((b1 - b0) * 0.3, sz * 0.9 / rc), [ax, ay] = P(rc - sz * 0.5, bm - da), [tx, ty] = P(rc + sz * 0.5, bm), [ex, ey] = P(rc - sz * 0.5, bm + da);
       h += `<path d="M${ax},${ay}L${tx},${ty}L${ex},${ey}" fill="none" stroke="${ink}" stroke-opacity="${f2d(0.4 * (0.2 + 0.8 * t))}" stroke-width="${f2d(1.2 * sw)}" stroke-linecap="round" stroke-linejoin="round"/>`; } });
   h += `<circle cx="${f2d(cx)}" cy="${f2d(cy)}" r="${f2d(R)}" fill="none" stroke="${ink}" stroke-opacity=".3" stroke-width="${f2d(sw)}"/><circle cx="${f2d(cx)}" cy="${f2d(cy)}" r="${f2d(R0)}" fill="#e9edf2" stroke="${ink}" stroke-opacity=".25" stroke-width="${f2d(sw)}"/>`;
-  if (o.numbers || o.wedgeLabels) { const fs = o.numSize || R * 0.16, labs = o.wedgeLabels || ts.map((_, j) => String(j + 1)), tx = o.text || ((x, y, size, t, anchor) => `<text x="${x}" y="${y}" font-size="${f2d(size)}" font-family="${esc(o.font || "sans-serif")}" fill="${ink}" fill-opacity=".8" text-anchor="${anchor}" dominant-baseline="middle">${esc(t)}</text>`);
+  if (o.numbers || o.wedgeLabels) { const fs = o.numSize || R * 0.16, labs = o.wedgeLabels || ts.map((_, j) => statLetter(j)), tx = o.text || ((x, y, size, t, anchor) => `<text x="${x}" y="${y}" font-size="${f2d(size)}" font-family="${esc(o.font || "sans-serif")}" fill="${ink}" fill-opacity=".8" text-anchor="${anchor}" dominant-baseline="middle">${esc(t)}</text>`);
     for (let j = 0; j < n; j++) { const am = a0(j) + U / 2, c = Math.cos(am), anchor = c > 0.3 ? "start" : c < -0.3 ? "end" : "middle", [x, y] = P(R + fs * (anchor === "middle" ? 0.8 : 0.5), am); h += tx(x, y, fs, labs[j], anchor); } }
   if (o.label) { const fs = o.labelSize || R * 0.22; h += `<text x="${f2d(cx)}" y="${f2d(cy + R + (o.numbers || o.wedgeLabels ? (o.numSize || R * 0.16) * 1.6 : 0) + fs * 1.1)}" font-size="${f2d(fs)}" font-family="${esc(o.font || "sans-serif")}" font-weight="600" fill="${ink}" text-anchor="middle">${esc(o.label)}</text>`; }
   return h; }
@@ -278,7 +280,7 @@ async function targetSVG() { if (!BATCH.tas) BATCH.tas = await q(sb.rpc("ta_outl
   // key: a small target with the wedge numbers, beside the list of statistics (and their units)
   if (TG.key !== false) { y += 14; const kr = Math.max(28, lf * 2.6), kx = 16 + kr + lf * 1.5, ky = y + kr + lf * 1.2;
     h += miniTarget(kx, ky, kr, T.axes.map(() => 0.66), "#9aa5ad", { numbers: true, numSize: lf * 0.9, font: ff, ink, bg: MSTYLE.bg, bands: TG.bands });
-    let ly = y + lf * 0.8; T.axes.forEach((a, j) => { ly += lf * 1.35; h += `<text x="${kx + kr + lf * 2.5}" y="${ly}" font-family="${esc(ff)}" font-size="${lf}" fill="${ink}"><tspan font-weight="600">${j + 1}</tspan>  ${esc(axisName(a))}${TG.units !== false && axisUnit(a) ? ` <tspan fill-opacity=".7">(${esc(axisUnit(a))})</tspan>` : ""}</text>`; });
+    let ly = y + lf * 0.8; T.axes.forEach((a, j) => { ly += lf * 1.35; h += `<text x="${kx + kr + lf * 2.5}" y="${ly}" font-family="${esc(ff)}" font-size="${lf}" fill="${ink}"><tspan font-weight="600">${statLetter(j)}</tspan>  ${esc(axisName(a))}${TG.units !== false && axisUnit(a) ? ` <tspan fill-opacity=".7">(${esc(axisUnit(a))})</tspan>` : ""}</text>`; });
     if (TG.ringLabels !== false) { ly += lf * 1.35; h += `<text x="${kx + kr + lf * 2.5}" y="${ly}" font-family="${esc(ff)}" font-size="${lf * 0.85}" fill="${ink}" fill-opacity=".65">Bands: low, mid, high thirds of the range among the areas shown${TG.scale && TG.scale !== "map" ? ` (${TG.scale})` : ""}.</text>`; }
     y = Math.max(ky + kr + lf * 1.5, ly + lf); }
   const wl = +tgVal("wedgeSize", 0) || tf * 0.75, wname = tgVal("wedgeLabel", "id") === "name" ? Math.max(...T.axes.map((a) => axisName(a).length)) * wl * 0.55 : wl, lab = tf, cellW = 2 * MR + Math.max(24, wname * 2 + wl), cellH0 = 2 * MR + wl * 2.4 + lab * 1.4, cellH = cellH0 + tf * 0.8, cols = Math.max(1, Math.floor((W - 32) / cellW)), x0 = (W - Math.min(cols, T.cells.length) * cellW) / 2;
@@ -482,7 +484,7 @@ function tgPanelHTML() {
       <div><b class="small">Mini targets</b>
         ${sel("colour", "Colour", [["area", "A colour per area (as the palette)"], ["single", "One colour"]], "area")}${tgVal("colour", "area") === "single" ? `<label class="small" style="display:inline-flex;gap:4px;align-items:center">colour <input type="color" data-tg="single" value="${esc(tgVal("single", "#5f7480"))}"></label>` : ""}
         <div>${num("miniR", "Radius in the file (px)", 'min="30" max="300" step="5"', 70)}${num("mapR", "Size on the map × square", 'min="0.1" max="3" step="0.05"', 0.6)}</div>
-        ${sel("wedgeLabel", "Wedge labels", [["id", "Statistic number (as in the key and annotations)"], ["name", "Short name"]], "id")}
+        ${sel("wedgeLabel", "Wedge labels", [["id", "Statistic letter (as in the key and annotations)"], ["name", "Short name"]], "id")}
         <div>${num("wedgeSize", "Wedge label size in the file (px)", 'min="5" max="48"', Math.round((+MSTYLE.radarTextSize || 14) * 0.75))}${num("mapWedgeSize", "on the map × target", 'min="0.05" max="1" step="0.01"', 0.18)}</div>
         ${chk("mapWedges", "Wedge labels on the map")}
         <label class="small" style="display:block"><input type="checkbox" data-tg="onMap" ${tgOpt().onMap === true ? "checked" : ""}> Keep the mini targets on the map after closing this panel (they are then in the SVG export)</label>

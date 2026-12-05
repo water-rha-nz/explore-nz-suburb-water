@@ -70,6 +70,7 @@ with sync_playwright() as p:
         if st == "explore" and pg.query_selector("#datamap"):   # anonymous territory tiles
             pg.evaluate("document.querySelector('#datamap').scrollIntoView()"); pg.wait_for_timeout(300)
             js2 = lambda q: pg.evaluate(q)
+            errors.append("map view background territories (map view, study scope): " + str(js2("document.querySelectorAll('#mv-map svg > path').length")))
             for k in ("map", "territories"): js2(f"document.querySelector('#mv-legend [data-mvlayer={k}]').click()"); pg.wait_for_timeout(1200)
             el = pg.query_selector("#datamap"); el and el.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_carto_ta_suburbs.png"))
             errors.append("carto: layout " + js2("MAPV.layout") + ", rects " + str(js2("document.querySelectorAll('#mv-glyph rect').length")) + ", basemap paths " + str(js2("document.querySelectorAll('#mv-map svg > path').length")) + ", names " + str(js2("[...document.querySelectorAll('#mv-map title,#mv-map text')].some(t => /Taup|Tauranga|Acacia/.test(t.textContent))")))
@@ -171,8 +172,8 @@ with sync_playwright() as p:
             g = pg.query_selector('#mv-tg [data-mvdrag^="tg|"]'); bb = g and g.bounding_box()
             if bb: pg.mouse.move(bb["x"] + bb["width"] / 2, bb["y"] + bb["height"] / 2); pg.mouse.down(); pg.mouse.move(bb["x"] + bb["width"] / 2 + 40, bb["y"] + bb["height"] / 2 + 20, steps=6); pg.mouse.up(); pg.wait_for_timeout(1200)
             js2("(() => { MSTYLE.annot = ['owner', 'income']; store.set('map-style', JSON.stringify(MSTYLE)); restyle(); })()"); pg.wait_for_timeout(1500)
-            errors.append("annotation id order: " + str(js2("(() => { const g = [...document.querySelectorAll('#mv-glyph text')].map(t => t.textContent).filter(t => /^\\[\\d+\\]/.test(t)); return g.slice(0, 4).map(t => t.match(/^\\[(\\d+)\\]/)[1]).join(','); })()")) + ", target order " + str(js2("radarStats().map(f => f[0]).join(',')")))
-            errors.append("wedge labels: map " + str(js2("[...document.querySelectorAll('#mv-tg text')].map(t => t.textContent).slice(0, 6).join(',')")) + "; annotation ids " + str(js2("[...document.querySelectorAll('#mv-glyph text')].map(t => t.textContent).filter(t => /^\\[\\d\\]/.test(t)).slice(0, 2).join(' | ')")))
+            errors.append("annotation id order: " + str(js2("(() => { const g = [...document.querySelectorAll('#mv-glyph text')].map(t => t.textContent).filter(t => /^\\[[A-Z]+\\]/.test(t)); return g.slice(0, 4).map(t => t.match(/^\\[([A-Z]+)\\]/)[1]).join(','); })()")) + ", target order " + str(js2("radarStats().map(f => f[0]).join(',')")))
+            errors.append("wedge labels: map " + str(js2("[...document.querySelectorAll('#mv-tg text')].map(t => t.textContent).slice(0, 6).join(',')")) + "; annotation ids " + str(js2("[...document.querySelectorAll('#mv-glyph text')].map(t => t.textContent).filter(t => /^\\[[A-Z]+\\]/.test(t)).slice(0, 2).join(' | ')")))
             js2("(() => { const x = document.querySelector('#tg-panel [data-tg=wedgeLabel]'); x.value = 'name'; x.dispatchEvent(new Event('change', {bubbles: true})); })()"); pg.wait_for_timeout(1500)
             errors.append("wedge names in file: " + str(js2("/Owner-occupied/.test(document.querySelector('#tg-prev svg').innerHTML)")) + ", on map " + str(js2("[...document.querySelectorAll('#mv-tg text')].map(t => t.textContent).slice(0, 3).join(',')")))
             el = pg.query_selector("#datamap"); el and el.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_target_labels.png"))
