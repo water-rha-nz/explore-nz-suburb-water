@@ -1,6 +1,6 @@
 """UI review harness: serves the built app (app/index.html) with a fake Supabase client and demo data, then screenshots every
 tab. Usage: python tests/ui/harness.py OUTDIR [--study] [--width 1440]. Needs Python Playwright with Chromium installed."""
-import csv, re, http.server, json, os, socketserver, sys, threading
+import json, csv, re, http.server, json, os, socketserver, sys, threading
 from playwright.sync_api import sync_playwright
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = sys.argv[1]; STUDY = "--study" in sys.argv; STUDY_TA = sys.argv[sys.argv.index("--study-ta") + 1].split(",") if "--study-ta" in sys.argv else None; W = int(sys.argv[sys.argv.index("--width") + 1]) if "--width" in sys.argv else 1440
@@ -65,6 +65,7 @@ with sync_playwright() as p:
             errors.append(f"region order: {before} -> {after}")
         if st == "explore" and pg.query_selector("#ex-meters"):
             el = pg.query_selector("#ex-meters-body"); el and el.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_meters.png"))
+            errors.append("latex table: " + json.dumps(pg.evaluate("(() => { const b = document.querySelector('[data-dt-latex]'); if (!b) return null; const k = b.dataset.dtLatex, x = dtCopyCols(k); return dtLatex(k, x.v, x.cc).split('\\n').slice(0, 8).join(' ⏎ ').slice(0, 600); })()")))
             errors.append("meters rows: " + str(pg.evaluate("document.querySelectorAll('[data-dt=meters] tbody tr').length")) + ", editable " + str(pg.evaluate("document.querySelectorAll('[data-mdedit]').length")))
         if st == "explore" and pg.query_selector("#datamap"):   # anonymous territory tiles
             pg.evaluate("document.querySelector('#datamap').scrollIntoView()"); pg.wait_for_timeout(300)
@@ -97,6 +98,9 @@ with sync_playwright() as p:
             js2("document.querySelector('#mv-legend [data-mvlvtoggle=edge]').click()"); pg.wait_for_timeout(1200)
             errors.append("after removing size, clearing wsa, hiding edge: " + lv() + ", stroked suburb rects " + str(js2("[...document.querySelectorAll('#mv-glyph rect')].filter(r => r.getAttribute('stroke') && r.getAttribute('stroke') !== 'none' && r.getAttribute('fill') !== 'none').length")))
             el = pg.query_selector("#datamap"); el and el.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_levels_hidden.png"))
+            js2("(() => { const x = document.querySelector('#mv-legend [data-mvscheme=fill]'); x.value = 'purples'; x.dispatchEvent(new Event('change', {bubbles: true})); })()"); pg.wait_for_timeout(1200)
+            errors.append("scheme: fill " + str(js2("RAMP[4]")) + ", edge " + str(js2("ORANGE[4]")) + ", purple suburbs " + str(js2("[...document.querySelectorAll('#mv-glyph rect')].filter(r => /^(#(54|75|9e|bc|ef)|rgb\\((84|117|158|188|239))/.test(r.getAttribute('fill') || '')).length")))
+            js2("(() => { const x = document.querySelector('#mv-legend [data-mvscheme=fill]'); x.value = 'blues'; x.dispatchEvent(new Event('change', {bubbles: true})); })()"); pg.wait_for_timeout(800)
             js2("document.querySelector('#mv-legend [data-mvlvpick=wsa]').click()"); pg.wait_for_timeout(600)
             errors.append("picker chips in wsa: " + str(js2("document.querySelectorAll('#mv-legend [data-mvlvset^=\"wsa|\"]').length")))
             js2("document.querySelector('#mv-legend').scrollTop = 0"); el = pg.query_selector("#mv-legend"); el and el.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_level_picker.png"))
@@ -144,7 +148,7 @@ with sync_playwright() as p:
             errors.append(f"export: description left out {'Sources:' not in txt}, title scaled {'scale(' in txt and 'Test export' in txt}; preview on map: {js2('document.querySelectorAll(\'#ms-decor text\').length')} texts; description under map: {str(js2('(document.querySelector(\'#mv-foot\') || {}).value || \'\''))[:80]}")
             with pg.expect_download() as dl: js2("document.querySelector('#ms-panel [data-msradar]').click()")
             path = os.path.join(OUT, "radars.svg"); dl.value.save_as(path); txt = open(path).read()
-            errors.append(f"radar export: {len(txt)} bytes, radars {txt.count('fill-opacity=\".85\"')}, vars left {'var(--' in txt}")
+            errors.append(f"radar export: {len(txt)} bytes, lines {txt.count('stroke-linejoin=\"round\"')}, vars left {'var(--' in txt}")
             js2("document.querySelector('#ms-panel [data-msreset]').click(); document.querySelector('#ms-panel [data-msclose]').click()"); pg.wait_for_timeout(800)
             js2("document.querySelector('#mv-legend [data-mvtascale=linear]').click(); BATCH.tas = window._tasKeep"); pg.wait_for_timeout(800)
             js2("document.querySelector('#mv-legend [data-mvlayer=map]').click()"); pg.wait_for_timeout(1500)
