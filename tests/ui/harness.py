@@ -68,7 +68,13 @@ with sync_playwright() as p:
                 pg.evaluate("document.querySelector('#mv-legend [data-mvlayout=territory]').click()"); pg.wait_for_timeout(1500)
                 el = pg.query_selector("#datamap"); el and el.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_territory_tiles.png"))
                 errors.append("territory tiles: " + str(pg.evaluate("document.querySelectorAll('#mv-glyph rect').length")) + " tiles; paths " + str(pg.evaluate("document.querySelectorAll('#mv-map svg > path').length")) + "; names in map " + str(pg.evaluate("[...document.querySelectorAll('#mv-map title,#mv-map text')].some(t => /Taup|Tauranga/.test(t.textContent))")))
+                pg.evaluate("document.querySelector('#mv-legend [data-mvscope=all]').click()"); pg.wait_for_timeout(1500)
+                pg.evaluate("document.querySelector('#mv-legend [data-mvfill=c_fixed]') && document.querySelector('#mv-legend [data-mvfill=c_fixed]').click()"); pg.wait_for_timeout(1200)
+                el = pg.query_selector("#datamap"); el and el.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_territory_all_charges.png"))
+                errors.append("territory tiles (all, fixed charge): " + str(pg.evaluate("document.querySelectorAll('#mv-glyph rect').length")))
+                pg.evaluate("document.querySelector('#mv-legend [data-mvscope=study]').click()"); pg.wait_for_timeout(800)
                 pg.evaluate("document.querySelector('#mv-legend [data-mvlayout=geo]').click()"); pg.wait_for_timeout(1500)
+                el = pg.query_selector("#datamap"); el and el.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_map_legend.png"))
         if st == "explore" and pg.query_selector("#datamap"):   # one suburb selection: data map click, Ctrl+click, Region detail tab, table
             js = lambda q: pg.evaluate(q)
             pg.wait_for_timeout(1500)

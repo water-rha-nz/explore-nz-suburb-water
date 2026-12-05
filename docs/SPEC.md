@@ -1075,7 +1075,14 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
 - **Access:** viewers can read the table. Admins edit any field with `edit_meter_deployment(id, field, value)`, which records the edit in `sources` with grade `manual`, who made it and when.
 - **Explore → Smart meters** (between Summary tables and Sources) is a sortable, filterable, copyable table. A green dot links each value to its source, and ✎ marks admin edits. Admins click a value to edit it.
 
-## 64. Data map: anonymous territory tiles
+## 64. Data map: layouts, territories, information tabs, water services
 
-- **Layout:** *Territory tiles (anonymous)* sits beside *Geographic* and *Equal-area tiles*. It draws one equal tile per territory of the study, coloured by the statistic shown: the mean over the territory's residential suburbs, weighted by residential sections.
-- **Nothing identifies a territory.** There is no basemap and no outlines, names or suburb counts. Pools, labels, suburb selection and Region detail are off. Tiles are arranged by value, not by place, and named by rank (T1 = highest). Tooltips give only the rank, the value and the statistic.
+- **Layouts** (each button says what it shows):
+  - **Map**: suburbs on the map, with GIS outlines and places.
+  - **Suburb tiles**: no map. One square per suburb, sized by the chosen statistic; no territory outlines are drawn.
+  - **Territory tiles**: no map and nothing identifiable. One anonymous square per territory, with area proportional to its water service (residential sections, or water connections from meter data, or equal). Tiles are ordered by value and named by rank (T1 = highest). Names, outlines, pools, labels, suburb selection and Region detail are all off.
+- **Territories:** *This study's* or *All*. On the map this filters the territory outlines; in territory tiles it sets which territories get a tile. Territories without loaded suburbs have no suburb statistics, but they do have water-service values.
+- **Information tabs**, added additively: Census, Property (LINZ), Imagery, Climate and Water services. Only the statistics of the selected tabs are listed.
+- **Water services**, at territory level (each suburb takes its territory's value):
+  - smart meter coverage %, meters installed and smart metering (1 = yes), from grade A meter deployment values;
+  - the current residential fixed charge ($/yr), volumetric charge ($/m³) and charged by volume (1 = yes), drinking water only.
