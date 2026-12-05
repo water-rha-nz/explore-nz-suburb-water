@@ -167,7 +167,7 @@ document.addEventListener("change", (e) => { const t = e.target; if (!t || !t.da
   if (t.checked) a.push(k); MSTYLE.annot = a; msSave(); });
 // ---- description under the map (and at the foot of the export): where the figures come from. Automatic from the statistics
 // shown (levels, annotations, radar wedges), or written by hand (MSTYLE.footnote); "Automatic" goes back to the generated text.
-const SRC_EXTRA = { meters: "smart meter deployments from council and tender documents (only values a document states)", rates: "current residential water charges from council and water provider charging schedules" };
+const SRC_EXTRA = { meters: "council and water provider documents on smart meter deployments", rates: "council and water provider charging documents for residential water charges" };
 function statsInUse(radar) { if (radar) return MAPV.axes.map(fillOf).filter((x) => x[3]); const ks = new Set([MAPV.fill, MAPV.fill2, MAPV.fill3, MAPV.layout === "carto" ? MAPV.taSize : null].filter(Boolean));
   for (const k of (Array.isArray(MSTYLE.annot) ? MSTYLE.annot : [])) ks.add(k);
   if (MAPV.layout !== "carto" && MAPV.glyph === "radar") for (const k of MAPV.axes) ks.add(k);
@@ -184,7 +184,7 @@ function autoFootnote(radar) {
   if (radar) parts.push("Each wedge's reach is 20% plus 80% of the suburb's position among the suburbs shown for that statistic (rank or value, as set on the map).");
   if (keys.has("meters") || keys.has("rates")) parts.push("Water service figures are territory-level and apply to every suburb in the territory.");
   const per = periodsNote(radar, stats, keys); if (per) parts.push(per);
-  parts.push(`Stats NZ, LINZ and Open-Meteo data are used under CC BY 4.0. Prepared ${new Date().toISOString().slice(0, 10)} with NZ Suburb Water Profiles.`);
+  parts.push(`Stats NZ, LINZ and Open-Meteo data are used under CC BY 4.0. Full references, including each council's and provider's documents: ${BIB_URL}. Prepared ${new Date().toISOString().slice(0, 10)} with NZ Suburb Water Profiles.`);
   return parts.join(" "); }
 const footnote = () => (MSTYLE.footnote || "").trim() || autoFootnote();
 function footHTML() { const auto = !(MSTYLE.footnote || "").trim();
