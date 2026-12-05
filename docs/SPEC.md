@@ -1382,3 +1382,8 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
 
 - **Spectrum fill:** with *Legend colours*, a wedge whose statistic has a colour ramp (its map level's, or a scheme chosen in the target panel) is filled with that whole ramp as a radial gradient. The gradient runs from the centre (lowest) to the rim (highest). Each wedge is cut at its value, so a short wedge shows the low end and a full one the whole spectrum, which links wedges of different lengths to the same scale.
 - **Setting:** *Fill wedges with their spectrum (centre to rim)* (on by default). When off, wedges are a single legend colour.
+
+## 91. Target scales from 0; scales for statistics not on the map
+
+- **From 0:** the target's linear and log scales start at 0 (*Scales start at 0*, on by default), so wedge length is in proportion to the value. Statistics with negative values keep their lowest value as the start. Rank is unchanged.
+- **Statistics not on the map:** each of the target's statistics not on a map colour level has a scale (as set, rank, linear or log) next to its colour scheme. Statistics on map levels follow the scale set in the Display panel, unless the panel's overall *Scale* overrides it.
