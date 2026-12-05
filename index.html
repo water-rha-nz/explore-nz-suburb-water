@@ -6688,7 +6688,8 @@ function targetData() { const TG = tgOpt(), AREA_COL = TG_PALETTES[TG.palette] |
   // colour level), as the annotation squares
   const legendCol = (f, v) => { if (v == null || !finite(v)) return null;
     if (lvOn("fill") && LV("fill").get() === f[0]) return colourOf(v, scaleFor(f)); if (lvOn("edge") && LV("edge").get() === f[0]) return col2(v); if (lvOn("wsa") && LV("wsa").get() === f[0]) return col3(v); return null; };
-  const wcols = (TG.colour || "legend") === "legend" ? cells.map((c, i) => axes.map((a, j) => legendCol(a, vals[i][j]))) : cells.map(() => null);
+  const own = (a, t) => { const k = (TG.schemes || {})[a[0]]; const st = k && SCHEMES[k] && SCHEMES[k][1]; return st && t != null ? interp(st, t) : null; };
+  const wcols = (TG.colour || "legend") === "legend" ? cells.map((c, i) => axes.map((a, j) => legendCol(a, vals[i][j]) || own(a, ts[i][j]))) : cells.map(() => null);
   return { TG, axes, cells, vals, ts, wcols, col: (i) => TG.colour === "single" ? (TG.single || "#5f7480") : AREA_COL[i % AREA_COL.length] }; }
 // the wedge label: the statistic's number (its id in the key and in annotations) or its short name
 // statistic ids are letters (A, B, C …), so they don't clash with the water service areas' numbers (T1, T2 …)
@@ -6734,7 +6735,10 @@ async function targetSVG() { if (!BATCH.tas) BATCH.tas = await q(sb.rpc("ta_outl
   // key: a small target with the wedge numbers, beside the list of statistics (and their units)
   if (TG.key !== false) { y += 14; const kr = Math.max(28, lf * 2.6), kx = 16 + kr + lf * 1.5, ky = y + kr + lf * 1.2;
     h += miniTarget(kx, ky, kr, T.axes.map(() => 0.66), "#9aa5ad", { numbers: true, numSize: lf * 0.9, font: ff, ink, bg: MSTYLE.bg, bands: TG.bands });
-    let ly = y + lf * 0.8; T.axes.forEach((a, j) => { ly += lf * 1.35; h += `<text x="${kx + kr + lf * 2.5}" y="${ly}" font-family="${esc(ff)}" font-size="${lf}" fill="${ink}"><tspan font-weight="600">${statLetter(j)}</tspan>  ${esc(axisName(a))}${TG.units !== false && axisUnit(a) ? ` <tspan fill-opacity=".7">(${esc(axisUnit(a))})</tspan>` : ""}</text>`; });
+    const rampOf = (a) => { for (const [id, st] of [["fill", RAMP], ["edge", ORANGE], ["wsa", GREEN]]) if (lvOn(id) && LV(id).get() === a[0]) return a[5] && id === "fill" ? DIV : st; const k = (TG.schemes || {})[a[0]]; return k && SCHEMES[k] && SCHEMES[k][1]; };
+    let ly = y + lf * 0.8; T.axes.forEach((a, j) => { ly += lf * 1.35; const rp = (TG.colour || "legend") === "legend" ? rampOf(a) : null, sx = kx + kr + lf * 2.5;
+      if (rp) h += `<defs><linearGradient id="tgk${j}">${rp.map((c, q) => `<stop offset="${q / (rp.length - 1)}" stop-color="${c}"/>`).join("")}</linearGradient></defs><rect x="${sx - lf * 2.1}" y="${ly - lf * 0.75}" width="${lf * 1.7}" height="${lf * 0.8}" fill="url(#tgk${j})" stroke="${ink}" stroke-opacity=".3" stroke-width="0.6"/>`;
+      h += `<text x="${sx}" y="${ly}" font-family="${esc(ff)}" font-size="${lf}" fill="${ink}"><tspan font-weight="600">${statLetter(j)}</tspan>  ${esc(axisName(a))}${TG.units !== false && axisUnit(a) ? ` <tspan fill-opacity=".7">(${esc(axisUnit(a))})</tspan>` : ""}</text>`; });
     if (TG.ringLabels !== false) { ly += lf * 1.35; h += `<text x="${kx + kr + lf * 2.5}" y="${ly}" font-family="${esc(ff)}" font-size="${lf * 0.85}" fill="${ink}" fill-opacity=".65">Bands: low, mid, high thirds of the range among the areas shown${TG.scale && TG.scale !== "map" ? ` (${TG.scale})` : ""}.</text>`; }
     y = Math.max(ky + kr + lf * 1.5, ly + lf); }
   const wl = +tgVal("wedgeSize", 0) || tf * 0.75, wname = tgVal("wedgeLabel", "id") === "name" ? Math.max(...T.axes.map((a) => axisName(a).length)) * wl * 0.55 : wl, lab = tf, cellW = 2 * MR + Math.max(24, wname * 2 + wl), cellH0 = 2 * MR + wl * 2.4 + lab * 1.4, cellH = cellH0 + tf * 0.8, cols = Math.max(1, Math.floor((W - 32) / cellW)), x0 = (W - Math.min(cols, T.cells.length) * cellW) / 2;
@@ -6928,6 +6932,10 @@ function tgPanelHTML() {
       <div><b class="small">Statistics</b> <span class="small muted">${chosen.length ? `${chosen.length} chosen` : "following the map's levels and annotations"}</span>
         <div style="max-height:150px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:3px 6px">${[...MAPV.cats].map((g) => { const items = FILLS.filter((x) => x[3] && FILL_GROUP(x) === g); return items.length ? `<div class="muted small" style="margin-top:3px">${esc(g)}</div>${items.map((x) => `<label class="small" style="display:block"><input type="checkbox" data-tgstat="${x[0]}" ${(chosen.length ? chosen.includes(x[0]) : map.includes(x[0])) ? "checked" : ""}> ${esc(x[1])}</label>`).join("")}` : ""; }).join("")}</div>
         ${chosen.length ? '<button class="btn" type="button" data-tgstatsmap style="padding:0 6px;margin-top:3px;font-size:12px">Follow the map again</button>' : ""}</div>
+      ${tgVal("colour", "legend") === "legend" ? `<div><b class="small">Colour schemes of the other statistics</b> <span class="small muted">(not on a map colour level)</span>
+        ${(() => { let ax = []; try { ax = Array.isArray(T.stats) && T.stats.length ? T.stats.map(statOf).filter(Boolean) : radarStats(); } catch (_) {}
+          const free = ax.filter((a) => !["fill", "edge", "wsa"].some((id) => lvOn(id) && LV(id).get() === a[0]));
+          return free.length ? free.map((a) => `<label class="small" style="display:flex;gap:6px;align-items:center;margin:2px 0"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(statLetter(ax.indexOf(a)))} · ${esc(axisName(a))}</span><select data-tgscheme="${a[0]}"><option value="">Area colour</option>${Object.entries(SCHEMES).filter(([k]) => k !== "custom").map(([k, [l]]) => `<option value="${k}" ${(T.schemes || {})[a[0]] === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>`).join("") : '<span class="small muted">All the target\'s statistics are on map colour levels.</span>'; })()}</div>` : ""}
       <div><b class="small">Water service areas</b> <span class="small muted">${areas.length ? `${areas.length} chosen` : "all shown"}</span>
         <div style="max-height:110px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:3px 6px;display:flex;flex-wrap:wrap;gap:2px 10px">${cells.map((c) => `<label class="small"><input type="checkbox" data-tgarea="${esc(c.code)}" ${!areas.length || areas.includes(c.code) ? "checked" : ""}> ${esc(taName(c.rank))}</label>`).join("") || '<span class="small muted">No-map view only</span>'}</div></div>
       <div><b class="small">Scale and shading</b>
@@ -6956,6 +6964,7 @@ const tgMapRedraw = () => { const svg = $("#mv-map svg"); if (svg && BATCH.view 
 for (const ev of ["input", "change"]) document.addEventListener(ev, (e) => { const t = e.target; if (!t || !t.closest || !t.closest("#tg-panel") || !t.dataset) return; const T = tgOpt();
   if (t.dataset.tg) { const k = t.dataset.tg; T[k] = t.type === "checkbox" ? t.checked : t.type === "number" ? (t.value === "" ? "" : +t.value) : t.value; return tgSave(ev === "change" && (k === "colour" || k === "wedgeLabel")); }
   if (t.dataset.tgms) { const k = t.dataset.tgms; MSTYLE[k] = t.type === "checkbox" ? t.checked : (t.value === "" ? "" : +t.value); return tgSave(false); }
+  if (ev === "change" && t.dataset.tgscheme) { T.schemes = T.schemes || {}; if (t.value) T.schemes[t.dataset.tgscheme] = t.value; else delete T.schemes[t.dataset.tgscheme]; return tgSave(false); }
   if (ev === "change" && t.dataset.tgstat) { const all = [...document.querySelectorAll("#tg-panel [data-tgstat]")].filter((x) => x.checked).map((x) => x.dataset.tgstat); T.stats = all; return tgSave(true); }
   if (ev === "change" && t.dataset.tgarea) { const box = [...document.querySelectorAll("#tg-panel [data-tgarea]")], on = box.filter((x) => x.checked).map((x) => x.dataset.tgarea); T.areas = on.length === box.length ? [] : on; return tgSave(true); } });
 document.addEventListener("click", (e) => { const t = e.target; if (!t || !t.closest) return;
