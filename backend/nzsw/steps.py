@@ -112,23 +112,9 @@ def _ade_csv(client, df, codes):
     return t.rename(columns={"CEN23_YEAR_001": "year", geo: "sa2"})
 
 
-def census(con, client, region, log):
-    codes = [r[0] for r in con.execute("select distinct sa2_code from sections where region_id=%s and sa2_code is not null order by 1", (region,))]
-    if not codes:
-        return "no SA2s for region"
-    # reuse: census values already stored for an SA2 (fetched by anyone) are not requested again
-    have = {r[0] for r in con.execute("select distinct sa2_code from census_metrics where sa2_code = any(%s)", (codes,))}
-    need = [c for c in codes if c not in have]
-    # large regions: at most max_sa2_per_run new SA2s per run; the step continues in the next run
-    cap, rest = L.RUN_CAPS["max_sa2_per_run"], 0
-    if len(need) > cap:
-        rest = len(need) - cap; need = need[:cap]
-    log(f"census: {len(have)} SA2(s) reused, {len(need)} to fetch{f' ({rest} more in later runs)' if rest else ''}")
-    if not need:
-        _apportion(con, region)
-        return f"all {len(codes)} SA2s reused from stored census data (0 requests); suburb census rebuilt"
-    codes = need
-    log(f"census: fetching dwellings for {len(codes)} SA2(s)")
+def census_frame(client, codes, log=print):
+    """Census measures for geography codes (SA2s, or territorial authorities: 3-digit codes) from Stats NZ ADE: one row per
+    code (column "sa2") and census year."""
     h = pd.concat([_ade_csv(client, "CEN23_HOU_020", codes[i:i + 150]) for i in range(0, len(codes), 150)])
     if hasattr(log, "progress"): log.progress(1 / 3, "census: dwellings done; fetching household composition")
     f = pd.concat([_ade_csv(client, "CEN23_FHH_038", codes[i:i + 150]) for i in range(0, len(codes), 150)])
@@ -153,6 +139,27 @@ def census(con, client, region, log):
     out["hh_size_mean"] = g.nv / g.v.replace(0, np.nan)
     out["income_median"] = idx(inc, CEN23_HOD_002="99", CEN23_TIH_001="Median", CEN23_THD_001="9999")
     out = out.reset_index()
+    return out
+
+
+def census(con, client, region, log):
+    codes = [r[0] for r in con.execute("select distinct sa2_code from sections where region_id=%s and sa2_code is not null order by 1", (region,))]
+    if not codes:
+        return "no SA2s for region"
+    # reuse: census values already stored for an SA2 (fetched by anyone) are not requested again
+    have = {r[0] for r in con.execute("select distinct sa2_code from census_metrics where sa2_code = any(%s)", (codes,))}
+    need = [c for c in codes if c not in have]
+    # large regions: at most max_sa2_per_run new SA2s per run; the step continues in the next run
+    cap, rest = L.RUN_CAPS["max_sa2_per_run"], 0
+    if len(need) > cap:
+        rest = len(need) - cap; need = need[:cap]
+    log(f"census: {len(have)} SA2(s) reused, {len(need)} to fetch{f' ({rest} more in later runs)' if rest else ''}")
+    if not need:
+        _apportion(con, region)
+        return f"all {len(codes)} SA2s reused from stored census data (0 requests); suburb census rebuilt"
+    codes = need
+    log(f"census: fetching dwellings for {len(codes)} SA2(s)")
+    out = census_frame(client, codes, log)
     cols = [c for c in out.columns if c not in ("sa2", "year")]
     with con.cursor() as cur:
         for _, r in out.iterrows():
@@ -218,3 +225,16 @@ def publish(con, client, region, log):
 
 # imagery (pools, vegetation) and LINZ re-loads run from the pilot pipeline for now; see docs/SPEC.md 17 / backend/README.md
 STEPS = {"climate": climate, "census": census, "publish": publish}
+
+
+def census_ta(con, client, log=print):
+    """Census measures for every territorial authority (Stats NZ territory figures, not built from SA2s) into ta_census."""
+    codes = [r[0] for r in con.execute("select code from territorial_authorities where code ~ '^[0-9]{3}$' order by 1").fetchall()]
+    out = census_frame(client, codes, log)
+    cols = [c for c in out.columns if c not in ("sa2", "year")]
+    with con.cursor() as cur:
+        for _, r in out.iterrows():
+            vals = [None if pd.isna(r[c]) else float(r[c]) for c in cols]
+            cur.execute(f"""insert into ta_census (ta_code, year, {','.join(cols)}) values (%s,%s,{','.join(['%s'] * len(cols))})
+                            on conflict (ta_code, year) do update set {','.join(f'{c}=excluded.{c}' for c in cols)}, fetched_at = now()""", (r.sa2, int(r.year), *vals))
+    return f"{out.sa2.nunique()} territories, {len(out)} territory-year rows"
