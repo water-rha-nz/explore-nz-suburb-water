@@ -1377,3 +1377,8 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
 - **Picking a scheme:** with *Legend colours*, the target panel lists the target's statistics that aren't on a map colour level, each with a colour scheme (Area colour, Blues, Oranges, Greens, Purples, Reds, Greys, Viridis, Magma).
 - **How it colours:** with a scheme set, that statistic's wedges are coloured by the value's position among the areas shown (the target's scale for it).
 - **Key:** each statistic with a colour (a map level's ramp, or its own scheme) has a small swatch of the ramp beside its letter.
+
+## 90. Wedges show their spectrum
+
+- **Spectrum fill:** with *Legend colours*, a wedge whose statistic has a colour ramp (its map level's, or a scheme chosen in the target panel) is filled with that whole ramp as a radial gradient. The gradient runs from the centre (lowest) to the rim (highest). Each wedge is cut at its value, so a short wedge shows the low end and a full one the whole spectrum, which links wedges of different lengths to the same scale.
+- **Setting:** *Fill wedges with their spectrum (centre to rim)* (on by default). When off, wedges are a single legend colour.

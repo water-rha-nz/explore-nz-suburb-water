@@ -244,7 +244,11 @@ function targetData() { const TG = tgOpt(), AREA_COL = TG_PALETTES[TG.palette] |
     if (lvOn("fill") && LV("fill").get() === f[0]) return colourOf(v, scaleFor(f)); if (lvOn("edge") && LV("edge").get() === f[0]) return col2(v); if (lvOn("wsa") && LV("wsa").get() === f[0]) return col3(v); return null; };
   const own = (a, t) => { const k = (TG.schemes || {})[a[0]]; const st = k && SCHEMES[k] && SCHEMES[k][1]; return st && t != null ? interp(st, t) : null; };
   const wcols = (TG.colour || "legend") === "legend" ? cells.map((c, i) => axes.map((a, j) => legendCol(a, vals[i][j]) || own(a, ts[i][j]))) : cells.map(() => null);
-  return { TG, axes, cells, vals, ts, wcols, col: (i) => TG.colour === "single" ? (TG.single || "#5f7480") : AREA_COL[i % AREA_COL.length] }; }
+  // each statistic's spectrum (its map level's ramp, else its own scheme): wedges are filled with it from the centre (lowest)
+  // to the rim (highest), so a short wedge shows the low end and a full one the whole spectrum
+  const rampFor = (a) => { for (const [id, st] of [["fill", RAMP], ["edge", ORANGE], ["wsa", GREEN]]) if (lvOn(id) && LV(id).get() === a[0]) return a[5] && id === "fill" ? DIV : st; const k = (TG.schemes || {})[a[0]]; return k && SCHEMES[k] && SCHEMES[k][1] || null; };
+  const wramps = (TG.colour || "legend") === "legend" && TG.gradient !== false ? axes.map(rampFor) : axes.map(() => null);
+  return { TG, axes, cells, vals, ts, wcols, wramps, col: (i) => TG.colour === "single" ? (TG.single || "#5f7480") : AREA_COL[i % AREA_COL.length] }; }
 // the wedge label: the statistic's number (its id in the key and in annotations) or its short name
 // statistic ids are letters (A, B, C …), so they don't clash with the water service areas' numbers (T1, T2 …)
 const statLetter = (j) => { let s = "", n = j; do { s = String.fromCharCode(65 + (n % 26)) + s; n = Math.floor(n / 26) - 1; } while (n >= 0); return s; };
@@ -256,6 +260,7 @@ const axisUnit = (a) => { const u = ((a[1].match(/\(([^)]*)\)\s*$/) || [])[1] ||
 // one mini target: a wedge per statistic (the first centred at 12 o'clock), banded in thirds, a pale hollow centre, each
 // wedge filled from the centre to the area's value (heavier arc at the value), faint chevrons outward, a dashed empty wedge
 // where there is no value, and the wedge numbers round the rim (sizes in the units given)
+let TG_GID = 0;
 function miniTarget(cx, cy, R, ts, col, o) { o = o || {}; const n = ts.length, U = 2 * Math.PI / n, f2d = (v) => +(+v).toFixed(2), P = (r, a) => [f2d(cx + Math.cos(a) * r), f2d(cy + Math.sin(a) * r)];
   const R0 = R * Math.max(0.05, Math.min(0.6, MSTYLE.radarHole === "" || MSTYLE.radarHole == null ? 0.3 : +MSTYLE.radarHole)), FOP = MSTYLE.radarFill === "" || MSTYLE.radarFill == null ? 0.35 : +MSTYLE.radarFill;
   const bands = o.bands == null || o.bands === "" ? 1 : +o.bands, ink = o.ink || "#333", bg = o.bg || "#fff", muted = "#8a8a8a", sw = o.sw || 1;
@@ -268,8 +273,12 @@ function miniTarget(cx, cy, R, ts, col, o) { o = o || {}; const n = ts.length, U
     const r = rr(t), [p1, q1] = P(r, b0), [p2, q2] = P(r, b1);
     // a wedge in its legend colour (the value's colour on the map) where it has one: drawn solid, outlined in ink so pale
     // colours stay visible; else in the area's colour at the fill opacity
-    const lc = o.wedgeCols && o.wedgeCols[j], wc = lc || col, edge = lc ? ink : col;
-    h += `<path d="${ann(R0, r, b0, b1)}" fill="${wc}" fill-opacity="${lc ? 1 : FOP}" stroke="${edge}" stroke-opacity="${lc ? 0.35 : 0.8}" stroke-width="${f2d(sw)}"/><path d="M${p1},${q1}A${f2d(r)},${f2d(r)} 0 0 1 ${p2},${q2}" fill="none" stroke="${lc ? ink : col}" stroke-opacity="${lc ? 0.7 : 1}" stroke-width="${f2d(2.4 * sw)}"/>`;
+    const lc = o.wedgeCols && o.wedgeCols[j], rp = o.wedgeRamps && o.wedgeRamps[j], edge = lc || rp ? ink : col; let wc = lc || col;
+    if (rp) { const gid = "tgr" + (++TG_GID), off = (u) => f2d(rr(u) / R);   // a radial gradient over the target: the spectrum from the band floor to the rim
+      h += `<defs><radialGradient id="${gid}" gradientUnits="userSpaceOnUse" cx="${f2d(cx)}" cy="${f2d(cy)}" r="${f2d(R)}"><stop offset="${off(0)}" stop-color="${rp[0]}"/>${rp.map((c, q) => `<stop offset="${off(q / (rp.length - 1))}" stop-color="${c}"/>`).join("")}</radialGradient></defs>`;
+      wc = `url(#${gid})`; }
+    const solid = !!(lc || rp);
+    h += `<path d="${ann(R0, r, b0, b1)}" fill="${wc}" fill-opacity="${solid ? 1 : FOP}" stroke="${edge}" stroke-opacity="${solid ? 0.35 : 0.8}" stroke-width="${f2d(sw)}"/><path d="M${p1},${q1}A${f2d(r)},${f2d(r)} 0 0 1 ${p2},${q2}" fill="none" stroke="${solid ? ink : col}" stroke-opacity="${solid ? 0.7 : 1}" stroke-width="${f2d(2.4 * sw)}"/>`;
     if (MSTYLE.radarChevrons !== false) for (let k = 1; k <= 2; k++) { const rc = R0 + (R - R0) * (0.15 + 0.7 * k / 3), sz = R * 0.07 * (0.7 + 0.5 * k / 2), da = Math.min((b1 - b0) * 0.3, sz * 0.9 / rc), [ax, ay] = P(rc - sz * 0.5, bm - da), [tx, ty] = P(rc + sz * 0.5, bm), [ex, ey] = P(rc - sz * 0.5, bm + da);
       h += `<path d="M${ax},${ay}L${tx},${ty}L${ex},${ey}" fill="none" stroke="${ink}" stroke-opacity="${f2d(0.4 * (0.2 + 0.8 * t))}" stroke-width="${f2d(1.2 * sw)}" stroke-linecap="round" stroke-linejoin="round"/>`; } });
   h += `<circle cx="${f2d(cx)}" cy="${f2d(cy)}" r="${f2d(R)}" fill="none" stroke="${ink}" stroke-opacity=".3" stroke-width="${f2d(sw)}"/><circle cx="${f2d(cx)}" cy="${f2d(cy)}" r="${f2d(R0)}" fill="#e9edf2" stroke="${ink}" stroke-opacity=".25" stroke-width="${f2d(sw)}"/>`;
@@ -297,7 +306,7 @@ async function targetSVG() { if (!BATCH.tas) BATCH.tas = await q(sb.rpc("ta_outl
     y = Math.max(ky + kr + lf * 1.5, ly + lf); }
   const wl = +tgVal("wedgeSize", 0) || tf * 0.75, wname = tgVal("wedgeLabel", "id") === "name" ? Math.max(...T.axes.map((a) => axisName(a).length)) * wl * 0.55 : wl, lab = tf, cellW = 2 * MR + Math.max(24, wname * 2 + wl), cellH0 = 2 * MR + wl * 2.4 + lab * 1.4, cellH = cellH0 + tf * 0.8, cols = Math.max(1, Math.floor((W - 32) / cellW)), x0 = (W - Math.min(cols, T.cells.length) * cellW) / 2;
   T.cells.forEach((c, i) => { const cx = x0 + (i % cols) * cellW + cellW / 2, cy = y + 12 + Math.floor(i / cols) * cellH + MR + tf * 1.2;
-    h += miniTarget(cx, cy, MR, T.ts[i], T.col(i), { wedgeCols: T.wcols[i], wedgeLabels: wedgeLabels(T.axes), numSize: +tgVal("wedgeSize", 0) || tf * 0.75, label: taName(c.rank), labelSize: lab, font: ff, ink, bg: MSTYLE.bg, bands: TG.bands }); });
+    h += miniTarget(cx, cy, MR, T.ts[i], T.col(i), { wedgeCols: T.wcols[i], wedgeRamps: T.wramps, wedgeLabels: wedgeLabels(T.axes), numSize: +tgVal("wedgeSize", 0) || tf * 0.75, label: taName(c.rank), labelSize: lab, font: ff, ink, bg: MSTYLE.bg, bands: TG.bands }); });
   const H = Math.round(y + 12 + Math.ceil(T.cells.length / cols) * cellH + 8);
   let out = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><rect x="0" y="0" width="${W}" height="${H}" fill="${MSTYLE.bg}"/>${h}</svg>`;
   const cs = getComputedStyle(document.documentElement); out = out.replace(/var\((--[a-z0-9-]+)\)/gi, (m, v) => cs.getPropertyValue(v).trim() || "#888888");
@@ -498,7 +507,7 @@ function tgPanelHTML() {
         <div>${num("radarFill", "Fill opacity", 'min="0" max="1" step="0.05"', 0.35, true)}${num("radarHole", "Centre size × radius", 'min="0.05" max="0.6" step="0.05"', 0.3, true)}${num("bands", "Band shading ×", 'min="0" max="3" step="0.1"', 1)}</div>
         <label class="small" style="display:block"><input type="checkbox" data-tgms="radarChevrons" ${MSTYLE.radarChevrons !== false ? "checked" : ""}> Chevrons (direction of higher values)</label></div>
       <div><b class="small">Mini targets</b>
-        ${sel("colour", "Colour", [["legend", "Legend colours (each wedge as its value on the map; others by area)"], ["area", "A colour per area (as the palette)"], ["single", "One colour"]], "legend")}${tgVal("colour", "legend") === "single" ? `<label class="small" style="display:inline-flex;gap:4px;align-items:center">colour <input type="color" data-tg="single" value="${esc(tgVal("single", "#5f7480"))}"></label>` : ""}
+        ${sel("colour", "Colour", [["legend", "Legend colours (each wedge as its value on the map; others by area)"], ["area", "A colour per area (as the palette)"], ["single", "One colour"]], "legend")}${tgVal("colour", "legend") === "legend" ? chk("gradient", "Fill wedges with their spectrum (centre to rim)") : ""}${tgVal("colour", "legend") === "single" ? `<label class="small" style="display:inline-flex;gap:4px;align-items:center">colour <input type="color" data-tg="single" value="${esc(tgVal("single", "#5f7480"))}"></label>` : ""}
         <div>${num("miniR", "Radius in the file (px)", 'min="30" max="300" step="5"', 70)}${num("mapR", "Size on the map × square", 'min="0.1" max="3" step="0.05"', 0.6)}</div>
         ${sel("wedgeLabel", "Wedge labels", [["id", "Statistic letter (as in the key and annotations)"], ["name", "Short name"]], "id")}
         <div>${num("wedgeSize", "Wedge label size in the file (px)", 'min="5" max="48"', Math.round((+MSTYLE.radarTextSize || 14) * 0.75))}${num("mapWedgeSize", "on the map × target", 'min="0.05" max="1" step="0.01"', 0.18)}</div>
@@ -535,6 +544,6 @@ function tgOnMap(svg) { if (!svg || !svg.isConnected) return; let g = svg.queryS
   if (!g) { g = document.createElementNS("http://www.w3.org/2000/svg", "g"); g.id = "mv-tg"; svg.appendChild(g); }
   const T = targetData(), C = carto(), med = C.cells.map((c) => c.s).sort((a, b) => a - b)[Math.floor(C.cells.length / 2)] || 1, R = med * (+tgVal("mapR", 0.6)), P = posGet().tg || {}, byCode = new Map(C.cells.map((c) => [c.code, c]));
   g.innerHTML = T.cells.map((c0, i) => { const c = byCode.get(c0.code); if (!c) return ""; const o = P[c.code] || [0, 0], cx = c.r[0] + c.r[2] + R * 1.25 + o[0], cy = c.r[1] + c.r[3] / 2 + o[1];
-    return `<g data-mvdrag="tg|${esc(c.code)}" style="cursor:move"><title>${esc(taName(c.rank))}</title><circle cx="${cx}" cy="${cy}" r="${R * 1.05}" fill="${MSTYLE.bg}" fill-opacity=".85"/>${miniTarget(cx, cy, R, T.ts[i], T.col(i), { wedgeCols: T.wcols[i], ink: MSTYLE.labelColour, bg: MSTYLE.bg, bands: T.TG.bands, sw: R * 0.012, wedgeLabels: tgVal("mapWedges", true) !== false ? wedgeLabels(T.axes) : null, numSize: R * (+tgVal("mapWedgeSize", 0.18)),
+    return `<g data-mvdrag="tg|${esc(c.code)}" style="cursor:move"><title>${esc(taName(c.rank))}</title><circle cx="${cx}" cy="${cy}" r="${R * 1.05}" fill="${MSTYLE.bg}" fill-opacity=".85"/>${miniTarget(cx, cy, R, T.ts[i], T.col(i), { wedgeCols: T.wcols[i], wedgeRamps: T.wramps, ink: MSTYLE.labelColour, bg: MSTYLE.bg, bands: T.TG.bands, sw: R * 0.012, wedgeLabels: tgVal("mapWedges", true) !== false ? wedgeLabels(T.axes) : null, numSize: R * (+tgVal("mapWedgeSize", 0.18)),
       text: (x, y, size, t, anchor) => svgText(x, y, size, t, `text-anchor="${anchor}" dominant-baseline="middle" paint-order="stroke" stroke="${MSTYLE.bg}" stroke-width="3"`, `fill:${MSTYLE.labelColour};font-family:${MSTYLE.labelFont}`) })}</g>`; }).join(""); }
 document.addEventListener("change", (e) => { const t = e.target; if (!t || !t.dataset || t.dataset.msonmap === undefined) return; tgOpt().onMap = t.checked; store.set("map-style", JSON.stringify(MSTYLE)); tgMapRedraw(); });
