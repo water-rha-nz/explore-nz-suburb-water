@@ -2940,8 +2940,7 @@ function legendHTML() {
     h += `<p class="muted" style="margin:6px 0 2px">A square per suburb, sized by its median section and divided into what that section is made of.${srcRef(["linz_parcels", "linz_buildings", "imagery"])}</p>
       <div style="display:flex;flex-wrap:wrap;gap:2px 10px">${MAKEUP.map(([l, c]) => `<span><i style="display:inline-block;width:12px;height:10px;background:${c};vertical-align:-1px"></i> ${l}</span>`).join("")}</div>`;
   }
-  if (MAPV.layout === "carto") h += `${hd("Territory area")}${[["sections", "Residential sections (water service size)"], ["connections", "Water connections (meter data)"], ["equal", "Equal"]].map(([k, l]) =>
-      `<label style="display:block"><input type="radio" name="mv-tasize" data-mvtasize="${k}" ${k === MAPV.taSize ? "checked" : ""}> ${l}</label>`).join("")}${hd("Area scale")}${seg("data-mvtascale", MAPV.taScale, [["linear", "Linear"], ["log", "Logarithmic"]])}<div id="mv-note" class="muted" style="margin-top:6px">${esc(MAPV.note)}</div>`;
+  if (MAPV.layout === "carto") h += `${hd("Area scale")}${seg("data-mvtascale", MAPV.taScale, [["linear", "Linear"], ["log", "Logarithmic"]])}<div id="mv-note" class="muted" style="margin-top:6px">${esc(MAPV.note)}</div>`;
   else h += `${hd(MAPV.layout === "tiles" ? "Tile size" : "Scale suburbs by (cartogram)")}${MAPV.layout === "tiles" ? infoBtn("size:tiles") + infoBox("size:tiles") : ""}
     ${SIZES.map(([k, l, , src]) => `<label style="display:block"><input type="radio" name="mv-size" data-mvsize="${k}" ${k === MAPV.sizeBy ? "checked" : ""}> ${k === "none" ? (MAPV.layout === "tiles" ? "Equal tiles" : "Real area") : "Area ∝ " + l.toLowerCase()}${src ? srcRef(src) : ""}${infoBtn("size:" + k)}</label>${infoBox("size:" + k)}`).join("")}
     ${hd("Symbols")}<p class="muted" style="margin:0 0 3px">Symbols that would overlap merge into one; hover to enlarge, click for the summary.</p>
@@ -6022,11 +6021,13 @@ function carto() {
   const perSa2 = loadedSa2 ? loadedSec / loadedSa2 : 400;
   const T = tas.map((t) => { const subs = subsBy.get(t.code) || [], sec = subs.reduce((a, x) => a + (+x.s.sections || 0), 0);
     const v = taValue(f, t.code, subs), v2 = f2() ? taValue(f2(), t.code, subs) : null, v3 = f3() ? taValue(f3(), t.code, subs) : null;
-    const w = MAPV.taSize === "equal" ? 1 : MAPV.taSize === "connections" ? ((taMeters(t.code) || {}).conn || (sec || (+t.sa2 || 1) * perSa2)) : (sec || (+t.sa2 || 1) * perSa2);
+    const sz = FILLS.find((x) => x[0] === MAPV.taSize && x[3]), szv = sz ? taValue(sz, t.code, subs) : null;
+    const w = sz ? (finite(szv) && szv > 0 ? szv : null) : MAPV.taSize === "equal" ? 1 : MAPV.taSize === "connections" ? ((taMeters(t.code) || {}).conn || (sec || (+t.sa2 || 1) * perSa2)) : (sec || (+t.sa2 || 1) * perSa2);
     const [x, y] = t.geom && t.geom.coordinates ? ctr(t.geom.coordinates) : [0, 0];
     // island from where the territory is (NZTM centre): north of Cook Strait, or the lower North Island east of it
     const isl = y > 5500000 || (x > 1720000 && y > 5350000 && x < 2100000) ? "N" : "S";
-    return { code: t.code, w: scaleW(w), x, y, v, v2, v3, subs, isl }; });
+    return { code: t.code, w: w == null ? null : scaleW(w), x, y, v, v2, v3, subs, isl }; });
+  { const pos = T.map((t) => t.w).filter((w) => w != null && w > 0), mn = pos.length ? Math.min(...pos) : 1; for (const t of T) if (t.w == null || !(t.w > 0)) t.w = mn; }   // no value: the smallest size
   // numbers: the study's territories in the order of Regions in this study, then the others by value
   const ord = taOrder(), rank = T.slice().sort((a, b) => { const ia = ord.indexOf(a.code), ib = ord.indexOf(b.code);
     if (ia >= 0 || ib >= 0) return (ia < 0 ? 1e6 : ia) - (ib < 0 ? 1e6 : ib); return (b.v == null) - (a.v == null) || (b.v ?? 0) - (a.v ?? 0); }); rank.forEach((t, i) => { t.rank = i + 1; });
@@ -6090,7 +6091,8 @@ function carto() {
   const xs = cells.flatMap((c) => [c.r[0], c.r[0] + c.r[2]]), ys = cells.flatMap((c) => [c.r[1], c.r[1] + c.r[3]]);
   const m = (Math.max(...xs) - Math.min(...xs)) * 0.08 || 1000, bbox = xs.length ? [Math.min(...xs) - m, Math.min(...ys) - 3 * m, Math.max(...xs) - Math.min(...xs) + 2 * m, Math.max(...ys) - Math.min(...ys) + 4 * m] : [0, 0, 1000, 1000];
   for (const c of cells) { const pad = Math.min(c.r[2], c.r[3]) * (f3() ? 0.1 : 0.04), ir = [c.r[0] + pad, c.r[1] + pad, c.r[2] - 2 * pad, c.r[3] - 2 * pad];
-    c.subcells = MAPV.layers.has("suburbs") ? geoTreemap(c.subs.map(({ s, g }) => { const [sx, sy] = centroid(s); return { w: scaleW(Math.max(1, +s.sections || 1)), x: sx, y: sy, s, g }; }), ir, []) : []; }
+    c.subcells = MAPV.layers.has("suburbs") ? geoTreemap(c.subs.map(({ s, g }) => { const [sx, sy] = centroid(s), sz = FILLS.find((x) => x[0] === MAPV.taSize && x[3]), v = sz ? sz[3](s) : null;
+      return { w: scaleW(sz ? (finite(v) && v > 0 ? v : 1e-6) : Math.max(1, +s.sections || 1)), x: sx, y: sy, s, g }; }), ir, []) : []; }
   return { cells, boxes, f, bbox };
 }
 { const f = drawDataMap; drawDataMap = async function () {
@@ -6162,13 +6164,41 @@ document.addEventListener("click", (e) => { const b = e.target && e.target.close
     const b2 = MAPV.fill2 && el.querySelector(`[data-mvfill="${MAPV.fill2}"]`); if (b2) { b2.style.boxShadow = "inset 3px 0 0 #e6550d"; b2.title = "Second statistic: colours boundaries (Ctrl+click to clear)"; }
     const b3 = MAPV.fill3 && el.querySelector(`[data-mvfill="${MAPV.fill3}"]`); if (b3) { b3.style.boxShadow = (b3 === b2 ? "inset 3px 0 0 #e6550d, " : "") + "inset 6px 0 0 #31a354"; b3.title = "Third statistic: colours water service areas (Ctrl+click to clear)"; }
     const f3x = f3(), html3 = f3x && f3x[3] ? `<div style="margin-top:4px"><div class="muted" style="font-size:11px">Water service areas coloured by${MAPV.layers.has("suburbs") ? " (around their suburbs)" : " (inner band)"}:</div>${spectrumHTML(scaleFor(f3x), GREEN, f3x[1], f3x[4])}<button type="button" class="btn" data-mvfill3clear style="padding:0 6px">Clear third statistic</button></div>` : "";
-    const cat = el.querySelector("[data-mvcat]"); if (!cat) return; const f2x = f2();
-    const html = f2x && f2x[3] ? `<div style="margin-top:6px"><div class="muted" style="font-size:11px">Boundaries (${MAPV.layers.has("suburbs") ? "suburbs" : "water service areas"}) coloured by:</div>${spectrumHTML(scaleFor(f2x), ORANGE, f2x[1], f2x[4])}<button type="button" class="btn" data-mvfill2clear style="padding:0 6px">Clear second statistic</button></div>`
-      : `<p class="muted" style="font-size:11px;margin:6px 0 0">Ctrl+click (⌘+click) a second statistic to colour the boundaries (of suburbs when shown, else of water service areas), and a third to colour the water service areas.</p>`;
-    cat.parentNode.insertAdjacentHTML("beforebegin", html + html3); }; }
+    el.insertAdjacentHTML("afterbegin", displayTableHTML()); }; }
+
 document.addEventListener("click", (e) => { if (!e.target || !e.target.closest) return;
   if (e.target.closest("[data-mvfill2clear]")) { MAPV.fill2 = null; store.set("map-fill2", ""); restyle(true); }
   if (e.target.closest("[data-mvfill3clear]")) { MAPV.fill3 = null; store.set("map-fill3", ""); restyle(true); } });
+
+// ---- Display: one row per visual property, each with its statistic; ↑ ↓ swap statistics between properties
+const SIZE_KEYS = [["sections", "Residential sections (water service size)"], ["connections", "Water connections (meter data)"], ["equal", "Equal"]];
+const CHANNELS = [
+  { id: "fill", label: "Area fill", note: () => MAPV.layers.has("suburbs") ? "suburbs" : "water service areas", get: () => MAPV.fill, set: (k) => { MAPV.fill = k || "none"; store.set("map-fill", MAPV.fill); }, stops: () => RAMP },
+  { id: "edge", label: "Boundary colour", note: () => MAPV.layers.has("suburbs") ? "suburb edges; WSA outlines aggregate" : "water service area outlines", get: () => MAPV.fill2, set: (k) => { MAPV.fill2 = k && k !== "none" ? k : null; store.set("map-fill2", MAPV.fill2 || ""); }, stops: () => ORANGE },
+  { id: "wsa", label: "Water service area colour", note: () => MAPV.layers.has("map") ? "under its suburbs" : MAPV.layers.has("suburbs") ? "around its suburbs" : "inner band", get: () => MAPV.fill3, set: (k) => { MAPV.fill3 = k && k !== "none" ? k : null; store.set("map-fill3", MAPV.fill3 || ""); }, stops: () => GREEN },
+  { id: "size", label: "Area size", note: () => MAPV.layers.has("map") ? "no-map view only" : (MAPV.taScale === "log" ? "log scale" : "linear scale"), get: () => MAPV.taSize, set: (k) => { MAPV.taSize = k || "sections"; store.set("map-tasize", MAPV.taSize); }, size: true }];
+const statOpts = (cur, size) => (size ? SIZE_KEYS.map(([k, l]) => `<option value="${k}" ${k === cur ? "selected" : ""}>${esc(l)}</option>`).join("") : `<option value="none" ${!cur || cur === "none" ? "selected" : ""}>(none)</option>`)
+  + FILLS.filter((x) => x[3] && MAPV.cats.has(FILL_GROUP(x))).map((x) => `<option value="${x[0]}" ${x[0] === cur ? "selected" : ""}>${esc(x[1])}</option>`).join("");
+function rangeTxt(k) { const f = FILLS.find((x) => x[0] === k && x[3]); if (!f) return ""; const v = allSubs().map(({ s }) => f[3](s)).filter(finite).sort((a, b) => a - b);
+  return v.length ? `${fmt(v[0], f[2])} – ${fmt(v[v.length - 1], f[2])}` : "no data"; }
+function displayTableHTML() {
+  const sw = (stops) => `<span style="display:inline-block;width:64px;height:12px;border-radius:2px;background:linear-gradient(90deg,${stops.join(",")})"></span>`;
+  return `<div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.04em;margin:0 0 3px">Display</div>
+    <table class="small" style="width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0 4px;margin-bottom:6px"><tbody>${CHANNELS.map((c, i) => { const k = c.get(), f = FILLS.find((x) => x[0] === k && x[3]);
+      const canUp = i > 0 && compat(CHANNELS[i - 1], k) && compat(c, CHANNELS[i - 1].get()), canDn = i < CHANNELS.length - 1 && compat(CHANNELS[i + 1], k) && compat(c, CHANNELS[i + 1].get());
+      return `<tr style="background:var(--bg)"><td style="padding:6px 8px;border-radius:6px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><b>${c.label}</b>
+          <span style="white-space:nowrap"><button type="button" class="btn" data-mvswap="${i}|-1" ${canUp ? "" : "disabled"} style="padding:0 5px" aria-label="Swap with the property above">↑</button><button type="button" class="btn" data-mvswap="${i}|1" ${canDn ? "" : "disabled"} style="padding:0 5px" aria-label="Swap with the property below">↓</button></span></div>
+        <div class="muted" style="font-size:10.5px">${esc(c.note())}</div>
+        <select data-mvchan="${c.id}" style="width:100%;max-width:100%;margin-top:3px">${statOpts(k, c.size)}</select>
+        <div style="margin-top:3px;display:flex;gap:6px;align-items:center">${c.size ? `<span class="muted" style="font-size:10.5px">${f ? "area ∝ value: " + esc(rangeTxt(k)) : ""}</span>` : f ? `${sw(c.stops())}<span class="muted" style="font-size:10.5px">${esc(rangeTxt(k))}</span>` : '<span class="muted" style="font-size:10.5px">off</span>'}</div></td></tr>`; }).join("")}</tbody></table>`;
+}
+// a statistic can go to a colour property if it is a statistic; to size if it is a statistic or a size measure
+const compat = (c, k) => !k || k === "none" ? !c.size : c.size ? true : FILLS.some((x) => x[0] === k && x[3]);
+document.addEventListener("change", (e) => { const t = e.target; if (!t || !t.dataset || !t.dataset.mvchan) return; const c = CHANNELS.find((x) => x.id === t.dataset.mvchan); if (c) { c.set(t.value); restyle(true); } });
+document.addEventListener("click", (e) => { const b = e.target && e.target.closest && e.target.closest("[data-mvswap]"); if (!b) return; e.preventDefault();
+  const [i, d] = b.dataset.mvswap.split("|").map(Number), A = CHANNELS[i], B = CHANNELS[i + d]; if (!A || !B) return; const a = A.get(), bb = B.get();
+  if (!compat(A, bb) || !compat(B, a)) return; A.set(bb); B.set(a); restyle(true); });
 
 // ---------------------------------------------------------------- data map: style settings and SVG export (docs/SPEC.md section 65)
 // "Export SVG…" on the map toolbar opens the settings: fonts and sizes per field (title, subtitle, legend, territory labels,
