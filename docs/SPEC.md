@@ -1366,3 +1366,8 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
 
 - **Statistic ids are letters:** A, B, C … (then AA, AB …) in the mini targets' wedges, the key and the annotation lines, e.g. `[A] Census · Owner-occupied: 68%`. They no longer clash with the water service areas' numbers (T1, T2 …).
 - **Map view:** every territory is drawn as background land, with the study's highlighted. *Territories: This study's* limits only the territories that carry data (and the no-map view's squares). It no longer hides the rest of the map.
+
+## 88. Wedges in legend colours
+
+- **Legend colours (default for the mini targets):** a wedge whose statistic is on a colour level (area fill, boundary colour or water service area colour) is drawn solid in the colour its value has on the map and in the legend, outlined in ink so pale colours stay visible. This is the same rule as the annotation squares. Other wedges keep the area's colour at the fill opacity.
+- **Other options:** *A colour per area* and *One colour* remain under Target chart → Mini targets → Colour.
