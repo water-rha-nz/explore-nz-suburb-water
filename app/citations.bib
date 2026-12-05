@@ -1,0 +1,938 @@
+% Corroboration sources: NZ demographics, land and climate data, residential water charges,
+% smart water meter deployments. Corrected 5 Dec 2026: citation keys unchanged.
+% Lines starting "% CHECK" are for the author: BibTeX ignores text outside entries.
+
+% --- Land, census and climate data ---
+@misc{linz_suburbs,
+  author       = {{Toitū Te Whenua Land Information New Zealand}},
+  title        = {{NZ Suburbs and Localities (layer 113764)}},
+  year         = {2026},
+  howpublished = {LINZ Data Service. \url{https://data.linz.govt.nz/layer/113764/}},
+  note         = {Licensed under CC BY 4.0. Accessed 2026-12-05},
+  urldate      = {2026-12-05}
+}
+
+@misc{linz_parcels,
+  author       = {{Toitū Te Whenua Land Information New Zealand}},
+  title        = {{NZ Primary Parcels (layer 50772)}},
+  year         = {2026},
+  howpublished = {LINZ Data Service. \url{https://data.linz.govt.nz/layer/50772/}},
+  note         = {Licensed under CC BY 4.0. Accessed 2026-12-05},
+  urldate      = {2026-12-05}
+}
+
+@misc{linz_titles,
+  author       = {{Toitū Te Whenua Land Information New Zealand}},
+  title        = {{NZ Property Titles (layer 50804)}},
+  year         = {2026},
+  howpublished = {LINZ Data Service. \url{https://data.linz.govt.nz/layer/50804/}},
+  note         = {Licensed under CC BY 4.0. Accessed 2026-12-05},
+  urldate      = {2026-12-05}
+}
+
+@misc{linz_buildings,
+  author       = {{Toitū Te Whenua Land Information New Zealand}},
+  title        = {{NZ Building Outlines (layer 101290)}},
+  year         = {2026},
+  howpublished = {LINZ Data Service. \url{https://data.linz.govt.nz/layer/101290/}},
+  note         = {Licensed under CC BY 4.0. Accessed 2026-12-05},
+  urldate      = {2026-12-05}
+}
+
+@misc{imagery,
+  author       = {{Toitū Te Whenua Land Information New Zealand}},
+  title        = {{New Zealand aerial imagery, RGB and near-infrared (nz-imagery open data)}},
+  year         = {2026},
+  howpublished = {Registry of Open Data on AWS. \url{https://registry.opendata.aws/nz-imagery/}},
+  note         = {Licensed under CC BY 4.0. Accessed 2026-12-05},
+  urldate      = {2026-12-05}
+}
+
+% CHECK cen_*: year = the table's release year (2023 Census tables were released 2024-25), not the access year; titles not checked against Stats NZ.
+@misc{cen_hou020,
+  author       = {{Stats NZ Tatauranga Aotearoa}},
+  title        = {{2023 Census: dwellings and tenure (CEN23\_HOU\_020)}},
+  year         = {2026},
+  howpublished = {Aotearoa Data Explorer. \url{https://explore.data.stats.govt.nz/vis?df[ds]=ds-nsiws-disseminate&df[id]=CEN23_HOU_020&df[ag]=STATSNZ}},
+  note         = {Licensed under CC BY 4.0. Accessed 2026-12-05},
+  urldate      = {2026-12-05}
+}
+
+@misc{cen_fhh038,
+  author       = {{Stats NZ Tatauranga Aotearoa}},
+  title        = {{2023 Census: household composition and size (CEN23\_FHH\_038)}},
+  year         = {2026},
+  howpublished = {Aotearoa Data Explorer. \url{https://explore.data.stats.govt.nz/vis?df[ds]=ds-nsiws-disseminate&df[id]=CEN23_FHH_038&df[ag]=STATSNZ}},
+  note         = {Licensed under CC BY 4.0. Accessed 2026-12-05},
+  urldate      = {2026-12-05}
+}
+
+@misc{cen_hou001,
+  author       = {{Stats NZ Tatauranga Aotearoa}},
+  title        = {{2023 Census: household income (CEN23\_HOU\_001)}},
+  year         = {2026},
+  howpublished = {Aotearoa Data Explorer. \url{https://explore.data.stats.govt.nz/vis?df[ds]=ds-nsiws-disseminate&df[id]=CEN23_HOU_001&df[ag]=STATSNZ}},
+  note         = {Licensed under CC BY 4.0. Accessed 2026-12-05},
+  urldate      = {2026-12-05}
+}
+
+@misc{sa2,
+  author       = {{Stats NZ Tatauranga Aotearoa}},
+  title        = {{Statistical Area 2 2023 (layer 111206)}},
+  year         = {2026},
+  howpublished = {Stats NZ Geographic Data Service. \url{https://datafinder.stats.govt.nz/layer/111206/}},
+  note         = {Licensed under CC BY 4.0. Accessed 2026-12-05},
+  urldate      = {2026-12-05}
+}
+
+% CHECK openmeteo: Open-Meteo's own citation guidance; ERA5 data usually also needs the ERA5 / Copernicus source cited.
+@misc{openmeteo,
+  author       = {Zippenfenig, Patrick},
+  title        = {{Open-Meteo Historical Weather API (ERA5 reanalysis)}},
+  year         = {2026},
+  howpublished = {Open-Meteo. \url{https://open-meteo.com/en/docs/historical-weather-api}},
+  note         = {Licensed under CC BY 4.0. Accessed 2026-12-05},
+  urldate      = {2026-12-05}
+}
+
+%
+% --- Residential water charges 2026/27 ---
+@misc{rates_ctndc,
+  author       = {{Carterton District Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://cdc.govt.nz/wp-content/uploads/2026/05/FINAL_2026_27-Annual-Plan_website.pdf}},
+  note         = {Drinking water charges; checked 2026-11-26},
+  urldate      = {2026-11-26}
+}
+
+@misc{rates_wstdc,
+  author       = {{Westland District Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://westlanddc.govt.nz/media/luhhoe5o/annual-plan-2026-27-adopted.pdf}},
+  note         = {Drinking water charges; checked 2026-11-26},
+  urldate      = {2026-11-26}
+}
+
+@misc{rates_grydc,
+  author       = {{Grey District Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.greydc.govt.nz/repository/libraries/id:2cvtsvtyv1cxbyz1k6uz/hierarchy/sitecollectiondocuments/Your%20Council/Council%20Publications/annual-plans/Final%20GDC%202026-2027%20Annual%20Plan.pdf}},
+  note         = {Drinking water charges; checked 2026-11-26},
+  urldate      = {2026-11-26}
+}
+
+% CHECK rates_kawdc: consultation document: proposed charges, not adopted - cite the adopted annual plan or rates resolution.
+@misc{rates_kawdc,
+  author       = {{Kawerau District Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.kaweraudc.govt.nz/sites/www.kaweraudc.govt.nz/files/documents/kdc_annnual_plan_consultation_doc_web.pdf}},
+  note         = {Drinking water charges; checked 2026-11-21},
+  urldate      = {2026-11-21}
+}
+
+% CHECK rates_khwshrn: LTP 2024-34 proposed rating for years 1-3: proposed, and year 3 (2026/27) to be confirmed.
+@misc{rates_khwshrn,
+  author       = {{Kaikōura Hurunui Water Services (Hurunui)}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.hurunui.govt.nz/repository/libraries/id:23wyoavbi17q9ssstcjd/hierarchy/Regulatory_Services/Consultation/Long%20Term%20Plan%202024-34/Proposed%20Rating%20for%20Years%201%2C%202%20and%203.pdf}},
+  note         = {Drinking water charges; checked 2026-11-21},
+  urldate      = {2026-11-21}
+}
+
+@misc{rates_tiakiwai,
+  author       = {{Tiaki Wai}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://qpulse.wellingtonwater.co.nz/QPulseDocumentService/Documents.svc/documents/active/attachment?number=POL_0416}},
+  note         = {Drinking water charges; checked 2026-11-27},
+  urldate      = {2026-11-27}
+}
+
+@misc{rates_blrdc,
+  author       = {{Buller District Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://bullerdc.govt.nz/media/pfxocw1q/charges.pdf}},
+  note         = {Drinking water charges; checked 2026-11-29},
+  urldate      = {2026-11-29}
+}
+
+@misc{rates_hrwdc,
+  author       = {{Horowhenua District Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.horowhenua.govt.nz/files/assets/public/v/1/services/rating-information/horowhenua-district-council-rates-resolution-for-the-2026-2027-financial-year-extract-from-minutes-24-june-2026.pdf}},
+  note         = {Drinking water charges; checked 2026-11-21},
+  urldate      = {2026-11-21}
+}
+
+% CHECK rates_kcdc: council minutes of 29 May 2025: likely 2025/26 charges - needs a 2026/27 source.
+@misc{rates_kcdc,
+  author       = {{Kāpiti Coast District Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.kapiticoast.govt.nz/media/rejp2cau/co_20250529_min_2744.pdf}},
+  note         = {Drinking water charges; checked 2026-11-30},
+  urldate      = {2026-11-30}
+}
+
+% CHECK rates_tdc: the 2015-25 Long-term Plan - needs a 2026/27 source.
+@misc{rates_tdc,
+  author       = {{Taupō District Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.taupodc.govt.nz/repository/libraries/id:25026fn3317q9slqygym/hierarchy/Council/Plans%20and%20strategies/LTP/2015-25_TDC_Long-term_Plan_final.pdf}},
+  note         = {Drinking water charges; checked 2026-11-30},
+  urldate      = {2026-11-30}
+}
+
+@misc{rates_wtkdc,
+  author       = {{Waitaki District Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.waitaki.govt.nz/files/content/public/v/2/news/rates-information-2026-2027/resolution-to-set-the-rates-for-the-2026-27-rating-year.pdf}},
+  note         = {Drinking water charges; checked 2026-11-26},
+  urldate      = {2026-11-26}
+}
+
+@misc{rates_khwskkr,
+  author       = {{Kaikōura Hurunui Water Services (Kaikōura)}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.kaikoura.govt.nz/repository/libraries/id:2i17fvyhr17q9scmy0d8/hierarchy/Council/Fees%20and%20charges/Fees%20%26%20Charges%20final%202026-2027.pdf}},
+  note         = {Drinking water charges; checked 2026-11-21},
+  urldate      = {2026-11-21}
+}
+
+@misc{rates_fndc,
+  author       = {{Far North District Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.fndc.govt.nz/__data/assets/pdf_file/0018/3537/Fees-and-Charges-2026_27_FINAL.pdf}},
+  note         = {Drinking water charges; checked 2026-11-21},
+  urldate      = {2026-11-21}
+}
+
+@misc{rates_mnwdc,
+  author       = {{Manawatū District Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://manawatudcweb.blob.core.windows.net/council-minutes/water-services/minutes/WS_10-06-2026.pdf}},
+  note         = {Drinking water charges; checked 2026-11-26},
+  urldate      = {2026-11-26}
+}
+
+@misc{rates_ccc,
+  author       = {{Christchurch City Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://christchurch.infocouncil.biz/Open/2026/06/CAPL_20260623_MIN_10938_AT.HTM}},
+  note         = {Drinking water charges; checked 2026-11-26},
+  urldate      = {2026-11-26}
+}
+
+% CHECK rates_iawaiwdc: same document as rates_iawaiham: one entry would do.
+@misc{rates_iawaiwdc,
+  author       = {{IAWAI (Waikato District)}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://storage.googleapis.com/iawai-prod-web-assets/public/Uploads/Documents/ComCom.-Fees-and-charges-disclosures.-27-October-2026.pdf}},
+  note         = {Drinking water charges; checked 2026-11-27},
+  urldate      = {2026-11-27}
+}
+
+@misc{rates_kprdc,
+  author       = {{Kaipara District Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.kaipara.govt.nz/water-rates}},
+  note         = {Drinking water charges; checked 2026-11-21},
+  urldate      = {2026-11-21}
+}
+
+% CHECK rates_mstn: the address is a document-library folder, not a document - link the fees and charges PDF itself.
+@misc{rates_mstn,
+  author       = {{Masterton District Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.mstn.govt.nz/repository/libraries/id:2jr77ddvv17q9sn6a3db/hierarchy/Fees%20and%20Charges/2026-27%20Fees%20and%20Charges}},
+  note         = {Drinking water charges; checked 2026-11-21},
+  urldate      = {2026-11-21}
+}
+
+@misc{rates_iawaiham,
+  author       = {{IAWAI (Hamilton)}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://storage.googleapis.com/iawai-prod-web-assets/public/Uploads/Documents/ComCom.-Fees-and-charges-disclosures.-27-October-2026.pdf}},
+  note         = {Drinking water charges; checked 2026-11-27},
+  urldate      = {2026-11-27}
+}
+
+@misc{rates_pncc,
+  author       = {{Palmerston North City Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.pncc.govt.nz/files/assets/public/v/7/documents/rates/rates-booklet-2026.pdf}},
+  note         = {Drinking water charges; checked 2026-11-26},
+  urldate      = {2026-11-26}
+}
+
+% CHECK rates_ashdc: the 2025-26 Annual Plan - needs a 2026/27 source.
+@misc{rates_ashdc,
+  author       = {{Ashburton District Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.ashburtondc.govt.nz/__data/assets/pdf_file/0018/114219/Annual-Plan-2025-26.pdf}},
+  note         = {Drinking water charges; checked 2026-11-21},
+  urldate      = {2026-11-21}
+}
+
+% CHECK rates_selwyn: a news item on projected charges - cite the adopted 2026/27 charges.
+@misc{rates_selwyn,
+  author       = {{Selwyn Water}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.selwyn.govt.nz/news-And-events/news/selwyn-water-strategy-clarifies-future-charges-and-lowers-projected-increase}},
+  note         = {Drinking water charges; checked 2026-11-26},
+  urldate      = {2026-11-26}
+}
+
+@misc{rates_mlbdc,
+  author       = {{Marlborough District Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.marlborough.govt.nz/repository/libraries/id:2ifzri1o01cxbymxkvwz/hierarchy/documents/your-council/Marlborough%20waters/Marlborough_DC_Water-ID_occassional-charges_FY27%20010826.pdf}},
+  note         = {Drinking water charges; checked 2026-11-30},
+  urldate      = {2026-11-30}
+}
+
+% CHECK rates_qldc: 2023-24 rates and charges - needs a 2026/27 source.
+@misc{rates_qldc,
+  author       = {{Queenstown Lakes District Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.qldc.govt.nz/media/os2d2oiy/rates-and-charges-2023-24.pdf}},
+  note         = {Drinking water charges; checked 2026-11-30},
+  urldate      = {2026-11-30}
+}
+
+@misc{rates_npdc,
+  author       = {{New Plymouth District Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.npdc.govt.nz/media/sl2nqf3k/annual-plan-2026_27-adopted-at-council-meeting-25-june.pdf}},
+  note         = {Drinking water charges; checked 2026-11-26},
+  urldate      = {2026-11-26}
+}
+
+% CHECK rates_strdc: a May 2026 council agenda: proposed charges - cite the adopted rates resolution.
+@misc{rates_strdc,
+  author       = {{Stratford District Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.stratford.govt.nz/repository/libraries/id:2cvuccagl1cxbygm8445/hierarchy/SDC%20Agendas%20and%20Minutes/2026%20Agendas%20and%20Minutes/Ordinary/Agendas/2026%20-%20Agenda%20-%20Ordinary%20-%20May.PDF}},
+  note         = {Drinking water charges; checked 2026-11-26},
+  urldate      = {2026-11-26}
+}
+
+@misc{rates_wgndc,
+  author       = {{Whanganui District Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.whanganui.govt.nz/files/assets/public/v/1/guides-and-information/whanganui-district-council-water-services-information-disclosure-determination-2026.pdf}},
+  note         = {Drinking water charges; checked 2026-11-27},
+  urldate      = {2026-11-27}
+}
+
+@misc{rates_watercare,
+  author       = {{Watercare}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://assets.watercare.co.nz/media/watercare_residential_charges_3f1eca5486.pdf}},
+  note         = {Drinking water charges; checked 2026-11-30},
+  urldate      = {2026-11-30}
+}
+
+% CHECK rates_whkdc: rates resolution for 1 July 2025 - 30 June 2026 (2025/26) - needs a 2026/27 source.
+@misc{rates_whkdc,
+  author       = {{Whakatāne District Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.whakatane.govt.nz/sites/www.whakatane.govt.nz/files/documents/2025-07/rates-resolution-for-the-period-commencing-1-july-2025-to-30-june-2026-a2892172-1.pdf}},
+  note         = {Drinking water charges; checked 2026-11-21},
+  urldate      = {2026-11-21}
+}
+
+@misc{rates_gisdc,
+  author       = {{Gisborne District Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.gdc.govt.nz/__data/assets/pdf_file/0022/102685/Disclosure-of-Water-Charges-and-IFF-Levies-Information-July-2026.pdf}},
+  note         = {Drinking water charges; checked 2026-11-26},
+  urldate      = {2026-11-26}
+}
+
+@misc{rates_cldc,
+  author       = {{Clutha District Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.cluthadc.govt.nz/repository/libraries/id:2c0gik8bh17q9s5atec4/hierarchy/Documents/Schedule%20of%20Fees%20and%20Charges%202026-27.pdf}},
+  note         = {Drinking water charges; checked 2026-11-26},
+  urldate      = {2026-11-26}
+}
+
+@misc{rates_opdc,
+  author       = {{{\={O}}p{\={o}}tiki District Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.odc.govt.nz/our-services/property-and-rates/rates/setting-of-rates}},
+  note         = {Drinking water charges; checked 2026-11-21},
+  urldate      = {2026-11-21}
+}
+
+@misc{rates_wwlotodc,
+  author       = {{Waikato Waters (Ōtorohanga)}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.otodc.govt.nz/assets/Documents/Annual-Plans/Otorohanga-District-Council-Annual-Plan-2026-2027.pdf}},
+  note         = {Drinking water charges; checked 2026-11-21},
+  urldate      = {2026-11-21}
+}
+
+@misc{rates_sthdc,
+  author       = {{Southland District Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.southlanddc.govt.nz/assets/Water-waste-water-and-storm-water/Southland-District-CouncilWater-ID-Occasional-disclosure-of-Charges-and-IFF-Levies-information.pdf}},
+  note         = {Drinking water charges; checked 2026-11-27},
+  urldate      = {2026-11-27}
+}
+
+@misc{rates_rlc,
+  author       = {{Rotorua Lakes Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.rotorualakescouncil.nz/water/drinking-water/water-charges}},
+  note         = {Drinking water charges; checked 2026-11-21},
+  urldate      = {2026-11-21}
+}
+
+@misc{rates_tcc,
+  author       = {{Tauranga City Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://infocouncil.tauranga.govt.nz/Open/2026/06/CO_20260623_MIN_2907.PDF}},
+  note         = {Drinking water charges; checked 2026-11-30},
+  urldate      = {2026-11-30}
+}
+
+@misc{rates_rngdc,
+  author       = {{Rangitīkei District Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.rangitikei.govt.nz/files/meetings/council-meetings/2026-06-25/Updated-report-Setting-of-the-202627-Rates-for-the-Financial-Year.pdf}},
+  note         = {Drinking water charges; checked 2026-11-21},
+  urldate      = {2026-11-21}
+}
+
+@misc{rates_rphdc,
+  author       = {{Ruapehu District Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.ruapehudc.govt.nz/repository/libraries/id:2dyphjrmg1cxby65trfv/hierarchy/sitecollectiondocuments/brochures/rates/Rates%20Insert%202026-27.pdf}},
+  note         = {Drinking water charges; checked 2026-11-21},
+  urldate      = {2026-11-21}
+}
+
+@misc{rates_tcdc,
+  author       = {{Thames-Coromandel District Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.tcdc.govt.nz/Our-Council/Fees-and-Charges/Utilities-and-Infrastructure-Fees-and-Charges/Fees-and-Charges-Water-Usage}},
+  note         = {Drinking water charges; checked 2026-11-21},
+  urldate      = {2026-11-21}
+}
+
+@misc{rates_trrdc,
+  author       = {{Tararua District Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.tararuadc.govt.nz/publications/fees-and-charges/water-supply-fees-and-charges}},
+  note         = {Drinking water charges; checked 2026-11-21},
+  urldate      = {2026-11-21}
+}
+
+@misc{rates_tsdc,
+  author       = {{Tasman District Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.tasman.govt.nz/my-council/fees-and-charges}},
+  note         = {Drinking water charges; checked 2026-11-21},
+  urldate      = {2026-11-21}
+}
+
+@misc{rates_wwlwaipa,
+  author       = {{Waikato Waters (Waipā)}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.waipadc.govt.nz/repository/libraries/id:26zgz4o7s1cxbyk7hfo7/hierarchy/our-council/Strategies%20and%20plans/annual-plan/documents/2026-27%20Annual%20Plan.pdf}},
+  note         = {Drinking water charges; checked 2026-11-26},
+  urldate      = {2026-11-26}
+}
+
+@misc{rates_wairdc,
+  author       = {{Wairoa District Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.wairoadc.govt.nz/assets/Document-Library/Policies/Rates/Rates-Resolution-2026-27-Final-.pdf}},
+  note         = {Drinking water charges; checked 2026-11-26},
+  urldate      = {2026-11-26}
+}
+
+@misc{rates_wmtdc,
+  author       = {{Waimate District Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.waimatedc.govt.nz/services/water/water-services-information-disclosure}},
+  note         = {Drinking water charges; checked 2026-11-27},
+  urldate      = {2026-11-27}
+}
+
+@misc{rates_wbopdc,
+  author       = {{Western Bay of Plenty District Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.westernbay.govt.nz/your-water-and-networks/connections/water-meters-and-charges}},
+  note         = {Drinking water charges; checked 2026-11-21},
+  urldate      = {2026-11-21}
+}
+
+@misc{rates_whgdc,
+  author       = {{Whangārei District Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.wdc.govt.nz/Services/Water-services}},
+  note         = {Drinking water charges; checked 2026-11-21},
+  urldate      = {2026-11-21}
+}
+
+@misc{rates_wmkdc,
+  author       = {{Waimakariri District Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.waimakariri.govt.nz/services/fees-and-charges/2026/water,-sewer-and-stormwater}},
+  note         = {Drinking water charges; checked 2026-11-21},
+  urldate      = {2026-11-21}
+}
+
+% CHECK rates_wwlmpdc: a February 2026 council agenda: proposed charges - cite the adopted 2026/27 charges.
+@misc{rates_wwlmpdc,
+  author       = {{Waikato Waters (Matamata-Piako)}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://meeting-docs.mpdc.govt.nz/Open/2026/02/C_11022026_MAT.PDF}},
+  note         = {Drinking water charges; checked 2026-11-21},
+  urldate      = {2026-11-21}
+}
+
+@misc{rates_wwlswdc,
+  author       = {{Waikato Waters (South Waikato)}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.southwaikato.govt.nz/repository/libraries/id:24rtvarkd17q9s3wxfnn/hierarchy/our-council/fees-and-charges/Final%202026-27%20%20Fees%20and%20Charges.pdf}},
+  note         = {Drinking water charges; checked 2026-11-21},
+  urldate      = {2026-11-21}
+}
+
+@misc{rates_wwlwtmo,
+  author       = {{Waikato Waters (Waitomo)}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.waitomo.govt.nz/council/rating-information/rating-resolution-2026-2027/}},
+  note         = {Drinking water charges; checked 2026-11-21},
+  urldate      = {2026-11-21}
+}
+
+@misc{rates_tmrdc,
+  author       = {{Timaru District Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.timaru.govt.nz/__data/assets/pdf_file/0006/1156956/Resolution-to-Set-Rates-2026-27.pdf}},
+  note         = {Drinking water charges; checked 2026-11-26},
+  urldate      = {2026-11-26}
+}
+
+@misc{rates_dcc,
+  author       = {{Dunedin City Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.dunedin.govt.nz/__data/assets/pdf_file/0003/1288821/2026-27-Rating-Method-Funding-Impact-Statement.pdf}},
+  note         = {Drinking water charges; checked 2026-11-26},
+  urldate      = {2026-11-26}
+}
+
+% CHECK rates_swrdc: the 2021-31 Long Term Plan - needs a 2026/27 source.
+@misc{rates_swrdc,
+  author       = {{South Wairarapa District Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://swdc.govt.nz/wp-content/uploads/LTP-2021-2031-final-12July21.pdf}},
+  note         = {Drinking water charges; checked 2026-11-30},
+  urldate      = {2026-11-30}
+}
+
+% CHECK rates_hstdc: council plans of 30 June 2022 - needs a 2026/27 source.
+@misc{rates_hstdc,
+  author       = {{Hastings District Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://hastings.infocouncil.biz/Open/2022/06/COR_30062022_ATT_5446_PLANS.PDF}},
+  note         = {Drinking water charges; checked 2026-11-30},
+  urldate      = {2026-11-30}
+}
+
+@misc{rates_stdc,
+  author       = {{South Taranaki District Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.southtaranaki.com/repository/libraries/id:27mlbegko1cxbyf94es5/hierarchy/Documents/Plans%2C%20strategies%20and%20reports/Annual%20Plans/Full%20Annual%20Plan%202026-27_August%202026%20Update_2026-08-24.pdf}},
+  note         = {Drinking water charges; checked 2026-11-30},
+  urldate      = {2026-11-30}
+}
+
+@misc{rates_gordc,
+  author       = {{Gore District Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.goredc.govt.nz/repository/libraries/id:2buwl3j7c17q9srz9ase/hierarchy/Your%20Council/Documents/Plans%2C%20policies%20and%20bylaws/Annual%20Plan/GDC%20Annual%20Plan%202026-27.pdf}},
+  note         = {Drinking water charges; checked 2026-11-21},
+  urldate      = {2026-11-21}
+}
+
+@misc{rates_icc,
+  author       = {{Invercargill City Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.icc.govt.nz/rates-building-property/1-rates/rates-and-rating-values}},
+  note         = {Drinking water charges; checked 2026-11-21},
+  urldate      = {2026-11-21}
+}
+
+@misc{rates_cic,
+  author       = {{Chatham Islands Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.cic.govt.nz/assets/CIC/Documents/CIC-Annual-Plan-202627-web.pdf}},
+  note         = {Drinking water charges; checked 2026-11-21},
+  urldate      = {2026-11-21}
+}
+
+@misc{rates_codc,
+  author       = {{Central Otago District Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.codc.govt.nz/repository/libraries/id:2apsqkk8g1cxbyoqohn0/hierarchy/Services/Water%20Services/Commerce%20Commission%20Water%20Disclosure/Copy%20of%20Commerce%20Commission%20Water%20Disclosure%20Requirements%20FY27.pdf}},
+  note         = {Drinking water charges; checked 2026-11-21},
+  urldate      = {2026-11-21}
+}
+
+@misc{rates_mckdc,
+  author       = {{Mackenzie District Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.mackenzie.govt.nz/services/water/water-fees-and-charges}},
+  note         = {Drinking water charges; checked 2026-11-21},
+  urldate      = {2026-11-21}
+}
+
+@misc{rates_ncc,
+  author       = {{Nelson City Council}},
+  title        = {{Residential water charges 2026/27}},
+  year         = {2026},
+  howpublished = {\url{https://www.nelson.govt.nz/repository/libraries/id:2r883m1me1cxbyryo0mp/hierarchy/3Rates/Rates%20Resolution/Council%2025Jun2026%20Proforma%20Resolutions.pdf}},
+  note         = {Drinking water charges; checked 2026-11-21},
+  urldate      = {2026-11-21}
+}
+
+% CHECK rates_chbdc, rates_nprcc, rates_hrkdc: news reports of PROPOSED rates (authors are the newspapers); titles from the article addresses - check the wording and the year; cite the adopted 2026/27 charges for any figure.
+@misc{rates_chbdc,
+  author       = {{Hawke's Bay Today}},
+  title        = {{CHB council proposes spreading water costs across all ratepayers}},
+  year         = {2026},
+  howpublished = {\url{https://www.nzherald.co.nz/hawkes-bay-today/news/chb-council-proposes-spreading-water-costs-across-all-ratepayers/TZGBNQYKBZTLQDIDJSWQ5MAQTI}},
+  note         = {NZ Herald. Accessed 2026-11-21},
+  urldate      = {2026-11-21}
+}
+
+@misc{rates_nprcc,
+  author       = {{Hawke's Bay Today}},
+  title        = {{Napier City Council proposes 8.8\% average rates rise for the year}},
+  year         = {2026},
+  howpublished = {\url{https://www.nzherald.co.nz/hawkes-bay-today/news/napier-city-council-proposes-88-average-rates-rise-for-the-year/A5AXA5YK3VHA5GAHUZWSCFXPUA/}},
+  note         = {NZ Herald. Accessed 2026-11-21},
+  urldate      = {2026-11-21}
+}
+
+@misc{rates_hrkdc,
+  author       = {{The Valley Profile}},
+  title        = {{8.9 per cent rates hike for Hauraki}},
+  year         = {2026},
+  howpublished = {\url{https://www.valleyprofile.co.nz/2026/04/28/8-9-per-cent-rates-hike-for-hauraki/}},
+  note         = {28 April 2026. Accessed 2026-11-21},
+  urldate      = {2026-11-21}
+}
+
+%
+% --- Smart water meter deployments ---
+@misc{meters_christchurch_ccc_govt_nz_serv,
+  author       = {{Christchurch City Council}},
+  title        = {{Smart water meter project}},
+  year         = {2026},
+  howpublished = {\url{https://ccc.govt.nz/services/water-and-drainage/water-projects/smart-water-meter-project}},
+  note         = {Accessed 2026-12-05},
+  urldate      = {2026-12-05}
+}
+
+@misc{meters_christchurch_christchurch_inf,
+  author       = {{Christchurch City Council}},
+  title        = {{Council meeting, 6 September 2023: Three Waters attachment}},
+  year         = {2023},
+  howpublished = {\url{https://christchurch.infocouncil.biz/Open/2023/09/CNCL_20230906_AGN_8450_AT_ExternalAttachments/CNCL_20230906_AGN_8450_AT_Attachment_41896_1.PDF}},
+  note         = {Accessed 2026-12-05},
+  urldate      = {2026-12-05}
+}
+
+@misc{meters_christchurch_letstalk_ccc_gov,
+  author       = {{Christchurch City Council}},
+  title        = {{Smart meters project underway}},
+  year         = {2025},
+  howpublished = {Let's Talk, Te Pātaka o Rākaihautū Banks Peninsula Community Board. \url{https://letstalk.ccc.govt.nz/te-pataka-o-rakaihautu-banks-peninsula-community-board/smart-meters-project-underway}},
+  note         = {Accessed 2026-12-05},
+  urldate      = {2026-12-05}
+}
+
+@misc{meters_christchurch_gets_govt_nz_ccc,
+  author       = {{Christchurch City Council}},
+  title        = {{Smart Water Meter Communication Networks Solutions}},
+  year         = {2025},
+  howpublished = {Government Electronic Tenders Service (GETS), tender 30192472. \url{https://www.gets.govt.nz/CCC/ExternalTenderDetails.htm?id=30192472}},
+  note         = {Accessed 2026-12-05},
+  urldate      = {2026-12-05}
+}
+
+@misc{meters_dunedin_gets_govt_nz_dcc,
+  author       = {{Dunedin City Council}},
+  title        = {{Smart Water Metering Solution}},
+  year         = {2021},
+  howpublished = {Government Electronic Tenders Service (GETS), tender 22606818. \url{https://www.gets.govt.nz/DCC/ExternalTenderDetails.htm?id=22606818}},
+  note         = {Accessed 2026-12-05},
+  urldate      = {2026-12-05}
+}
+
+@misc{meters_hamilton_gets_govt_nz_ham,
+  author       = {{Hamilton City Council}},
+  title        = {{Water Metering and Management Service (CON00003297-2025)}},
+  year         = {2025},
+  howpublished = {Government Electronic Tenders Service (GETS), tender 32620618. \url{https://www.gets.govt.nz/HamCC/ExternalTenderDetails.htm?id=32620618}},
+  note         = {Request for proposals, opened 26 September 2025. Accessed 2026-12-05},
+  urldate      = {2026-12-05}
+}
+
+@misc{meters_hastings_hastingsdc_govt_,
+  author       = {{Hastings District Council}},
+  title        = {{Smart water meters}},
+  year         = {2026},
+  howpublished = {\url{https://www.hastingsdc.govt.nz/services/water/drinking-water/smart-water-meters/}},
+  note         = {Accessed 2026-12-05},
+  urldate      = {2026-12-05}
+}
+
+% CHECK meters_horowhenua_horowhenua_govt_: year 2021 not checked against the news item.
+@misc{meters_horowhenua_horowhenua_govt_,
+  author       = {{Horowhenua District Council}},
+  title        = {{Horowhenua reaping the benefits of leak-detecting water meters}},
+  year         = {2021},
+  howpublished = {\url{https://www.horowhenua.govt.nz/News-Events/News/Horowhenua-reaping-the-benefits-of-leak-detecting-water-meters}},
+  note         = {Accessed 2026-12-05},
+  urldate      = {2026-12-05}
+}
+
+% CHECK meters_horowhenua_qpulse_wellingto: the address is a sign-in page, so readers cannot reach the document; consider citing it as an unpublished document, or a public source for the same fact.
+@misc{meters_horowhenua_qpulse_wellingto,
+  author       = {{Wellington Water}},
+  title        = {{Approved Products Register, version 3.0}},
+  year         = {2025},
+  howpublished = {\url{https://qpulse.wellingtonwater.co.nz/QPulseDocumentService/Login.aspx}},
+  note         = {October 2025. Not publicly accessible (sign-in required); copy held by the researcher},
+  urldate      = {2026-12-05}
+}
+
+@misc{meters_mackenzie_gets_govt_nz_mkd,
+  author       = {{Mackenzie District Council}},
+  title        = {{Twizel Smart Water Meters Supply and Data Management}},
+  year         = {2023},
+  howpublished = {Government Electronic Tenders Service (GETS), tender 26725621. \url{https://www.gets.govt.nz/MKDC/ExternalTenderDetails.htm?id=26725621}},
+  note         = {Accessed 2026-12-05},
+  urldate      = {2026-12-05}
+}
+
+@misc{meters_mackenzie_web_archive_org_,
+  author       = {{Mackenzie District Council}},
+  title        = {{Twizel smart meters project}},
+  year         = {2023},
+  howpublished = {\url{https://www.mackenzie.govt.nz/pages/public-notices/2023/twizel-smart-meters-project}},
+  note         = {Public notice, 15 September 2023. Archived copy: \url{https://web.archive.org/web/20251209074606/https://www.mackenzie.govt.nz/pages/public-notices/2023/twizel-smart-meters-project}. Accessed 2026-12-05},
+  urldate      = {2026-12-05}
+}
+
+@misc{meters_mackenzie_mackenzie_govt_n,
+  author       = {{Mackenzie District Council}},
+  title        = {{Smart water meters project starts in Tekapo}},
+  year         = {2025},
+  howpublished = {\url{https://www.mackenzie.govt.nz/pages/public-notices/2025/smart-water-meters-project-starts-in-tekapo}},
+  note         = {Public notice. Accessed 2026-12-05},
+  urldate      = {2026-12-05}
+}
+
+@misc{meters_marlborough_marlborough_govt,
+  author       = {{Marlborough District Council}},
+  title        = {{Water Supply Asset Management Plan 2021}},
+  year         = {2021},
+  howpublished = {\url{https://www.marlborough.govt.nz/repository/libraries/id:2ifzri1o01cxbymxkvwz/hierarchy/documents/services/asset-management-plans/water-supply-asset-management-plan-list/2021_Water_Supply_Asset_Management_Plan.pdf}},
+  note         = {Accessed 2026-12-05},
+  urldate      = {2026-12-05}
+}
+
+% CHECK meters_new_plymouth_npdc_govt_nz_med: year not checked - use the date on the business case.
+@misc{meters_new_plymouth_npdc_govt_nz_med,
+  author       = {{New Plymouth District Council}},
+  title        = {{Water conservation plan business case}},
+  year         = {2026},
+  howpublished = {\url{https://www.npdc.govt.nz/media/jfhkzjkg/water-conservation-plan-business-case.pdf}},
+  note         = {Accessed 2026-12-05},
+  urldate      = {2026-12-05}
+}
+
+@misc{meters_queenstown_lakes_gets_govt_nz_qld,
+  author       = {{Queenstown Lakes District Council}},
+  title        = {{Smart Water Meter Pilot Zone Project}},
+  year         = {2020},
+  howpublished = {Government Electronic Tenders Service (GETS), tender 23537224. \url{https://www.gets.govt.nz/QLDC/ExternalTenderDetails.htm?id=23537224}},
+  note         = {Accessed 2026-12-05},
+  urldate      = {2026-12-05}
+}
+
+@misc{meters_queenstown_lakes_qldc_govt_nz_you,
+  author       = {{Queenstown Lakes District Council}},
+  title        = {{Smart water meters trial}},
+  year         = {2020},
+  howpublished = {\url{https://www.qldc.govt.nz/your-council/council-projects/smart-water-meters-trial}},
+  note         = {Accessed 2026-12-05},
+  urldate      = {2026-12-05}
+}
+
+@misc{meters_south_taranaki_southtaranaki_co,
+  author       = {{South Taranaki District Council}},
+  title        = {{Water Services Delivery Plan}},
+  year         = {2025},
+  howpublished = {\url{https://www.southtaranaki.com/repository/libraries/id:27mlbegko1cxbyf94es5/hierarchy/Documents/Local%20Water%20Done%20Well/South%20Taranaki%20District%20Council%20WSDP%20-%20Final%20for%20DIA%202025-07-31.pdf}},
+  note         = {Final for the Department of Internal Affairs, 31 July 2025. Accessed 2026-12-05},
+  urldate      = {2026-12-05}
+}
+
+@misc{meters_south_taranaki_scoop_co_nz_stor,
+  author       = {{South Taranaki District Council}},
+  title        = {{Making rural water management easier}},
+  year         = {2024},
+  howpublished = {Media release, Scoop. \url{https://www.scoop.co.nz/stories/AK2402/S00394.htm}},
+  note         = {February 2024. Accessed 2026-12-05},
+  urldate      = {2026-12-05}
+}
+
+@misc{meters_south_wairarapa_wellington_water_wellingtonwater_,
+  author       = {{Wellington Water}},
+  title        = {{Greytown Smart Water Meter Pilot: Final Report}},
+  year         = {2023},
+  howpublished = {\url{https://www.wellingtonwater.co.nz/assets/Uploads/V2-REDACTED-Greytown-SWM-Trial-Final-Report-16-Aug-23.pdf}},
+  note         = {Redacted version, 16 August 2023. Accessed 2026-12-05},
+  urldate      = {2026-12-05}
+}
+
+@misc{meters_south_wairarapa_wellington_water_swdc_govt_nz_wp_,
+  author       = {{South Wairarapa District Council}},
+  title        = {{Infrastructure Committee agenda, 13 August 2026}},
+  year         = {2026},
+  howpublished = {\url{https://swdc.govt.nz/wp-content/uploads/IC_Agenda_13-Aug-2026_web.pdf}},
+  note         = {Accessed 2026-12-05},
+  urldate      = {2026-12-05}
+}
+
+@misc{meters_tauranga_tauranga_govt_nz,
+  author       = {{Tauranga City Council}},
+  title        = {{My water meter}},
+  year         = {2024},
+  howpublished = {\url{https://www.tauranga.govt.nz/services/water/water-accounts-and-billing/my-water-meter}},
+  note         = {Accessed 2026-12-05},
+  urldate      = {2026-12-05}
+}
+
+@misc{meters_tauranga_gets_govt_nz_tcc,
+  author       = {{Tauranga City Council}},
+  title        = {{Smart Water Metering Solution}},
+  year         = {2025},
+  howpublished = {Government Electronic Tenders Service (GETS), tender 30831968. \url{https://www.gets.govt.nz/TCC/ExternalTenderDetails.htm?id=30831968}},
+  note         = {Request for information, January 2025. Accessed 2026-12-05},
+  urldate      = {2026-12-05}
+}
+
+@misc{meters_thames_coromandel_gets_govt_nz_tcd,
+  author       = {{Thames-Coromandel District Council}},
+  title        = {{Universal Metering District Wide}},
+  year         = {2026},
+  howpublished = {Government Electronic Tenders Service (GETS), tender 34258821. \url{https://www.gets.govt.nz/TCDC/ExternalTenderDetails.htm?id=34258821}},
+  note         = {Registration of interest, opened 10 June 2026. Accessed 2026-12-05},
+  urldate      = {2026-12-05}
+}
+
+% CHECK meters_waitaki_waitaki_govt_nz_: the address looks cut off ("...recording-do") - copy the full link from the council page. Year corrected from 2027 to 2025.
+@misc{meters_waitaki_waitaki_govt_nz_,
+  author       = {{Waitaki District Council}},
+  title        = {{Water Services Delivery Plan: workshop 3}},
+  year         = {2025},
+  howpublished = {\url{https://www.waitaki.govt.nz/files/content/public/v/4/news/water-services-delivery-plan-%E2%80%93-workshop-3-recording-do}},
+  note         = {August 2025. Accessed 2026-12-05},
+  urldate      = {2026-12-05}
+}
+
+@misc{meters_watercare_auckland_gets_govt_nz_wsl,
+  author       = {{Watercare}},
+  title        = {{Supply of Smart Meters}},
+  year         = {2025},
+  howpublished = {Government Electronic Tenders Service (GETS), tender 31492892. \url{https://www.gets.govt.nz/WSL/ExternalTenderDetails.htm?id=31492892}},
+  note         = {Request for proposals, April 2025. Accessed 2026-12-05},
+  urldate      = {2026-12-05}
+}
+
+@misc{meters_watercare_auckland_watercare_co_nz_,
+  author       = {{Watercare}},
+  title        = {{Rolling out a digital water meter solution to better service commercial properties}},
+  year         = {2023},
+  howpublished = {\url{https://www.watercare.co.nz/home/about-us/latest-news-and-media/rolling-out-a-digital-water-meter-solution-to-better-service-commercial-properties}},
+  note         = {Accessed 2026-12-05},
+  urldate      = {2026-12-05}
+}
+
+@misc{meters_wellington_water_metro_gets_govt_nz_wwl,
+  author       = {{Wellington Water}},
+  title        = {{Water Metering Programme}},
+  year         = {2024},
+  howpublished = {Government Electronic Tenders Service (GETS), tender 30766461. \url{https://www.gets.govt.nz/WWL/ExternalTenderDetails.htm?id=30766461}},
+  note         = {Request for information, December 2024. Accessed 2026-12-05},
+  urldate      = {2026-12-05}
+}
