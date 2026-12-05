@@ -223,6 +223,7 @@ def main(argv=None):
     pa = sub.add_parser("pool-review-apply"); pa.add_argument("--spec", required=True)
     sub.add_parser("pools-score-all")
     sub.add_parser("census-discover")
+    sub.add_parser("census-ta")
     dd = sub.add_parser("pools-dedupe"); dd.add_argument("--apply", action="store_true")
     pf = sub.add_parser("pool-fine"); pf.add_argument("--spec", required=True, help="PACKID:1,2,3"); pf.add_argument("--out", required=True)
     a = ap.parse_args(argv)
@@ -295,6 +296,8 @@ def main(argv=None):
                     cur.execute("update pool_candidates p set dup_of = d.keep from _dd d where d.id = p.id")
             for k, n in kinds.items(): tot[k] = tot.get(k, 0) + n
         print(("marked" if a.apply else "would mark") + f" {sum(tot.values()):,} duplicate pools: " + ", ".join(f"{k} {n:,}" for k, n in sorted(tot.items())))
+    elif a.cmd == "census-ta":   # Stats NZ census measures for every territory
+        print(_steps.census_ta(con, L.Client(ledger=DbLedger(con, {}), log=print)))
     elif a.cmd == "census-discover":   # which geographies the census tables offer (public codelists; no data)
         import requests as _rq
         from .steps import ADE, ADE_TABLES, key as _key
