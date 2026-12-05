@@ -1155,3 +1155,17 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
   - The area's outline is the only border: the configured colour, or its overall boundary value.
   - Its suburbs fill it edge to edge, with boundaries drawn only between suburbs. If boundaries are coloured by a statistic, each suburb has its own coloured edge.
   - When the area has its own colour, it shows as a band inside the outline, with no second stroke. Without suburbs, the band surrounds the area fill.
+
+## 69. Level pickers, colour scales, territory labels and annotations
+
+- **Choosing a statistic in a level:** click a level's chip, or its empty slot, to open the statistics that level can take, grouped by kind of information. Click one to show it there.
+- **Colour scale per statistic:** colour levels have Rank, Linear and Log. Log works with zero or negative values by shifting them to start at 1. Diverging statistics stay Linear. *Default colour scale* (formerly Colour stretch) applies to statistics that have no scale of their own.
+- **Water threshold (L/day):** a water services statistic from each territory's current residential charge. Depending on the provider, the per-m³ charge applies above it, or the per-m³ rate applies up to it.
+- **Territory labels** (Display panel, no-map view with territories shown):
+  - *Scaled to area* or *Same size*. Same size uses the smallest label size from Export settings.
+  - A prefix, default "T". The prefix also applies to tooltips and to *Regions in this study*.
+- **Labels outside small areas:** a label that is too small to read, or doesn't fit in its square, goes outside at the minimum size. It sits away from the island's centre, with a leader line, and moves further out until it clears labels already placed. Set the size with *Smallest label ×* in Export settings.
+- **Annotations** (Export settings → *Annotate water service areas*):
+  - Tick statistics to write by each area's number.
+  - Values are the area's own figure: territory figures, or the section-weighted mean over its suburbs. Suburbs are never annotated individually.
+  - Annotations go inside the square when they fit, otherwise outside with the label.
