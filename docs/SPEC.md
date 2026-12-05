@@ -1099,3 +1099,8 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
   - **Export area:** *Place a crop area on the map* shows a red dashed box with the outside dimmed, and the panel stays open. Drag to draw it, drag inside it to move it, then *Done* (or Enter). Without a crop area the current view is exported; *Clear crop* removes it. The crop is kept per layout.
   - **File:** width in pixels.
 - **The file** is a self-contained SVG of the crop area (or view) with the visible layers. Title and subtitle sit in a band above and the legend (statistic, ramp, lowest and highest values) in a band below. Page colours are resolved to plain colours, and interaction, tooltips and the crop overlay are removed.
+- **Spacing settings for the no-map view:**
+  - *maximum gap between areas* (above);
+  - *maximum gap between the islands* (× median square): the South Island's squares move together toward the North Island until the closest pair is that far apart, never overlapping;
+  - *island outline distance from its areas* (× median square, default 0.25).
+- **Labels:** territory and island labels in the no-map view are drawn at a size browsers render and scaled to the size wanted, because browsers cap font sizes and map units are metres. Size, colour and font follow the settings. Suburb names in map view follow the label size, font and colour too.

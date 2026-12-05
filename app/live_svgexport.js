@@ -7,7 +7,7 @@
 const MSTYLE_DEFAULT = { title: "", subtitle: "", titleFont: "system-ui, sans-serif", titleSize: 28, titleColour: "#1a1a1a", subtitleSize: 15,
   labelFont: "system-ui, sans-serif", labelSize: 1, labelColour: "#333333", islandLabelColour: "#666666", islandLabelSize: 1,
   legendFont: "system-ui, sans-serif", legendSize: 13, bg: "#ffffff", stroke: "#ffffff", strokeW: 1.5, taStroke: "#1a1a1a", taStrokeW: 1.4,
-  island: "#1f6fd1", islandW: 2.5, ramp: "default", rampLo: "#deebf7", rampHi: "#08306b", maxGap: "", legend: true, width: 1600 };
+  island: "#1f6fd1", islandW: 2.5, ramp: "default", rampLo: "#deebf7", rampHi: "#08306b", maxGap: "", islandGap: "", islandPad: 0.25, legend: true, width: 1600 };
 const MSTYLE = Object.assign({}, MSTYLE_DEFAULT, jget("map-style", {}));
 const RAMP0 = RAMP.slice();
 function applyRamp() {
@@ -42,6 +42,8 @@ let exportDialogHTML = function () {
         <b class="small" style="display:block;margin-top:8px">Spacing (no-map view)</b>
         <label class="small" style="display:block">Maximum gap between areas, × median square <input type="number" data-ms="maxGap" value="${esc(MSTYLE.maxGap)}" min="0" max="5" step="0.05" style="width:70px" placeholder="none"></label>
         <p class="small muted" style="margin:2px 0">Empty keeps geographic spacing; 0 closes every gap. Areas farther from their nearest neighbour are moved toward it, even where that departs from the real distances.</p>
+        <label class="small" style="display:block;margin-top:4px">Maximum gap between the islands, × median square <input type="number" data-ms="islandGap" value="${esc(MSTYLE.islandGap)}" min="0" max="20" step="0.1" style="width:70px" placeholder="none"></label>
+        <label class="small" style="display:block">Island outline distance from its areas, × median square <input type="number" data-ms="islandPad" value="${esc(MSTYLE.islandPad)}" min="0" max="5" step="0.05" style="width:70px"></label>
         <b class="small" style="display:block;margin-top:8px">File</b>${msField("width", "Width (px)", "num", 'min="200" max="10000" step="50"')}</div></div>
     <div class="row" style="gap:6px;margin-top:10px;position:sticky;bottom:0;background:var(--panel);padding:6px 0"><button class="btn primary" type="button" data-msdownload>Download SVG</button><button class="btn" type="button" data-msreset>Reset settings</button></div></div>`;
 };

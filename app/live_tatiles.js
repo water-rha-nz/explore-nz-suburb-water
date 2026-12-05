@@ -57,6 +57,8 @@ function geoTreemap(items, r, out) {
 MAPV.taScale = store.get("map-tascale", "linear");
 // area scale: linear, or logarithmic (log₁₀(1 + n)) so small territories and suburbs stay visible beside large ones
 const scaleW = (w) => MAPV.taScale === "log" ? Math.max(0.05, Math.log10(1 + Math.max(0, w))) : Math.max(1, w);
+// text at a size browsers render (they cap font sizes, and map units are metres): drawn at 100 and scaled to the size wanted
+const svgText = (x, y, size, txt, attrs, css) => `<text transform="translate(${x},${y}) scale(${size / 100})" style="pointer-events:none;font-size:100px;${css || ""}" ${attrs || ""}>${esc(txt)}</text>`;
 function carto() {
   const f = fillOf(MAPV.fill), st = studyOf_(), inStudy = (c) => st && (st.ta_codes || []).includes(c);
   const tas = (BATCH.tas || []).filter((t) => MAPV.taScope === "all" || inStudy(t.code));
@@ -108,13 +110,23 @@ function carto() {
         const dx = B.cx - A.cx, dy = B.cy - A.cy, ox = gap - Math.abs(dx), oy = gap - Math.abs(dy); if (ox <= 0 || oy <= 0) continue;
         if (ox < oy) { const sx = Math.sign(dx || 1) * ox / 2; A.cx -= sx; B.cx += sx; } else { const sy = Math.sign(dy || 1) * oy / 2; A.cy -= sy; B.cy += sy; } }
       if (!moved) break; } }
+  // optional maximum gap between the islands (Export settings): the South Island's squares move together toward the North
+  // Island until the closest pair is that far apart (never overlapping)
+  const IG = (typeof MSTYLE === "object" && MSTYLE.islandGap != null && MSTYLE.islandGap !== "") ? +MSTYLE.islandGap : null;
+  const NI = cells.filter((c) => c.isl === "N"), SI = cells.filter((c) => c.isl === "S");
+  if (IG != null && NI.length && SI.length) { const medS = cells.map((c) => c.s).sort((a, b) => a - b)[Math.floor(cells.length / 2)], lim = IG * medS;
+    const cen = (l) => [l.reduce((t, c) => t + c.cx, 0) / l.length, l.reduce((t, c) => t + c.cy, 0) / l.length], a = cen(NI), b = cen(SI), v = [a[0] - b[0], a[1] - b[1]];
+    const gapAt = (t) => { let g = Infinity; for (const A of NI) for (const B of SI) { const dx = Math.abs(A.cx - (B.cx + v[0] * t)) - (A.s + B.s) / 2, dy = Math.abs(A.cy - (B.cy + v[1] * t)) - (A.s + B.s) / 2;
+      const d = dx > 0 && dy > 0 ? Math.hypot(dx, dy) : Math.max(dx, dy); if (d < g) g = d; } return g; };
+    if (gapAt(0) > lim) { let lo = 0, hi = 1; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (gapAt(m) >= lim) lo = m; else hi = m; }
+      for (const c of SI) { c.cx += v[0] * lo; c.cy += v[1] * lo; } } }
   for (const c of cells) c.r = [c.cx - c.s / 2, -c.cy - c.s / 2, c.s, c.s];   // svg: y down
   // island outlines: the convex hull around each island's squares, padded
   const hull = (pts) => { pts = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]); const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
     const lo = [], up = []; for (const p of pts) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
     for (const p of pts.slice().reverse()) { while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
     return lo.slice(0, -1).concat(up.slice(0, -1)); };
-  const boxes = ["N", "S"].map((k) => { const l = cells.filter((c) => c.isl === k); if (!l.length) return null; const pad = kk * 0.08 * Math.sqrt(Math.max(...l.map((c) => c.w)));
+  const boxes = ["N", "S"].map((k) => { const l = cells.filter((c) => c.isl === k); if (!l.length) return null; const medS2 = cells.map((c) => c.s).sort((a, b) => a - b)[Math.floor(cells.length / 2)], pad = (MSTYLE.islandPad === "" || MSTYLE.islandPad == null ? 0.25 : +MSTYLE.islandPad) * medS2;
     const pts = l.flatMap((c) => [[c.r[0] - pad, c.r[1] - pad], [c.r[0] + c.r[2] + pad, c.r[1] - pad], [c.r[0] - pad, c.r[1] + c.r[3] + pad], [c.r[0] + c.r[2] + pad, c.r[1] + c.r[3] + pad]]);
     const h = hull(pts), topP = h.reduce((a, p) => p[1] < a[1] ? p : a, h[0]); return { k, topX: topP[0], d: "M" + h.map((p) => p.map(Math.round).join(",")).join("L") + "Z", top: Math.min(...h.map((p) => p[1])), left: Math.min(...h.map((p) => p[0])) }; }).filter(Boolean);
   const xs = cells.flatMap((c) => [c.r[0], c.r[0] + c.r[2]]), ys = cells.flatMap((c) => [c.r[1], c.r[1] + c.r[3]]);
@@ -138,9 +150,9 @@ function carto() {
       if (showS) for (const sc of c.subcells) { const v = C.f[3] ? C.f[3](sc.s) : null;
         h += `<rect x="${sc.r[0]}" y="${sc.r[1]}" width="${sc.r[2]}" height="${sc.r[3]}" fill="${colourOf(v, cl) || "var(--land)"}" stroke="${MSTYLE.stroke}" stroke-width="${MSTYLE.strokeW * 0.4}" vector-effect="non-scaling-stroke"><title>Suburb: ${esc(val(v))}</title></rect>`; }
       if (showT || !showS) h += `<rect x="${c.r[0]}" y="${c.r[1]}" width="${c.r[2]}" height="${c.r[3]}" fill="${showS ? "none" : colourOf(c.v, cl) || "var(--land)"}" stroke="${showS ? MSTYLE.taStroke : MSTYLE.stroke}" stroke-width="${showS ? MSTYLE.taStrokeW : MSTYLE.strokeW}" vector-effect="non-scaling-stroke"><title>T${c.rank}: ${esc(val(c.v))} (${esc(C.f[1])})</title></rect>`
-        + (showT && c.r[2] > C.bbox[2] * 0.05 ? `<text x="${c.r[0] + c.r[2] / 2}" y="${c.r[1] + c.r[3] / 2}" text-anchor="middle" dominant-baseline="middle" fill="${MSTYLE.labelColour}" style="pointer-events:none;font-family:${MSTYLE.labelFont};font-size:${Math.min(c.r[2], c.r[3]) * 0.2 * MSTYLE.labelSize}px;font-weight:600;paint-order:stroke;stroke:${MSTYLE.bg};stroke-width:${Math.min(c.r[2], c.r[3]) * 0.03}px">T${c.rank}</text>` : ""); }
+        + (showT && c.r[2] > C.bbox[2] * 0.05 ? svgText(c.r[0] + c.r[2] / 2, c.r[1] + c.r[3] / 2, Math.min(c.r[2], c.r[3]) * 0.2 * MSTYLE.labelSize, `T${c.rank}`, `text-anchor="middle" dominant-baseline="middle" font-weight="600" paint-order="stroke" stroke="${MSTYLE.bg}" stroke-width="3"`, `fill:${MSTYLE.labelColour};font-family:${MSTYLE.labelFont}`) : ""); }
     const fs = Math.max(C.bbox[2], C.bbox[3]) * 0.03;
-    for (const b of C.boxes) h += `<path d="${b.d}" fill="none" stroke="${MSTYLE.island}" stroke-width="${MSTYLE.islandW}" stroke-linejoin="round" vector-effect="non-scaling-stroke" style="pointer-events:none"/><text x="${b.topX}" y="${b.top - fs * 0.4}" text-anchor="middle" fill="${MSTYLE.islandLabelColour}" style="font-family:${MSTYLE.labelFont};font-size:${fs * MSTYLE.islandLabelSize}px;pointer-events:none">${b.k === "N" ? "North Island" : "South Island"}</text>`;
+    for (const b of C.boxes) h += `<path d="${b.d}" fill="none" stroke="${MSTYLE.island}" stroke-width="${MSTYLE.islandW}" stroke-linejoin="round" vector-effect="non-scaling-stroke" style="pointer-events:none"/>${svgText(b.topX, b.top - fs * 0.4 * MSTYLE.islandLabelSize, fs * MSTYLE.islandLabelSize, b.k === "N" ? "North Island" : "South Island", `text-anchor="middle"`, `fill:${MSTYLE.islandLabelColour};font-family:${MSTYLE.labelFont}`)}`;
     gG.innerHTML = h;
     for (const id of ["mv-pres", "mv-lab", "mv-selx"]) { const g = svg.querySelector("#" + id); if (g) g.innerHTML = ""; }
     MAPV.note = `No map: ${C.cells.length} territories as squares placed where they are (pushed apart to avoid overlap), area ∝ ${MAPV.taScale === "log" ? "log of " : ""}${MAPV.taSize === "equal" ? "equal" : MAPV.taSize === "connections" ? "water connections" : "residential sections"}${showS ? "; suburbs inside, area ∝ residential sections" : ""}. Unnamed: territories by rank of value (T1 = highest).`;

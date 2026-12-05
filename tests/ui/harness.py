@@ -77,6 +77,9 @@ with sync_playwright() as p:
             # export settings, crop area, download
             js2("document.querySelector('#mv-map [data-msopen]').click()"); pg.wait_for_timeout(500)
             js2("(() => { const t = document.querySelector('#ms-panel [data-ms=title]'); t.value = 'Test export'; t.dispatchEvent(new Event('input', {bubbles: true})); const c = document.querySelector('#ms-panel [data-ms=bg]'); c.value = '#fff4e0'; c.dispatchEvent(new Event('input', {bubbles: true})); const g = document.querySelector('#ms-panel [data-ms=maxGap]'); g.value = '0.1'; g.dispatchEvent(new Event('change', {bubbles: true})); })()"); pg.wait_for_timeout(1500)
+            fs0 = js2("(document.querySelector('#mv-glyph text') || {}).style ? document.querySelector('#mv-glyph text').getAttribute('transform') : null")
+            js2("(() => { for (const [k, v] of [['labelSize', '2.5'], ['islandGap', '0.3'], ['islandPad', '0.8']]) { const t = document.querySelector('#ms-panel [data-ms=' + k + ']'); t.value = v; t.dispatchEvent(new Event('input', {bubbles: true})); } })()"); pg.wait_for_timeout(1500)
+            errors.append("label font-size before/after: " + str(fs0) + " / " + str(js2("(document.querySelector('#mv-glyph text') || {}).style ? document.querySelector('#mv-glyph text').getAttribute('transform') : null")))
             el = pg.query_selector("#datamap"); el and el.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_export_panel.png"))
             js2("document.querySelector('#ms-panel [data-mscrop]').click()"); pg.wait_for_timeout(800)
             bb = js2("(() => { const r = document.querySelector('#mv-map svg').getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; })()")
