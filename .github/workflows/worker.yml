@@ -48,6 +48,9 @@ jobs:
       - name: Pool-detection diagnostics (manual; anonymous aggregates)
         if: github.event_name == 'workflow_dispatch' && inputs.diagnose == 'pools' && matrix.leg == 1
         run: python -m nzsw.cli pool-diagnose
+      - name: Census geographies (manual; public codelists)
+        if: github.event_name == 'workflow_dispatch' && inputs.diagnose == 'census-geo' && matrix.leg == 1
+        run: python -m nzsw.cli census-discover
       - name: Re-apply pool rules to stored candidates (manual; anonymous counts)
         if: github.event_name == 'workflow_dispatch' && inputs.diagnose == 'rejudge' && matrix.leg == 1
         run: python -m nzsw.cli pools-rejudge && python -m nzsw.cli pool-diagnose

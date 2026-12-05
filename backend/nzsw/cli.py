@@ -222,6 +222,7 @@ def main(argv=None):
     ph = sub.add_parser("pool-households-apply"); ph.add_argument("--spec", required=True)
     pa = sub.add_parser("pool-review-apply"); pa.add_argument("--spec", required=True)
     sub.add_parser("pools-score-all")
+    sub.add_parser("census-discover")
     dd = sub.add_parser("pools-dedupe"); dd.add_argument("--apply", action="store_true")
     pf = sub.add_parser("pool-fine"); pf.add_argument("--spec", required=True, help="PACKID:1,2,3"); pf.add_argument("--out", required=True)
     a = ap.parse_args(argv)
@@ -294,6 +295,21 @@ def main(argv=None):
                     cur.execute("update pool_candidates p set dup_of = d.keep from _dd d where d.id = p.id")
             for k, n in kinds.items(): tot[k] = tot.get(k, 0) + n
         print(("marked" if a.apply else "would mark") + f" {sum(tot.values()):,} duplicate pools: " + ", ".join(f"{k} {n:,}" for k, n in sorted(tot.items())))
+    elif a.cmd == "census-discover":   # which geographies the census tables offer (public codelists; no data)
+        import requests as _rq
+        from .steps import ADE, ADE_TABLES, key as _key
+        H = {"Ocp-Apim-Subscription-Key": _key("statsnz_ade"), "Accept": "application/vnd.sdmx.structure+json;version=1.0"}
+        for df in ADE_TABLES:
+            r = _rq.get(f"{ADE}/dataflow/STATSNZ/{df}/1.0", params={"references": "all", "detail": "full"}, headers=H, timeout=60)
+            print(f"{df}: HTTP {r.status_code}")
+            if r.status_code != 200: continue
+            j = r.json(); data = j.get("data", j)
+            for cl in data.get("codelists", []):
+                codes = cl.get("codes", [])
+                if "GEO" not in cl.get("id", ""): continue
+                nm = lambda c: (c.get("name") if isinstance(c.get("name"), str) else (c.get("names") or {}).get("en")) or ""
+                tas = [c for c in codes if any(w in nm(c) for w in ("District", "City", "Auckland"))]
+                print(f"  codelist {cl.get('id')}: {len(codes)} codes; e.g. " + "; ".join(f"{c.get('id')}={nm(c)}" for c in codes[:4]) + f" | territory-like {len(tas)}: " + "; ".join(f"{c.get('id')}={nm(c)}" for c in tas[:6]))
     elif a.cmd == "pool-review-apply":   # a Claude Code session's verdicts, by pack number
         from . import poolstudy; poolstudy.apply_reviews(con, a.spec)
     elif a.cmd == "pools-score-all":   # the all-regions learned check, applied where a capture has no applied model of its own
