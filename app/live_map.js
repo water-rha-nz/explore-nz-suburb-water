@@ -396,7 +396,7 @@ function legendHTML() {
       <div style="display:flex;flex-wrap:wrap;gap:2px 10px">${MAKEUP.map(([l, c]) => `<span><i style="display:inline-block;width:12px;height:10px;background:${c};vertical-align:-1px"></i> ${l}</span>`).join("")}</div>`;
   }
   if (MAPV.layout === "carto") h += `${hd("Territory area")}${[["sections", "Residential sections (water service size)"], ["connections", "Water connections (meter data)"], ["equal", "Equal"]].map(([k, l]) =>
-      `<label style="display:block"><input type="radio" name="mv-tasize" data-mvtasize="${k}" ${k === MAPV.taSize ? "checked" : ""}> ${l}</label>`).join("")}<div id="mv-note" class="muted" style="margin-top:6px">${esc(MAPV.note)}</div>`;
+      `<label style="display:block"><input type="radio" name="mv-tasize" data-mvtasize="${k}" ${k === MAPV.taSize ? "checked" : ""}> ${l}</label>`).join("")}${hd("Area scale")}${seg("data-mvtascale", MAPV.taScale, [["linear", "Linear"], ["log", "Logarithmic"]])}<div id="mv-note" class="muted" style="margin-top:6px">${esc(MAPV.note)}</div>`;
   else h += `${hd(MAPV.layout === "tiles" ? "Tile size" : "Scale suburbs by (cartogram)")}${MAPV.layout === "tiles" ? infoBtn("size:tiles") + infoBox("size:tiles") : ""}
     ${SIZES.map(([k, l, , src]) => `<label style="display:block"><input type="radio" name="mv-size" data-mvsize="${k}" ${k === MAPV.sizeBy ? "checked" : ""}> ${k === "none" ? (MAPV.layout === "tiles" ? "Equal tiles" : "Real area") : "Area ∝ " + l.toLowerCase()}${src ? srcRef(src) : ""}${infoBtn("size:" + k)}</label>${infoBox("size:" + k)}`).join("")}
     ${hd("Symbols")}<p class="muted" style="margin:0 0 3px">Symbols that would overlap merge into one; hover to enlarge, click for the summary.</p>

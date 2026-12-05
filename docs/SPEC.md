@@ -1079,7 +1079,10 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
 
 - **Layers, combined freely:** *Map*, *Territories* and *Suburbs*.
   - **With the map:** suburbs and territories are their outlines. Territories are filled by their value when suburbs are off.
-  - **Without the map (no GIS information):** territories are rectangles packed with no gaps, area proportional to their water service (residential sections, water connections from meter data, or equal). A geographic treemap keeps them roughly where they are: each split follows the longer side, ordered west to east or north to south. North and South Island are outlined around their territories, and suburbs are packed the same way inside their territory (area ∝ residential sections).
+  - **Without the map (no GIS information):** each territory is a square, area proportional to its water service (residential sections, water connections from meter data, or equal), on a linear or logarithmic scale (log₁₀(1 + n), so small territories stay visible).
+    - **Placement:** squares start at their territory's real position. Overlaps are pushed apart, the smaller square moving more, while each square is pulled toward its island's weighted centre and, more weakly, back to its real position (a Demers cartogram). The squares pack closely, each island keeps its rough shape, and north, south, east and west relationships are kept.
+    - **Islands:** each is outlined by the padded convex hull of its squares. Membership comes from the territory's position: north of Cook Strait, or the lower North Island east of it.
+    - **Suburbs:** packed without gaps inside their territory's square by a geographic treemap (area ∝ residential sections, same scale).
   - **Nothing is named without the map:** territories show their rank of value (T1 = highest), tooltips give values only, and suburb selection, pools and labels are off.
 - **Territories:** *This study's* or *All*. On the map this filters the territory outlines; in territory tiles it sets which territories get a tile. Territories without loaded suburbs have no suburb statistics, but they do have water-service values.
 - **Information tabs**, added additively: Census, Property (LINZ), Imagery, Climate and Water services. Only the statistics of the selected tabs are listed.
