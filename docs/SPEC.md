@@ -1344,3 +1344,10 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
 - **On the map:** while the target panel is open, the no-map view shows each area's mini target beside its square and label. Drag one to move it; positions are kept per study and scope, and *Reset positions on the map* clears them. They disappear when the panel closes.
 - **Header and subheader:** the panel's fields start with the map export's text. Clearing a field leaves that line out of the chart.
 - **Water service area LaTeX table:** pivoted, with a column per water service area (North Island first, then by number) and rows for Island, Suburbs and each statistic.
+
+## 84. Wedge labels and statistic ids
+
+- **Wedge labels:** each mini target's wedges are labelled with the statistic's number (its id in the key) or its short name (Target chart → *Wedge labels*). Labels sit just outside the rim, aligned away from the centre.
+  - Sizes: *Wedge label size in the file (px)* and *on the map × target*.
+  - *Wedge labels on the map* turns them off on the map.
+- **Annotation ids:** while the target panel is open, annotation lines for statistics in the target start with the statistic's id, e.g. `[1] Census · Owner-occupied: 68%`, matching the wedge numbers and the key.
