@@ -6424,7 +6424,8 @@ function annText(f, v) {
     if (/1 = yes/.test(unit)) val = v >= 0.5 ? "yes" : "no";
     else if (unit === "$") val = "$" + n; else if (/^\$\//.test(unit)) val = "$" + n + unit.slice(1);
     else if (unit === "%") val = n + "%"; else if (unit) val = `${n} ${unit}`; else val = n; }
-  return `${ANN_CAT(f)} · ${name}: ${val}`; }
+  const id = typeof tgIdOf === "function" ? tgIdOf(f[0]) : null;   // the statistic's number in the target chart, while its panel is open
+  return `${id ? `[${id}] ` : ""}${ANN_CAT(f)} · ${name}: ${val}`; }
 document.addEventListener("change", (e) => { const t = e.target; if (!t || !t.matches || !t.matches("#mv-legend [data-mvlabelnum]")) return; MSTYLE.labelNum = t.checked; store.set("map-style", JSON.stringify(MSTYLE)); restyle(true); });
 // how a level shows areas with no value: a colour and an opacity per level (area fill, boundary colour, water service area
 // colour); defaults: the land colour, grey edges, light grey water service areas, all opaque
@@ -6675,6 +6676,10 @@ function targetData() { const TG = tgOpt(), AREA_COL = TG_PALETTES[TG.palette] |
     return (x) => x == null ? null : hi > lo ? (x - lo) / (hi - lo) : 0.5; });
   const ts = cells.map((c, i) => norm.map((fn, j) => fn(vals[i][j])));
   return { TG, axes, cells, vals, ts, col: (i) => TG.colour === "single" ? (TG.single || "#5f7480") : AREA_COL[i % AREA_COL.length] }; }
+// the wedge label: the statistic's number (its id in the key and in annotations) or its short name
+const wedgeLabels = (axes) => tgVal("wedgeLabel", "id") === "name" ? axes.map(axisName) : axes.map((_, j) => String(j + 1));
+// the id of a statistic among the target's statistics (for annotations), while the target panel is open
+function tgIdOf(key) { if (typeof TGP !== "object" || !TGP.open) return null; try { const T = tgOpt(), ks = Array.isArray(T.stats) && T.stats.length ? T.stats : radarStats().map((f) => f[0]); const i = ks.indexOf(key); return i >= 0 ? i + 1 : null; } catch (_) { return null; } }
 const axisName = (a) => (typeof ANN_SHORT === "object" && ANN_SHORT[a[0]]) || a[1].replace(/\s*\(.*\)\s*$/, "");
 const axisUnit = (a) => { const u = ((a[1].match(/\(([^)]*)\)\s*$/) || [])[1] || "").replace(/^mean,?\s*/, ""); return /1 = yes/.test(u) ? "" : u; };
 // one mini target: a wedge per statistic (the first centred at 12 o'clock), banded in thirds, a pale hollow centre, each
@@ -6694,8 +6699,9 @@ function miniTarget(cx, cy, R, ts, col, o) { o = o || {}; const n = ts.length, U
     if (MSTYLE.radarChevrons !== false) for (let k = 1; k <= 2; k++) { const rc = R0 + (R - R0) * (0.15 + 0.7 * k / 3), sz = R * 0.07 * (0.7 + 0.5 * k / 2), da = Math.min((b1 - b0) * 0.3, sz * 0.9 / rc), [ax, ay] = P(rc - sz * 0.5, bm - da), [tx, ty] = P(rc + sz * 0.5, bm), [ex, ey] = P(rc - sz * 0.5, bm + da);
       h += `<path d="M${ax},${ay}L${tx},${ty}L${ex},${ey}" fill="none" stroke="${ink}" stroke-opacity="${f2d(0.4 * (0.2 + 0.8 * t))}" stroke-width="${f2d(1.2 * sw)}" stroke-linecap="round" stroke-linejoin="round"/>`; } });
   h += `<circle cx="${f2d(cx)}" cy="${f2d(cy)}" r="${f2d(R)}" fill="none" stroke="${ink}" stroke-opacity=".3" stroke-width="${f2d(sw)}"/><circle cx="${f2d(cx)}" cy="${f2d(cy)}" r="${f2d(R0)}" fill="#e9edf2" stroke="${ink}" stroke-opacity=".25" stroke-width="${f2d(sw)}"/>`;
-  if (o.numbers) { const fs = o.numSize || R * 0.16; for (let j = 0; j < n; j++) { const [x, y] = P(R + fs * 0.8, a0(j) + U / 2); h += `<text x="${x}" y="${y}" font-size="${f2d(fs)}" font-family="${esc(o.font || "sans-serif")}" fill="${ink}" fill-opacity=".75" text-anchor="middle" dominant-baseline="middle">${j + 1}</text>`; } }
-  if (o.label) { const fs = o.labelSize || R * 0.22; h += `<text x="${f2d(cx)}" y="${f2d(cy + R + (o.numbers ? (o.numSize || R * 0.16) * 1.6 : 0) + fs * 1.1)}" font-size="${f2d(fs)}" font-family="${esc(o.font || "sans-serif")}" font-weight="600" fill="${ink}" text-anchor="middle">${esc(o.label)}</text>`; }
+  if (o.numbers || o.wedgeLabels) { const fs = o.numSize || R * 0.16, labs = o.wedgeLabels || ts.map((_, j) => String(j + 1)), tx = o.text || ((x, y, size, t, anchor) => `<text x="${x}" y="${y}" font-size="${f2d(size)}" font-family="${esc(o.font || "sans-serif")}" fill="${ink}" fill-opacity=".8" text-anchor="${anchor}" dominant-baseline="middle">${esc(t)}</text>`);
+    for (let j = 0; j < n; j++) { const am = a0(j) + U / 2, c = Math.cos(am), anchor = c > 0.3 ? "start" : c < -0.3 ? "end" : "middle", [x, y] = P(R + fs * (anchor === "middle" ? 0.8 : 0.5), am); h += tx(x, y, fs, labs[j], anchor); } }
+  if (o.label) { const fs = o.labelSize || R * 0.22; h += `<text x="${f2d(cx)}" y="${f2d(cy + R + (o.numbers || o.wedgeLabels ? (o.numSize || R * 0.16) * 1.6 : 0) + fs * 1.1)}" font-size="${f2d(fs)}" font-family="${esc(o.font || "sans-serif")}" font-weight="600" fill="${ink}" text-anchor="middle">${esc(o.label)}</text>`; }
   return h; }
 // the export: the header and subheader (each its own; empty means none), a key of the numbered statistics, then a mini
 // target per water service area on the same scales, in a grid
@@ -6712,9 +6718,9 @@ async function targetSVG() { if (!BATCH.tas) BATCH.tas = await q(sb.rpc("ta_outl
     let ly = y + lf * 0.8; T.axes.forEach((a, j) => { ly += lf * 1.35; h += `<text x="${kx + kr + lf * 2.5}" y="${ly}" font-family="${esc(ff)}" font-size="${lf}" fill="${ink}"><tspan font-weight="600">${j + 1}</tspan>  ${esc(axisName(a))}${TG.units !== false && axisUnit(a) ? ` <tspan fill-opacity=".7">(${esc(axisUnit(a))})</tspan>` : ""}</text>`; });
     if (TG.ringLabels !== false) { ly += lf * 1.35; h += `<text x="${kx + kr + lf * 2.5}" y="${ly}" font-family="${esc(ff)}" font-size="${lf * 0.85}" fill="${ink}" fill-opacity=".65">Bands: low, mid, high thirds of the range among the areas shown${TG.scale && TG.scale !== "map" ? ` (${TG.scale})` : ""}.</text>`; }
     y = Math.max(ky + kr + lf * 1.5, ly + lf); }
-  const lab = tf, cellW = 2 * MR + Math.max(24, tf * 2.4), cellH = 2 * MR + tf * 1.6 * 2 + lab * 1.4, cols = Math.max(1, Math.floor((W - 32) / cellW)), x0 = (W - Math.min(cols, T.cells.length) * cellW) / 2;
+  const wl = +tgVal("wedgeSize", 0) || tf * 0.75, wname = tgVal("wedgeLabel", "id") === "name" ? Math.max(...T.axes.map((a) => axisName(a).length)) * wl * 0.55 : wl, lab = tf, cellW = 2 * MR + Math.max(24, wname * 2 + wl), cellH0 = 2 * MR + wl * 2.4 + lab * 1.4, cellH = cellH0 + tf * 0.8, cols = Math.max(1, Math.floor((W - 32) / cellW)), x0 = (W - Math.min(cols, T.cells.length) * cellW) / 2;
   T.cells.forEach((c, i) => { const cx = x0 + (i % cols) * cellW + cellW / 2, cy = y + 12 + Math.floor(i / cols) * cellH + MR + tf * 1.2;
-    h += miniTarget(cx, cy, MR, T.ts[i], T.col(i), { numbers: true, numSize: tf * 0.75, label: taName(c.rank), labelSize: lab, font: ff, ink, bg: MSTYLE.bg, bands: TG.bands }); });
+    h += miniTarget(cx, cy, MR, T.ts[i], T.col(i), { wedgeLabels: wedgeLabels(T.axes), numSize: +tgVal("wedgeSize", 0) || tf * 0.75, label: taName(c.rank), labelSize: lab, font: ff, ink, bg: MSTYLE.bg, bands: TG.bands }); });
   const H = Math.round(y + 12 + Math.ceil(T.cells.length / cols) * cellH + 8);
   let out = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><rect x="0" y="0" width="${W}" height="${H}" fill="${MSTYLE.bg}"/>${h}</svg>`;
   const cs = getComputedStyle(document.documentElement); out = out.replace(/var\((--[a-z0-9-]+)\)/gi, (m, v) => cs.getPropertyValue(v).trim() || "#888888");
@@ -6913,6 +6919,9 @@ function tgPanelHTML() {
       <div><b class="small">Mini targets</b>
         ${sel("colour", "Colour", [["area", "A colour per area (as the palette)"], ["single", "One colour"]], "area")}${tgVal("colour", "area") === "single" ? `<label class="small" style="display:inline-flex;gap:4px;align-items:center">colour <input type="color" data-tg="single" value="${esc(tgVal("single", "#5f7480"))}"></label>` : ""}
         <div>${num("miniR", "Radius in the file (px)", 'min="30" max="300" step="5"', 70)}${num("mapR", "Size on the map × square", 'min="0.1" max="3" step="0.05"', 0.6)}</div>
+        ${sel("wedgeLabel", "Wedge labels", [["id", "Statistic number (as in the key and annotations)"], ["name", "Short name"]], "id")}
+        <div>${num("wedgeSize", "Wedge label size in the file (px)", 'min="5" max="48"', Math.round((+MSTYLE.radarTextSize || 14) * 0.75))}${num("mapWedgeSize", "on the map × target", 'min="0.05" max="1" step="0.01"', 0.18)}</div>
+        ${chk("mapWedges", "Wedge labels on the map")}
         <button class="btn" type="button" data-tgposreset style="padding:0 6px;font-size:12px">Reset positions on the map</button></div>
       <div><b class="small">File</b> ${num("width", "Width (px)", 'min="500" max="3000" step="50"', 1000)}</div></div>
     <div class="row" style="gap:6px;margin-top:10px;position:sticky;bottom:0;background:var(--panel);padding:6px 0"><button class="btn primary" type="button" data-tgdownload>Download target chart (SVG)</button><button class="btn" type="button" data-tgreset>Reset</button></div></div>`; }
@@ -6925,7 +6934,7 @@ function tgPanel() { const el = $("#mv-legend"); if (!el) return; el.innerHTML =
 const tgSave = (redraw) => { store.set("map-style", JSON.stringify(MSTYLE)); clearTimeout(TGP.t); TGP.t = setTimeout(() => { if (redraw) tgPanel(); else tgPreview(); tgMapRedraw(); }, 150); };
 const tgMapRedraw = () => { const svg = $("#mv-map svg"); if (svg && BATCH.view && BATCH.view.id === "ovw") dynLayers(svg, BATCH.view.box); };
 for (const ev of ["input", "change"]) document.addEventListener(ev, (e) => { const t = e.target; if (!t || !t.closest || !t.closest("#tg-panel") || !t.dataset) return; const T = tgOpt();
-  if (t.dataset.tg) { const k = t.dataset.tg; T[k] = t.type === "checkbox" ? t.checked : t.type === "number" ? (t.value === "" ? "" : +t.value) : t.value; return tgSave(ev === "change" && k === "colour"); }
+  if (t.dataset.tg) { const k = t.dataset.tg; T[k] = t.type === "checkbox" ? t.checked : t.type === "number" ? (t.value === "" ? "" : +t.value) : t.value; return tgSave(ev === "change" && (k === "colour" || k === "wedgeLabel")); }
   if (t.dataset.tgms) { const k = t.dataset.tgms; MSTYLE[k] = t.type === "checkbox" ? t.checked : (t.value === "" ? "" : +t.value); return tgSave(false); }
   if (ev === "change" && t.dataset.tgstat) { const all = [...document.querySelectorAll("#tg-panel [data-tgstat]")].filter((x) => x.checked).map((x) => x.dataset.tgstat); T.stats = all; return tgSave(true); }
   if (ev === "change" && t.dataset.tgarea) { const box = [...document.querySelectorAll("#tg-panel [data-tgarea]")], on = box.filter((x) => x.checked).map((x) => x.dataset.tgarea); T.areas = on.length === box.length ? [] : on; return tgSave(true); } });
@@ -6943,7 +6952,8 @@ function tgOnMap(svg) { if (!svg || !svg.isConnected) return; let g = svg.queryS
   if (!g) { g = document.createElementNS("http://www.w3.org/2000/svg", "g"); g.id = "mv-tg"; svg.appendChild(g); }
   const T = targetData(), C = carto(), med = C.cells.map((c) => c.s).sort((a, b) => a - b)[Math.floor(C.cells.length / 2)] || 1, R = med * (+tgVal("mapR", 0.6)), P = posGet().tg || {}, byCode = new Map(C.cells.map((c) => [c.code, c]));
   g.innerHTML = T.cells.map((c0, i) => { const c = byCode.get(c0.code); if (!c) return ""; const o = P[c.code] || [0, 0], cx = c.r[0] + c.r[2] + R * 1.25 + o[0], cy = c.r[1] + c.r[3] / 2 + o[1];
-    return `<g data-mvdrag="tg|${esc(c.code)}" style="cursor:move"><title>${esc(taName(c.rank))}</title><circle cx="${cx}" cy="${cy}" r="${R * 1.05}" fill="${MSTYLE.bg}" fill-opacity=".85"/>${miniTarget(cx, cy, R, T.ts[i], T.col(i), { ink: MSTYLE.labelColour, bg: MSTYLE.bg, bands: T.TG.bands, sw: R * 0.012 })}</g>`; }).join(""); }
+    return `<g data-mvdrag="tg|${esc(c.code)}" style="cursor:move"><title>${esc(taName(c.rank))}</title><circle cx="${cx}" cy="${cy}" r="${R * 1.05}" fill="${MSTYLE.bg}" fill-opacity=".85"/>${miniTarget(cx, cy, R, T.ts[i], T.col(i), { ink: MSTYLE.labelColour, bg: MSTYLE.bg, bands: T.TG.bands, sw: R * 0.012, wedgeLabels: tgVal("mapWedges", true) !== false ? wedgeLabels(T.axes) : null, numSize: R * (+tgVal("mapWedgeSize", 0.18)),
+      text: (x, y, size, t, anchor) => svgText(x, y, size, t, `text-anchor="${anchor}" dominant-baseline="middle" paint-order="stroke" stroke="${MSTYLE.bg}" stroke-width="3"`, `fill:${MSTYLE.labelColour};font-family:${MSTYLE.labelFont}`) })}</g>`; }).join(""); }
 
 </script>
 </body>
