@@ -201,7 +201,7 @@ function carto() {
     for (const c of C.cells) if (showT || annot.length) h += taLabel(c, C, minFs, showT, annot);
     h += C.outer || "";   // outside labels last, over the squares
     const fs = Math.max(C.bbox[2], C.bbox[3]) * 0.03;
-    for (const b of C.boxes) h += `<path d="${b.d}" fill="none" stroke="${MSTYLE.island}" stroke-width="${MSTYLE.islandW}" stroke-linejoin="round" vector-effect="non-scaling-stroke" style="pointer-events:none"/><g data-mvdrag="isl|${b.k}" data-fs="${fs}">${svgText(b.topX + (+MSTYLE.islandLabelDx || 0) * fs, b.top - fs * 0.4 * MSTYLE.islandLabelSize + (+MSTYLE.islandLabelDy || 0) * fs, fs * MSTYLE.islandLabelSize, b.k === "N" ? "North Island" : "South Island", `text-anchor="middle"`, `fill:${MSTYLE.islandLabelColour};font-family:${MSTYLE.labelFont};pointer-events:auto;cursor:move`)}</g>`;
+    for (const b of C.boxes) h += `<path d="${b.d}" fill="none" stroke="${MSTYLE.island}" stroke-width="${MSTYLE.islandW}" stroke-linejoin="round" vector-effect="non-scaling-stroke" style="pointer-events:none"/>${((ip) => `<g data-mvdrag="isl|${b.k}" data-x="${ip[0]}" data-y="${ip[1]}">${svgText(ip[0], ip[1], fs * MSTYLE.islandLabelSize, b.k === "N" ? "North Island" : "South Island", `text-anchor="middle"`, `fill:${MSTYLE.islandLabelColour};font-family:${MSTYLE.labelFont};pointer-events:auto;cursor:move`)}</g>`)((posGet().isl || {})[b.k] || [b.topX, b.top - fs * 0.4 * MSTYLE.islandLabelSize])}`;
     gG.innerHTML = h;
     for (const id of ["mv-pres", "mv-lab", "mv-selx"]) { const g = svg.querySelector("#" + id); if (g) g.innerHTML = ""; }
     MAPV.note = `No map: ${C.cells.length} territories as squares placed where they are (pushed apart to avoid overlap), area ∝ ${MAPV.taScale === "log" ? "log of " : ""}${MAPV.taSize === "equal" ? "equal" : MAPV.taSize === "connections" ? "water connections" : "residential sections"}${showS ? "; suburbs inside, area ∝ residential sections" : ""}. Unnamed: territories numbered in the order of Regions in this study (then others by value).`;
@@ -216,7 +216,9 @@ function taLabel(c, C, minFs, showNum, annot) {
   const notes = annot.map((f) => { const v = taValue(f, c.code, c.subs); return `${f[1].replace(/\s*\(.*\)\s*$/, "")}: ${finite(v) ? fmt(v, f[2]) : "–"}`; });
   if (!showNum && !notes.length) return "";
   const num = taName(c.rank), POS = posGet(), moved = POS.lab[c.code];
-  const block = (px, py, f0, f1, anchor) => { const h = (showNum ? f0 : 0) + notes.length * f1 * 1.15; let yy = py - h / 2 + (showNum ? f0 / 2 : f1 * 0.6), out = "";
+  const block = (px, py, f0, f1, anchor, bg) => { const h = (showNum ? f0 : 0) + notes.length * f1 * 1.15; let yy = py - h / 2 + (showNum ? f0 / 2 : f1 * 0.6), out = "";
+    if (bg) { const bw = Math.max(showNum ? f0 * 0.62 * num.length : 0, ...notes.map((n) => n.length * f1 * 0.55)) + f1 * 0.8, bh = h + f1 * 0.5;   // a panel under the text: the leader line ends at its edge
+      out += `<rect x="${px - bw / 2}" y="${py - bh / 2}" width="${bw}" height="${bh}" rx="${f1 * 0.3}" fill="${MSTYLE.bg}" fill-opacity=".9" stroke="${MSTYLE.labelColour}" stroke-opacity=".25" stroke-width="0.6" vector-effect="non-scaling-stroke"/>`; }
     if (showNum) { out += svgText(px, yy, f0, num, `text-anchor="${anchor}" dominant-baseline="middle" ${halo}`, css); yy += f0 / 2 + f1 * 0.65; }
     for (const n of notes) { out += svgText(px, yy, f1, n, `text-anchor="${anchor}" dominant-baseline="middle" ${halo2}`, css); yy += f1 * 1.15; } return out; };
   const leader = (px, py) => `<line x1="${Math.min(c.r[0] + c.r[2], Math.max(c.r[0], px))}" y1="${Math.min(c.r[1] + c.r[3], Math.max(c.r[1], py))}" x2="${px}" y2="${py}" stroke="${MSTYLE.labelColour}" stroke-opacity=".6" stroke-width="0.8" vector-effect="non-scaling-stroke" style="pointer-events:none"/>`;
@@ -226,7 +228,7 @@ function taLabel(c, C, minFs, showNum, annot) {
   const fits = (showNum ? fs >= minFs : true) && hIn <= c.r[3] * 0.9 && wIn <= c.r[2] * 0.95;
   if (fits && !moved) return `<g data-mvdrag="lab|${c.code}">${block(x, y, fs, fsN, "middle")}</g>`;
   const f0 = fits ? fs : minFs, f1 = fits ? fsN : minFs * 0.8, w = Math.max(showNum ? f0 * 0.62 * num.length : 0, ...notes.map((n) => n.length * f1 * 0.55)), hgt = (showNum ? f0 : 0) + notes.length * f1 * 1.15;
-  if (moved) { const px = x + moved[0], py = y + moved[1]; return `<g data-mvdrag="lab|${c.code}">${inside(px, py) ? "" : leader(px, py)}${block(px, py, f0, f1, "middle")}</g>`; }
+  if (moved) { const px = x + moved[0], py = y + moved[1]; return `<g data-mvdrag="lab|${c.code}">${inside(px, py) ? "" : leader(px, py)}${block(px, py, f0, f1, "middle", !inside(px, py))}</g>`; }
   // outside: the best of several places around the square (clear of squares and labels placed so far, a short leader that
   // doesn't cross other squares)
   const P = C.placed || (C.placed = []), cellsR = C.cells.map((q) => q.r), ov = (a, b) => Math.max(0, Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]));
@@ -240,7 +242,7 @@ function taLabel(c, C, minFs, showNum, annot) {
     for (let t = 0.15; t < 1; t += 0.15) { const sx = x + (px - x) * t, sy = y + (py - y) * t; for (const q of C.cells) if (q !== c && sx > q.r[0] && sx < q.r[0] + q.r[2] && sy > q.r[1] && sy < q.r[1] + q.r[3]) cost += 3; }
     if (!best || cost < best.cost) best = { cost, px, py, box }; }
   P.push(best.box);
-  return `<g data-mvdrag="lab|${c.code}">${leader(best.px, best.py)}${block(best.px, best.py, f0, f1, "middle")}</g>`;
+  return `<g data-mvdrag="lab|${c.code}">${leader(best.px, best.py)}${block(best.px, best.py, f0, f1, "middle", true)}</g>`;
 }
 // hand-placed positions (dragging squares, labels and island names in the no-map view), per study and territory scope
 const posKey = () => { const st = studyOf_(); return `map-pos-${st ? st.id : "all"}-${MAPV.taScope}`; };
@@ -253,13 +255,13 @@ document.addEventListener("pointermove", (e) => { if (!PDRAG) return; const p = 
   if (!PDRAG.moved && Math.hypot(dx, dy) < vbOf(PDRAG.svg)[2] * 0.004) return; PDRAG.moved = true; PDRAG.d = [dx, dy]; PDRAG.g.setAttribute("transform", `translate(${dx},${dy})`); }, true);
 document.addEventListener("pointerup", () => { const d = PDRAG; PDRAG = null; if (!d || !d.moved) return; window._dragMoved = true; setTimeout(() => { window._dragMoved = false; }, 0);
   const [kind, id] = d.g.dataset.mvdrag.split("|"), [dx, dy] = d.d;
-  if (kind === "isl") { const fs = +d.g.dataset.fs || 1; MSTYLE.islandLabelDx = (+MSTYLE.islandLabelDx || 0) + dx / fs; MSTYLE.islandLabelDy = (+MSTYLE.islandLabelDy || 0) + dy / fs; store.set("map-style", JSON.stringify(MSTYLE)); }
+  if (kind === "isl") { const P = posGet(); P.isl = P.isl || {}; P.isl[id] = [+d.g.dataset.x + dx, +d.g.dataset.y + dy]; store.set(posKey(), JSON.stringify(P)); }   // each island name on its own, where it was put
   else { const P = posGet(), m = kind === "sq" ? P.sq : P.lab, o = m[id] || [0, 0]; m[id] = [o[0] + dx, o[1] + dy]; store.set(posKey(), JSON.stringify(P)); }
   restyle(); }, true);
 // the click that ends a drag doesn't select a suburb
 document.addEventListener("click", (e) => { if (window._dragMoved && e.target && e.target.closest && e.target.closest("#mv-map")) { e.stopPropagation(); e.preventDefault(); } }, true);
 document.addEventListener("click", (e) => { const b = e.target && e.target.closest && e.target.closest("#mv-legend [data-mvposreset]"); if (!b) return; e.preventDefault();
-  store.set(posKey(), "{}"); MSTYLE.islandLabelDx = 0; MSTYLE.islandLabelDy = 0; store.set("map-style", JSON.stringify(MSTYLE)); restyle(true); });
+  store.set(posKey(), "{}"); restyle(true); });
 // spacing in the no-map view: fixed, compact defaults (squares a little apart, distant ones drawn in, the islands close,
 // outlines just clear of their squares); move anything by dragging it
 const CARTO_GAP = { spacing: 0.1, maxGap: 0.35, islandGap: 1.2, islandPad: 0.2 };

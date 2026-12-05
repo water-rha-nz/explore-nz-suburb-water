@@ -1184,3 +1184,16 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
   - It queues every tile for a vegetation-only re-read (`imagery_tiles.gardens_only`, migration 0088), then metrics are recomputed.
   - Pool candidates and their reviews are untouched.
   - Until the re-read finishes, sections not yet re-read show zero garden area.
+
+## 71. Island names, label panels, radar export, description
+
+- **Island names** move independently. Each one dragged keeps its own position (per study and scope), no longer tied to its island outline or to the other name. The shared island label offset settings are gone. *Reset positions* returns them to the top of their outlines.
+- **Label panels:** labels and annotations outside their square sit on a panel in the background colour, so the leader line ends at the panel's edge rather than running under the text.
+- **Radar charts export** (Export settings → *Download radar charts (SVG)*):
+  - One radar per suburb, in a grid, for the radar wedges' statistics. It covers the suburbs in view on the map, or all shown in the no-map view, up to 400.
+  - It includes a colour key, the wedge order, and a description generated from the wedges' sources (or the hand-written description).
+- **Description** under the map:
+  - Generated from the statistics shown: sources (from the source list, plus council and tender documents for meters and charging schedules for charges), and how census, territory and imagery figures are derived.
+  - It also says territories are unnamed and their positions schematic, gives the data licences (CC BY 4.0), and the date.
+  - Edit it to write your own. *Automatic* returns to the generated text.
+  - The map export puts it at the foot. Untick *Include the description* in Export settings to leave it out.
