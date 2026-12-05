@@ -315,6 +315,28 @@ def pack_negatives(con, out_dir, n=360):
                            order="coalesce(p.p_model, case when p.tool_pool then 0.5 else 0 end) desc, p.id")
 
 
+# the faster plan for missed pools: the candidates still counted as not a pool and unjudged, narrowed to where pools are likely.
+# Residential: sections with at least one title, 150-3,000 m2. stage "reg": one region (its anonymous token), residential,
+# pool-sized (4-120 m2); "shape": all regions, residential, 6-80 m2 and compact (solidity >= 0.8); "random": a random sample of
+# all that are left (to estimate the miss rate that remains).
+_NEG = "p.dup_of is null and not coalesce(p.model_pool, p.tool_pool, false)"
+_RES = """s.n_titles >= 1 and coalesce(s.polygon_m2, s.survey_area, 0) between 150 and 3000"""
+def pack_neg_fast(con, out_dir, n, stage, region_token=None):
+    from .cli import token
+    if stage == "reg":
+        regs = [r for (r,) in con.execute("select distinct region_id from sections where region_id is not null").fetchall() if token(r) == region_token]
+        if not regs: raise SystemExit(f"no region with token {region_token}")
+        where = f"{_NEG} and {_RES} and coalesce(p.area_m2, 0) between 4 and 120 and s.region_id = any(array{regs!r}::text[])"
+        order = "coalesce(p.p_model, case when p.tool_pool then 0.5 else 0 end) desc, p.id"
+    elif stage == "shape":
+        where = f"{_NEG} and {_RES} and coalesce(p.area_m2, 0) between 6 and 80 and coalesce((p.features->>'solidity')::float8, 0) >= 0.8"
+        order = "coalesce(p.p_model, case when p.tool_pool then 0.5 else 0 end) desc, p.id"
+    elif stage == "random":
+        where, order = _NEG, "md5(p.id::text || 'spot-check')"
+    else: raise SystemExit("stage: reg | shape | random")
+    return pack_unlabelled(con, out_dir, n, where=where, order=order)
+
+
 def pack_unlabelled(con, out_dir, n=180, where="((p.p_model between 0.15 and 0.85) or (p.p_model is null and p.tool_pool))",
                     order="(p.p_model is null), abs(coalesce(p.p_model, 0.5) - 0.5), p.id"):
     """Stage 1 pack of candidates no person has validated and no review has judged, where a review helps most: those the learned
