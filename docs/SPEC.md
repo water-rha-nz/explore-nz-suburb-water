@@ -1109,3 +1109,9 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
 
 - *Regions in this study* has a **#** column showing each region's territory number on the data map (T1, T2, …), with ↑ ↓ buttons to reorder. The order is kept in the browser for each study.
 - Territory numbers in the no-map view follow this order. Territories outside the study come after it, numbered by value.
+
+## 67. Census for all territories; a second statistic on boundaries; spacing
+
+- **Census per territory:** `ta_census` holds Stats NZ's own territory figures from the 2023 census tables (territory codes in the same geography list), for all 67 territories and the 2013, 2018 and 2023 censuses. Territory views use them for the census statistics (household size, income, owner-occupied, separate houses, bedrooms), so every territory has census values, not only those with loaded suburbs. Suburbs keep their SA2-based values. The census doesn't record section size; that comes from LINZ parcels where loaded. Refresh with `nzsw.cli census-ta` (dispatch `diagnose=census-ta`).
+- **Second statistic:** Ctrl+click (⌘+click) a statistic in the legend. The first statistic fills the areas; the second colours their boundaries on an orange ramp. Suburb boundaries are coloured when suburbs are shown, otherwise the water service (territory) boundaries, both with and without the map. The legend shows its ramp, with *Clear second statistic*.
+- **Spacing:** *Spacing between water service areas* (× their size, default 0.12, up from 0.02) sets the minimum gap between territory squares. *Maximum gap between water service areas* (× median square) closes larger gaps.

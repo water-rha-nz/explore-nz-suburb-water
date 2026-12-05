@@ -7,7 +7,7 @@
 const MSTYLE_DEFAULT = { title: "", subtitle: "", titleFont: "system-ui, sans-serif", titleSize: 28, titleColour: "#1a1a1a", subtitleSize: 15,
   labelFont: "system-ui, sans-serif", labelSize: 1, labelColour: "#333333", islandLabelColour: "#666666", islandLabelSize: 1,
   legendFont: "system-ui, sans-serif", legendSize: 13, bg: "#ffffff", stroke: "#ffffff", strokeW: 1.5, taStroke: "#1a1a1a", taStrokeW: 1.4,
-  island: "#1f6fd1", islandW: 2.5, ramp: "default", rampLo: "#deebf7", rampHi: "#08306b", maxGap: "", islandGap: "", islandPad: 0.25, legend: true, width: 1600 };
+  island: "#1f6fd1", islandW: 2.5, ramp: "default", rampLo: "#deebf7", rampHi: "#08306b", maxGap: "", spacing: 0.12, islandGap: "", islandPad: 0.25, legend: true, width: 1600 };
 const MSTYLE = Object.assign({}, MSTYLE_DEFAULT, jget("map-style", {}));
 const RAMP0 = RAMP.slice();
 function applyRamp() {
@@ -40,7 +40,8 @@ let exportDialogHTML = function () {
         <label class="small" style="display:block;margin-top:4px">Colour ramp <select data-ms="ramp"><option value="default" ${MSTYLE.ramp === "default" ? "selected" : ""}>Default blue</option><option value="custom" ${MSTYLE.ramp === "custom" ? "selected" : ""}>Custom (from → to)</option></select></label>
         <div>${msField("rampLo", "from", "colour")}${msField("rampHi", "to", "colour")}</div>
         <b class="small" style="display:block;margin-top:8px">Spacing (no-map view)</b>
-        <label class="small" style="display:block">Maximum gap between areas, × median square <input type="number" data-ms="maxGap" value="${esc(MSTYLE.maxGap)}" min="0" max="5" step="0.05" style="width:70px" placeholder="none"></label>
+        <label class="small" style="display:block">Spacing between water service areas, × their size <input type="number" data-ms="spacing" value="${esc(MSTYLE.spacing)}" min="0" max="2" step="0.02" style="width:70px"></label>
+        <label class="small" style="display:block">Maximum gap between water service areas, × median square <input type="number" data-ms="maxGap" value="${esc(MSTYLE.maxGap)}" min="0" max="5" step="0.05" style="width:70px" placeholder="none"></label>
         <p class="small muted" style="margin:2px 0">Empty keeps geographic spacing; 0 closes every gap. Areas farther from their nearest neighbour are moved toward it, even where that departs from the real distances.</p>
         <label class="small" style="display:block;margin-top:4px">Maximum gap between the islands, × median square <input type="number" data-ms="islandGap" value="${esc(MSTYLE.islandGap)}" min="0" max="20" step="0.1" style="width:70px" placeholder="none"></label>
         <label class="small" style="display:block">Island outline distance from its areas, × median square <input type="number" data-ms="islandPad" value="${esc(MSTYLE.islandPad)}" min="0" max="5" step="0.05" style="width:70px"></label>

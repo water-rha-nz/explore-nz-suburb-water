@@ -219,6 +219,7 @@ function glyphs(box, px) {
   const f = fillOf(MAPV.fill), cl = MAPV.glyph === "colour" ? scaleFor(f) : null;
   const axes = MAPV.axes.map(fillOf).filter((x) => x[3]).slice(0, 6), norms = axes.map(normaliser);
   const maxLot = Math.max(1, ...subs.map(({ s }) => +s.LotSize || 0));
+  const b2 = typeof fill2Stroke === "function" ? fill2Stroke() : null;
   let h = "";
   for (const { s, k, g } of subs) {
     const fac = sf ? sf.get(s.linz_id) : 1, val = f[3] ? f[3](s) : null;
@@ -234,7 +235,7 @@ function glyphs(box, px) {
     const [cx, cy] = centroid(s), tf = fac < 1 ? ` transform="translate(${cx},${-cy}) scale(${fac}) translate(${-cx},${cy})"` : "";
     if (MAPV.glyph === "radar") h += radarSVG(cx, cy, profile(s), axes.map((a, i) => norms[i](a[3](s))), fac, tip).replace("<path ", '<path style="pointer-events:none" ');
     else if (MAPV.glyph === "makeup") { const side = (16 + 30 * Math.sqrt((+s.LotSize || 0) / maxLot)) * px * Math.sqrt(fac); h += treemapSVG(cx - side / 2, -cy - side / 2, side, side, s, `${s.name}: median section ${fmt(s.LotSize)} m²`).replace("<rect ", '<rect style="pointer-events:none" '); }
-    else { const c = colourOf(val, cl); if (c || fac < 1) h += `<path d="${pathD(s.geom)}"${tf} fill="${c || "var(--land)"}" fill-opacity=".9" stroke="#fff" stroke-width="${fac < 1 ? 1.2 : 0.6}" vector-effect="non-scaling-stroke" style="pointer-events:none"/>`; }
+    else { const c = colourOf(val, cl), e2 = b2 ? b2(s) : null; if (c || fac < 1 || e2) h += `<path d="${pathD(s.geom)}"${tf} fill="${c || "var(--land)"}" fill-opacity=".9" stroke="${e2 || "#fff"}" stroke-width="${e2 ? 2.4 : fac < 1 ? 1.2 : 0.6}" vector-effect="non-scaling-stroke" style="pointer-events:none"/>`; }
   }
   return h;
 }

@@ -2762,6 +2762,7 @@ function glyphs(box, px) {
   const f = fillOf(MAPV.fill), cl = MAPV.glyph === "colour" ? scaleFor(f) : null;
   const axes = MAPV.axes.map(fillOf).filter((x) => x[3]).slice(0, 6), norms = axes.map(normaliser);
   const maxLot = Math.max(1, ...subs.map(({ s }) => +s.LotSize || 0));
+  const b2 = typeof fill2Stroke === "function" ? fill2Stroke() : null;
   let h = "";
   for (const { s, k, g } of subs) {
     const fac = sf ? sf.get(s.linz_id) : 1, val = f[3] ? f[3](s) : null;
@@ -2777,7 +2778,7 @@ function glyphs(box, px) {
     const [cx, cy] = centroid(s), tf = fac < 1 ? ` transform="translate(${cx},${-cy}) scale(${fac}) translate(${-cx},${cy})"` : "";
     if (MAPV.glyph === "radar") h += radarSVG(cx, cy, profile(s), axes.map((a, i) => norms[i](a[3](s))), fac, tip).replace("<path ", '<path style="pointer-events:none" ');
     else if (MAPV.glyph === "makeup") { const side = (16 + 30 * Math.sqrt((+s.LotSize || 0) / maxLot)) * px * Math.sqrt(fac); h += treemapSVG(cx - side / 2, -cy - side / 2, side, side, s, `${s.name}: median section ${fmt(s.LotSize)} m²`).replace("<rect ", '<rect style="pointer-events:none" '); }
-    else { const c = colourOf(val, cl); if (c || fac < 1) h += `<path d="${pathD(s.geom)}"${tf} fill="${c || "var(--land)"}" fill-opacity=".9" stroke="#fff" stroke-width="${fac < 1 ? 1.2 : 0.6}" vector-effect="non-scaling-stroke" style="pointer-events:none"/>`; }
+    else { const c = colourOf(val, cl), e2 = b2 ? b2(s) : null; if (c || fac < 1 || e2) h += `<path d="${pathD(s.geom)}"${tf} fill="${c || "var(--land)"}" fill-opacity=".9" stroke="${e2 || "#fff"}" stroke-width="${e2 ? 2.4 : fac < 1 ? 1.2 : 0.6}" vector-effect="non-scaling-stroke" style="pointer-events:none"/>`; }
   }
   return h;
 }
@@ -5989,6 +5990,22 @@ function geoTreemap(items, r, out) {
   return out;
 }
 MAPV.taScale = store.get("map-tascale", "linear");
+MAPV.fill2 = store.get("map-fill2", "") || null;
+// Stats NZ census measures per territory (ta_census), for territory values of the census statistics
+const TAC = { rows: null };
+const TAC_COL = { hh_size: "hh_size_mean", income: "income_median", owner: "pct_owner_all", separate: "pct_separate", bedrooms: "bedrooms_mean_all" };
+async function tacLoad() { if (TAC.rows) return; TAC.rows = []; try { TAC.rows = await q(sb.from("ta_census").select("*")); } catch (_) {} if ($("#mv-map")) restyle(true); }
+function censusTA(k, code) { const col = TAC_COL[k]; if (!col || !TAC.rows) return undefined; const rs = TAC.rows.filter((r) => r.ta_code === code); if (!rs.length) return null;
+  const y = MAPV.year && rs.some((r) => String(r.year) === String(MAPV.year)) ? String(MAPV.year) : String(Math.max(...rs.map((r) => r.year)));
+  const r = rs.find((x) => String(x.year) === y); return r && r[col] != null ? +r[col] : null; }
+// a territory's value of a statistic: water services and census from territory figures, others weighted over its suburbs
+function taValue(f, code, subs) { if (WS_TA[f[0]]) return WS_TA[f[0]](code); const c = censusTA(f[0], code); if (c !== undefined) return c;
+  let sw = 0, vw = 0; for (const { s } of subs) { const v = f[3] ? f[3](s) : null, w = Math.max(1, +s.sections || 1); if (finite(v)) { sw += w; vw += v * w; } } return sw ? vw / sw : null; }
+// the second statistic (Ctrl+click in the legend) colours boundaries: of suburbs when suburbs are shown, else of territories
+const ORANGE = ["#fdd0a2", "#fdae6b", "#fd8d3c", "#e6550d", "#a63603"];
+const f2 = () => MAPV.fill2 ? fillOf(MAPV.fill2) : null;
+const col2 = (v) => { const f = f2(); if (!f) return null; const sc = scaleFor(f); return sc && v != null && finite(v) ? interp(ORANGE, sc.t(v)) : "#bbbbbb"; };
+function fill2Stroke() { const f = f2(); if (!f || !f[3] || !MAPV.layers.has("suburbs")) return null; return (s) => col2(f[3](s)); }
 // area scale: linear, or logarithmic (log₁₀(1 + n)) so small territories and suburbs stay visible beside large ones
 const scaleW = (w) => MAPV.taScale === "log" ? Math.max(0.05, Math.log10(1 + Math.max(0, w))) : Math.max(1, w);
 // text at a size browsers render (they cap font sizes, and map units are metres): drawn at 100 and scaled to the size wanted
@@ -6000,13 +6017,12 @@ function carto() {
   const loadedSec = [...subsBy.values()].flat().reduce((t, x) => t + (+x.s.sections || 0), 0), loadedSa2 = tas.filter((t) => subsBy.has(t.code)).reduce((t, x) => t + (+x.sa2 || 0), 0);
   const perSa2 = loadedSa2 ? loadedSec / loadedSa2 : 400;
   const T = tas.map((t) => { const subs = subsBy.get(t.code) || [], sec = subs.reduce((a, x) => a + (+x.s.sections || 0), 0);
-    let sw = 0, vw = 0; for (const { s } of subs) { const v = f[3] ? f[3](s) : null, w = Math.max(1, +s.sections || 1); if (finite(v)) { sw += w; vw += v * w; } }
-    const v = WS_TA[f[0]] ? WS_TA[f[0]](t.code) : sw ? vw / sw : null;
+    const v = taValue(f, t.code, subs), v2 = f2() ? taValue(f2(), t.code, subs) : null;
     const w = MAPV.taSize === "equal" ? 1 : MAPV.taSize === "connections" ? ((taMeters(t.code) || {}).conn || (sec || (+t.sa2 || 1) * perSa2)) : (sec || (+t.sa2 || 1) * perSa2);
     const [x, y] = t.geom && t.geom.coordinates ? ctr(t.geom.coordinates) : [0, 0];
     // island from where the territory is (NZTM centre): north of Cook Strait, or the lower North Island east of it
     const isl = y > 5500000 || (x > 1720000 && y > 5350000 && x < 2100000) ? "N" : "S";
-    return { code: t.code, w: scaleW(w), x, y, v, subs, isl }; });
+    return { code: t.code, w: scaleW(w), x, y, v, v2, subs, isl }; });
   // numbers: the study's territories in the order of Regions in this study, then the others by value
   const ord = taOrder(), rank = T.slice().sort((a, b) => { const ia = ord.indexOf(a.code), ib = ord.indexOf(b.code);
     if (ia >= 0 || ib >= 0) return (ia < 0 ? 1e6 : ia) - (ib < 0 ? 1e6 : ib); return (b.v == null) - (a.v == null) || (b.v ?? 0) - (a.v ?? 0); }); rank.forEach((t, i) => { t.rank = i + 1; });
@@ -6025,10 +6041,12 @@ function carto() {
   const kSpacing = ks.length ? ks[Math.floor(ks.length / 2)] * 0.85 : 20000 / Math.sqrt(Math.max(1, ...cells.map((c) => c.w)));
   const kk = cells.length >= 6 && area > 0 ? Math.max(kSpacing, Math.sqrt(0.85 * area / sw)) : kSpacing;
   for (const c of cells) c.s = kk * Math.sqrt(c.w);
+  // spacing between water service areas: at least this fraction of the pair's mean side (Export settings; default 0.12)
+  const SPACE = 1 + ((typeof MSTYLE === "object" && MSTYLE.spacing !== "" && MSTYLE.spacing != null) ? +MSTYLE.spacing : 0.12);
   // each island's weighted centre: squares are drawn toward it (packing them together) while overlaps push them apart
   const IC = {}; for (const k of ["N", "S"]) { const l = cells.filter((c) => c.isl === k), w = l.reduce((t, c) => t + c.w, 0) || 1; IC[k] = [l.reduce((t, c) => t + c.x * c.w, 0) / w, l.reduce((t, c) => t + c.y * c.w, 0) / w]; }
   for (let it = 0; it < 1200; it++) { let moved = false;
-    for (let a = 0; a < cells.length; a++) for (let b = a + 1; b < cells.length; b++) { const A = cells[a], B = cells[b], gap = (A.s + B.s) / 2 * 1.02;
+    for (let a = 0; a < cells.length; a++) for (let b = a + 1; b < cells.length; b++) { const A = cells[a], B = cells[b], gap = (A.s + B.s) / 2 * SPACE;
       const dx = B.cx - A.cx, dy = B.cy - A.cy, ox = gap - Math.abs(dx), oy = gap - Math.abs(dy); if (ox <= 0 || oy <= 0) continue; moved = true;
       const wa = B.w / (A.w + B.w), wb = A.w / (A.w + B.w);   // the smaller square moves more
       if (ox < oy) { const sx = Math.sign(dx || 1) * ox; A.cx -= sx * wa; B.cx += sx * wb; } else { const sy = Math.sign(dy || 1) * oy; A.cy -= sy * wa; B.cy += sy * wb; } }
@@ -6042,7 +6060,7 @@ function carto() {
       for (const A of cells) { let best = null, bg = Infinity;
         for (const B of cells) { if (B === A) continue; const gx = Math.abs(B.cx - A.cx) - (A.s + B.s) / 2, gy = Math.abs(B.cy - A.cy) - (A.s + B.s) / 2, g = gx > 0 && gy > 0 ? Math.hypot(gx, gy) : Math.max(gx, gy, 0); if (g < bg) { bg = g; best = B; } }
         if (best && bg > lim) { const d = Math.hypot(best.cx - A.cx, best.cy - A.cy) || 1, m = Math.min(bg - lim, d) * 0.3; A.cx += (best.cx - A.cx) / d * m; A.cy += (best.cy - A.cy) / d * m; moved = true; } }
-      for (let a2 = 0; a2 < cells.length; a2++) for (let b2 = a2 + 1; b2 < cells.length; b2++) { const A = cells[a2], B = cells[b2], gap = (A.s + B.s) / 2 * 1.02;
+      for (let a2 = 0; a2 < cells.length; a2++) for (let b2 = a2 + 1; b2 < cells.length; b2++) { const A = cells[a2], B = cells[b2], gap = (A.s + B.s) / 2 * SPACE;
         const dx = B.cx - A.cx, dy = B.cy - A.cy, ox = gap - Math.abs(dx), oy = gap - Math.abs(dy); if (ox <= 0 || oy <= 0) continue;
         if (ox < oy) { const sx = Math.sign(dx || 1) * ox / 2; A.cx -= sx; B.cx += sx; } else { const sy = Math.sign(dy || 1) * oy / 2; A.cy -= sy; B.cy += sy; } }
       if (!moved) break; } }
@@ -6084,8 +6102,9 @@ function carto() {
     const showT = MAPV.layers.has("territories"), showS = MAPV.layers.has("suburbs"); let h = "";
     for (const c of C.cells) {
       if (showS) for (const sc of c.subcells) { const v = C.f[3] ? C.f[3](sc.s) : null;
-        h += `<rect x="${sc.r[0]}" y="${sc.r[1]}" width="${sc.r[2]}" height="${sc.r[3]}" fill="${colourOf(v, cl) || "var(--land)"}" stroke="${MSTYLE.stroke}" stroke-width="${MSTYLE.strokeW * 0.4}" vector-effect="non-scaling-stroke"><title>Suburb: ${esc(val(v))}</title></rect>`; }
-      if (showT || !showS) h += `<rect x="${c.r[0]}" y="${c.r[1]}" width="${c.r[2]}" height="${c.r[3]}" fill="${showS ? "none" : colourOf(c.v, cl) || "var(--land)"}" stroke="${showS ? MSTYLE.taStroke : MSTYLE.stroke}" stroke-width="${showS ? MSTYLE.taStrokeW : MSTYLE.strokeW}" vector-effect="non-scaling-stroke"><title>T${c.rank}: ${esc(val(c.v))} (${esc(C.f[1])})</title></rect>`
+        const e2 = f2() && f2()[3] ? col2(f2()[3](sc.s)) : null;
+        h += `<rect x="${sc.r[0]}" y="${sc.r[1]}" width="${sc.r[2]}" height="${sc.r[3]}" fill="${colourOf(v, cl) || "var(--land)"}" stroke="${e2 || MSTYLE.stroke}" stroke-width="${e2 ? Math.max(1.5, MSTYLE.strokeW * 1.4) : MSTYLE.strokeW * 0.4}" vector-effect="non-scaling-stroke"><title>Suburb: ${esc(val(v))}</title></rect>`; }
+      if (showT || !showS) h += `<rect x="${c.r[0]}" y="${c.r[1]}" width="${c.r[2]}" height="${c.r[3]}" fill="${showS ? "none" : colourOf(c.v, cl) || "var(--land)"}" stroke="${showS ? MSTYLE.taStroke : f2() ? col2(c.v2) : MSTYLE.stroke}" stroke-width="${showS ? MSTYLE.taStrokeW : f2() ? Math.max(2.5, MSTYLE.strokeW * 2.2) : MSTYLE.strokeW}" vector-effect="non-scaling-stroke"><title>T${c.rank}: ${esc(val(c.v))} (${esc(C.f[1])})</title></rect>`
         + (showT && c.r[2] > C.bbox[2] * 0.05 ? svgText(c.r[0] + c.r[2] / 2, c.r[1] + c.r[3] / 2, Math.min(c.r[2], c.r[3]) * 0.2 * MSTYLE.labelSize, `T${c.rank}`, `text-anchor="middle" dominant-baseline="middle" font-weight="600" paint-order="stroke" stroke="${MSTYLE.bg}" stroke-width="3"`, `fill:${MSTYLE.labelColour};font-family:${MSTYLE.labelFont}`) : ""); }
     const fs = Math.max(C.bbox[2], C.bbox[3]) * 0.03;
     for (const b of C.boxes) h += `<path d="${b.d}" fill="none" stroke="${MSTYLE.island}" stroke-width="${MSTYLE.islandW}" stroke-linejoin="round" vector-effect="non-scaling-stroke" style="pointer-events:none"/>${svgText(b.topX, b.top - fs * 0.4 * MSTYLE.islandLabelSize, fs * MSTYLE.islandLabelSize, b.k === "N" ? "North Island" : "South Island", `text-anchor="middle"`, `fill:${MSTYLE.islandLabelColour};font-family:${MSTYLE.labelFont}`)}`;
@@ -6100,7 +6119,8 @@ function taOnMap(svg) {
   if (!g) { g = document.createElementNS("http://www.w3.org/2000/svg", "g"); g.id = "mv-ta"; g.style.pointerEvents = "none"; const gl = svg.querySelector("#mv-glyph"); svg.insertBefore(g, MAPV.layers.has("suburbs") ? null : gl); }
   const C = carto(), cl = C.f[3] ? scaleFor(C.f) : null, byCode = new Map(C.cells.map((c) => [c.code, c]));
   g.innerHTML = (BATCH.tas || []).filter((t) => byCode.has(t.code) && t.geom && t.geom.coordinates).map((t) => { const c = byCode.get(t.code);
-    return `<path d="${pathD(t.geom.coordinates)}" fill="${MAPV.layers.has("suburbs") ? "none" : colourOf(c.v, cl) || "var(--land)"}" fill-opacity=".85" stroke="var(--ink)" stroke-width="1.6" vector-effect="non-scaling-stroke"/>`; }).join("");
+    const e2 = !MAPV.layers.has("suburbs") && f2() ? col2(c.v2) : null;
+    return `<path d="${pathD(t.geom.coordinates)}" fill="${MAPV.layers.has("suburbs") ? "none" : colourOf(c.v, cl) || "var(--land)"}" fill-opacity=".85" stroke="${e2 || "var(--ink)"}" stroke-width="${e2 ? 3 : 1.6}" vector-effect="non-scaling-stroke"/>`; }).join("");
 }
 // with the map, suburbs off: no suburb glyphs
 { const f = glyphs; glyphs = function (box, px) { return MAPV.layout === "geo" && !MAPV.layers.has("suburbs") ? "" : f(box, px); }; }
@@ -6125,6 +6145,18 @@ document.addEventListener("click", (e) => { const b = e.target && e.target.close
   if (i < 0 || j < 0 || j >= ks.length) return; [ks[i], ks[j]] = [ks[j], ks[i]]; store.set(orderKey(), JSON.stringify(ks));
   const y = scrollY; render(); scrollTo(0, y); }, true);
 
+tacLoad();
+// Ctrl+click (⌘+click) a statistic in the legend: the second statistic, colouring boundaries (again to clear)
+document.addEventListener("click", (e) => { const b = e.target && e.target.closest && e.target.closest("#mv-legend [data-mvfill]"); if (!b || !(e.ctrlKey || e.metaKey)) return;
+  e.stopPropagation(); e.preventDefault(); const k = b.dataset.mvfill; MAPV.fill2 = MAPV.fill2 === k || k === "none" ? null : k; store.set("map-fill2", MAPV.fill2 || ""); restyle(true); }, true);
+{ const f = legendHTML; legendHTML = function () { f(); const el = $("#mv-legend"); if (!el || el.querySelector("#ms-panel")) return;
+    const b2 = MAPV.fill2 && el.querySelector(`[data-mvfill="${MAPV.fill2}"]`); if (b2) { b2.style.boxShadow = "inset 3px 0 0 #e6550d"; b2.title = "Second statistic: colours boundaries (Ctrl+click to clear)"; }
+    const cat = el.querySelector("[data-mvcat]"); if (!cat) return; const f2x = f2();
+    const html = f2x && f2x[3] ? `<div style="margin-top:6px"><div class="muted" style="font-size:11px">Boundaries (${MAPV.layers.has("suburbs") ? "suburbs" : "water service areas"}) coloured by:</div>${spectrumHTML(scaleFor(f2x), ORANGE, f2x[1], f2x[4])}<button type="button" class="btn" data-mvfill2clear style="padding:0 6px">Clear second statistic</button></div>`
+      : `<p class="muted" style="font-size:11px;margin:6px 0 0">Ctrl+click (⌘+click) a second statistic to colour the boundaries: of suburbs when suburbs are shown, else of water service areas.</p>`;
+    cat.parentNode.insertAdjacentHTML("beforebegin", html); }; }
+document.addEventListener("click", (e) => { if (e.target && e.target.closest && e.target.closest("[data-mvfill2clear]")) { MAPV.fill2 = null; store.set("map-fill2", ""); restyle(true); } });
+
 // ---------------------------------------------------------------- data map: style settings and SVG export (docs/SPEC.md section 65)
 // "Export SVG…" on the map toolbar opens the settings: fonts and sizes per field (title, subtitle, legend, territory labels,
 // island labels), colours (background, area outlines, territory outlines, island outlines, labels, colour ramp), maximum spacing
@@ -6134,7 +6166,7 @@ document.addEventListener("click", (e) => { const b = e.target && e.target.close
 const MSTYLE_DEFAULT = { title: "", subtitle: "", titleFont: "system-ui, sans-serif", titleSize: 28, titleColour: "#1a1a1a", subtitleSize: 15,
   labelFont: "system-ui, sans-serif", labelSize: 1, labelColour: "#333333", islandLabelColour: "#666666", islandLabelSize: 1,
   legendFont: "system-ui, sans-serif", legendSize: 13, bg: "#ffffff", stroke: "#ffffff", strokeW: 1.5, taStroke: "#1a1a1a", taStrokeW: 1.4,
-  island: "#1f6fd1", islandW: 2.5, ramp: "default", rampLo: "#deebf7", rampHi: "#08306b", maxGap: "", islandGap: "", islandPad: 0.25, legend: true, width: 1600 };
+  island: "#1f6fd1", islandW: 2.5, ramp: "default", rampLo: "#deebf7", rampHi: "#08306b", maxGap: "", spacing: 0.12, islandGap: "", islandPad: 0.25, legend: true, width: 1600 };
 const MSTYLE = Object.assign({}, MSTYLE_DEFAULT, jget("map-style", {}));
 const RAMP0 = RAMP.slice();
 function applyRamp() {
@@ -6167,7 +6199,8 @@ let exportDialogHTML = function () {
         <label class="small" style="display:block;margin-top:4px">Colour ramp <select data-ms="ramp"><option value="default" ${MSTYLE.ramp === "default" ? "selected" : ""}>Default blue</option><option value="custom" ${MSTYLE.ramp === "custom" ? "selected" : ""}>Custom (from → to)</option></select></label>
         <div>${msField("rampLo", "from", "colour")}${msField("rampHi", "to", "colour")}</div>
         <b class="small" style="display:block;margin-top:8px">Spacing (no-map view)</b>
-        <label class="small" style="display:block">Maximum gap between areas, × median square <input type="number" data-ms="maxGap" value="${esc(MSTYLE.maxGap)}" min="0" max="5" step="0.05" style="width:70px" placeholder="none"></label>
+        <label class="small" style="display:block">Spacing between water service areas, × their size <input type="number" data-ms="spacing" value="${esc(MSTYLE.spacing)}" min="0" max="2" step="0.02" style="width:70px"></label>
+        <label class="small" style="display:block">Maximum gap between water service areas, × median square <input type="number" data-ms="maxGap" value="${esc(MSTYLE.maxGap)}" min="0" max="5" step="0.05" style="width:70px" placeholder="none"></label>
         <p class="small muted" style="margin:2px 0">Empty keeps geographic spacing; 0 closes every gap. Areas farther from their nearest neighbour are moved toward it, even where that departs from the real distances.</p>
         <label class="small" style="display:block;margin-top:4px">Maximum gap between the islands, × median square <input type="number" data-ms="islandGap" value="${esc(MSTYLE.islandGap)}" min="0" max="20" step="0.1" style="width:70px" placeholder="none"></label>
         <label class="small" style="display:block">Island outline distance from its areas, × median square <input type="number" data-ms="islandPad" value="${esc(MSTYLE.islandPad)}" min="0" max="5" step="0.05" style="width:70px"></label>
