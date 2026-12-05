@@ -1313,7 +1313,7 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
 ## 79. Citing the archived bibliography
 
 - **LaTeX tables:** every *Copy LaTeX table* note (data tables, data map and region view) ends with "Source: compiled from the sources listed in \citet{hammond2026sources}; data as displayed in NZ Suburb Water Profiles on <date>."
-- **Copy sources:** the output starts with the `hammond2026sources` entry (Hammond, 2026, Dataset version 1.0, Zenodo, doi 10.5281/zenodo.24856530), so that citation resolves. The bibliography's own entries follow.
+- **Copy sources:** the output starts with the `hammond2026sources` entry (Hammond, 2026, Dataset, Zenodo, all-versions doi 10.5281/zenodo.24856529), so that citation resolves. The bibliography's own entries follow.
 
 ## 80. Legend spacing follows its size
 
