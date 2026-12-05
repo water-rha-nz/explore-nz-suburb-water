@@ -1104,3 +1104,8 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
   - *maximum gap between the islands* (× median square): the South Island's squares move together toward the North Island until the closest pair is that far apart, never overlapping;
   - *island outline distance from its areas* (× median square, default 0.25).
 - **Labels:** territory and island labels in the no-map view are drawn at a size browsers render and scaled to the size wanted, because browsers cap font sizes and map units are metres. Size, colour and font follow the settings. Suburb names in map view follow the label size, font and colour too.
+
+## 66. Order of the study's regions
+
+- *Regions in this study* has a **#** column showing each region's territory number on the data map (T1, T2, …), with ↑ ↓ buttons to reorder. The order is kept in the browser for each study.
+- Territory numbers in the no-map view follow this order. Territories outside the study come after it, numbered by value.

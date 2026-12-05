@@ -58,6 +58,11 @@ with sync_playwright() as p:
         if st == "validate" and pg.query_selector("#val-map"):
             el = pg.query_selector("#val-map"); el and el.scroll_into_view_if_needed(); pg.wait_for_timeout(800)
             pg.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_map.png"), full_page=True)
+        if st == "explore" and pg.query_selector("[data-rorder]"):   # region order: move the first region down
+            before = pg.evaluate("[...document.querySelectorAll('tr[data-reg]')].filter(r => r.querySelector('[data-rorder]')).map(r => r.dataset.reg + ':' + r.querySelector('.tag').textContent)")
+            pg.evaluate("document.querySelector('[data-rorder$=\"|1\"]').click()"); pg.wait_for_timeout(1500)
+            after = pg.evaluate("[...document.querySelectorAll('tr[data-reg]')].filter(r => r.querySelector('[data-rorder]')).map(r => r.dataset.reg + ':' + r.querySelector('.tag').textContent)")
+            errors.append(f"region order: {before} -> {after}")
         if st == "explore" and pg.query_selector("#ex-meters"):
             el = pg.query_selector("#ex-meters-body"); el and el.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_meters.png"))
             errors.append("meters rows: " + str(pg.evaluate("document.querySelectorAll('[data-dt=meters] tbody tr').length")) + ", editable " + str(pg.evaluate("document.querySelectorAll('[data-mdedit]').length")))

@@ -73,7 +73,9 @@ function carto() {
     // island from where the territory is (NZTM centre): north of Cook Strait, or the lower North Island east of it
     const isl = y > 5500000 || (x > 1720000 && y > 5350000 && x < 2100000) ? "N" : "S";
     return { code: t.code, w: scaleW(w), x, y, v, subs, isl }; });
-  const rank = T.slice().sort((a, b) => (b.v == null) - (a.v == null) || (b.v ?? 0) - (a.v ?? 0)); rank.forEach((t, i) => { t.rank = i + 1; });
+  // numbers: the study's territories in the order of Regions in this study, then the others by value
+  const ord = taOrder(), rank = T.slice().sort((a, b) => { const ia = ord.indexOf(a.code), ib = ord.indexOf(b.code);
+    if (ia >= 0 || ib >= 0) return (ia < 0 ? 1e6 : ia) - (ib < 0 ? 1e6 : ib); return (b.v == null) - (a.v == null) || (b.v ?? 0) - (a.v ?? 0); }); rank.forEach((t, i) => { t.rank = i + 1; });
   // squares at their territories' real positions (NZTM), side ∝ √weight, then overlaps pushed apart with a pull back toward
   // the real position (a Demers cartogram): each island keeps its shape and neighbours stay neighbours, with little space between
   const cells = T.map((t) => ({ ...t, cx: t.x, cy: t.y }));
@@ -155,7 +157,7 @@ function carto() {
     for (const b of C.boxes) h += `<path d="${b.d}" fill="none" stroke="${MSTYLE.island}" stroke-width="${MSTYLE.islandW}" stroke-linejoin="round" vector-effect="non-scaling-stroke" style="pointer-events:none"/>${svgText(b.topX, b.top - fs * 0.4 * MSTYLE.islandLabelSize, fs * MSTYLE.islandLabelSize, b.k === "N" ? "North Island" : "South Island", `text-anchor="middle"`, `fill:${MSTYLE.islandLabelColour};font-family:${MSTYLE.labelFont}`)}`;
     gG.innerHTML = h;
     for (const id of ["mv-pres", "mv-lab", "mv-selx"]) { const g = svg.querySelector("#" + id); if (g) g.innerHTML = ""; }
-    MAPV.note = `No map: ${C.cells.length} territories as squares placed where they are (pushed apart to avoid overlap), area ∝ ${MAPV.taScale === "log" ? "log of " : ""}${MAPV.taSize === "equal" ? "equal" : MAPV.taSize === "connections" ? "water connections" : "residential sections"}${showS ? "; suburbs inside, area ∝ residential sections" : ""}. Unnamed: territories by rank of value (T1 = highest).`;
+    MAPV.note = `No map: ${C.cells.length} territories as squares placed where they are (pushed apart to avoid overlap), area ∝ ${MAPV.taScale === "log" ? "log of " : ""}${MAPV.taSize === "equal" ? "equal" : MAPV.taSize === "connections" ? "water connections" : "residential sections"}${showS ? "; suburbs inside, area ∝ residential sections" : ""}. Unnamed: territories numbered in the order of Regions in this study (then others by value).`;
     const n = $("#mv-note"); if (n) n.textContent = MAPV.note; }; }
 // with the map: territories as their outlines, filled by the territory's value when suburbs are off
 function taOnMap(svg) {
@@ -175,3 +177,16 @@ document.addEventListener("click", (e) => { const t = e.target; if (!t || !t.clo
   if ((b = t.closest("[data-mvcat]"))) { const g = b.dataset.mvcat; MAPV.cats.has(g) ? MAPV.cats.delete(g) : MAPV.cats.add(g); store.set("map-cats", JSON.stringify([...MAPV.cats])); return legendHTML(); } }, true);
 document.addEventListener("click", (e) => { const b = e.target && e.target.closest && e.target.closest("[data-mvtascale]"); if (!b) return; MAPV.taScale = b.dataset.mvtascale; store.set("map-tascale", MAPV.taScale); restyle(true); });
 document.addEventListener("change", (e) => { const t = e.target; if (t && t.dataset && t.dataset.mvtasize) { MAPV.taSize = t.dataset.mvtasize; store.set("map-tasize", MAPV.taSize); restyle(true); } });
+// ---- the study's order of regions (Regions in this study, ↑ ↓): kept per study; territory numbers T1, T2, … follow it
+// (territories of the study in that order, then any others by value)
+const orderKey = () => { const st = studyOf_(); return "region-order-" + (st ? st.id : "all"); };
+function orderRows(rows) { const o = jget(orderKey(), []); const pos = (k) => { const i = o.indexOf(k); return i < 0 ? 1e6 : i; };
+  const base = rows.map((r) => r.k); rows.sort((a, b) => pos(a.k) - pos(b.k) || base.indexOf(a.k) - base.indexOf(b.k)); return ""; }
+function taOrder() { const rows = (typeof studyRegions === "function" ? studyRegions() : []).map(([k]) => ({ k })); orderRows(rows);
+  const out = []; for (const { k } of rows) { const tc = ((D.index || []).find((r) => r.id === k) || {}).ta_code; if (tc && !out.includes(tc)) out.push(tc); } return out; }
+function orderCell(r, rows) { const tc = ((D.index || []).find((x) => x.id === r.k) || {}).ta_code, n = taOrder().indexOf(tc) + 1, i = rows.indexOf(r);
+  return `<span class="tag" title="Territory number on the data map">${n ? "T" + n : "–"}</span> <button type="button" class="btn" style="padding:0 5px" data-rorder="${esc(r.k)}|-1" ${i === 0 ? "disabled" : ""} aria-label="Move up">↑</button><button type="button" class="btn" style="padding:0 5px" data-rorder="${esc(r.k)}|1" ${i === rows.length - 1 ? "disabled" : ""} aria-label="Move down">↓</button>`; }
+document.addEventListener("click", (e) => { const b = e.target && e.target.closest && e.target.closest("[data-rorder]"); if (!b) return; e.stopPropagation(); e.preventDefault();
+  const [k, d] = b.dataset.rorder.split("|"), rows = studyRegions().map(([kk]) => ({ k: kk })); orderRows(rows); const ks = rows.map((r) => r.k), i = ks.indexOf(k), j = i + +d;
+  if (i < 0 || j < 0 || j >= ks.length) return; [ks[i], ks[j]] = [ks[j], ks[i]]; store.set(orderKey(), JSON.stringify(ks));
+  const y = scrollY; render(); scrollTo(0, y); }, true);
