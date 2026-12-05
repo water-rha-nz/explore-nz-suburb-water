@@ -9,12 +9,26 @@ const MSTYLE_DEFAULT = { title: "", subtitle: "", titleFont: "system-ui, sans-se
   legendFont: "system-ui, sans-serif", legendSize: 13, bg: "#ffffff", stroke: "#ffffff", strokeW: 1.5, taStroke: "#1a1a1a", taStrokeW: 1.4,
   island: "#1f6fd1", islandW: 2.5, ramp: "default", rampLo: "#deebf7", rampHi: "#08306b", maxGap: "", spacing: 0.12, islandGap: "", islandPad: 0.25, legend: true, width: 1600, annot: [], labelPrefix: "T", labelFixed: false };
 const MSTYLE = Object.assign({}, MSTYLE_DEFAULT, jget("map-style", {}));
-const RAMP0 = RAMP.slice();
-function applyRamp() {
-  if (MSTYLE.ramp === "custom") { const a = hex(MSTYLE.rampLo), b = hex(MSTYLE.rampHi);
-    RAMP.splice(0, RAMP.length, ...[0, 0.25, 0.5, 0.75, 1].map((t) => "#" + a.map((x, i) => Math.round(x + (b[i] - x) * t).toString(16).padStart(2, "0")).join(""))); }
-  else RAMP.splice(0, RAMP.length, ...RAMP0);
-}
+// colour schemes, one per colour level (chosen in each Display level): a preset, or a custom "from → to"
+const SCHEMES = { blues: ["Blues", ["#c6dbef", "#9ecae1", "#6baed6", "#3182bd", "#08519c"]], oranges: ["Oranges", ["#fdd0a2", "#fdae6b", "#fd8d3c", "#e6550d", "#a63603"]],
+  greens: ["Greens", ["#e5f5e0", "#a1d99b", "#74c476", "#31a354", "#006d2c"]], purples: ["Purples", ["#efedf5", "#bcbddc", "#9e9ac8", "#756bb1", "#54278f"]],
+  reds: ["Reds", ["#fee0d2", "#fc9272", "#fb6a4a", "#de2d26", "#a50f15"]], greys: ["Greys", ["#f0f0f0", "#bdbdbd", "#969696", "#636363", "#252525"]],
+  viridis: ["Viridis", ["#fde725", "#5ec962", "#21918c", "#3b528b", "#440154"]], magma: ["Magma", ["#fcfdbf", "#fc8961", "#b73779", "#51127c", "#000004"]], custom: ["Custom (from → to)", null] };
+const SCHEME_DEFAULT = { fill: "blues", edge: "oranges", wsa: "greens" };
+const LEVEL_STOPS = () => ({ fill: RAMP, edge: ORANGE, wsa: GREEN });
+const schemeOf = (id) => { const sc = (MSTYLE.schemes || {})[id] || {}; return { preset: sc.preset || (id === "fill" && MSTYLE.ramp === "custom" ? "custom" : SCHEME_DEFAULT[id]), lo: sc.lo || (id === "fill" ? MSTYLE.rampLo : "#ffffff") || "#ffffff", hi: sc.hi || (id === "fill" ? MSTYLE.rampHi : "#333333") || "#333333" }; };
+function applyRamp() { const T = LEVEL_STOPS();
+  for (const id of Object.keys(T)) { const sc = schemeOf(id), arr = T[id]; let stops;
+    if (sc.preset === "custom") { const a = hex(sc.lo), b = hex(sc.hi); stops = [0, 0.25, 0.5, 0.75, 1].map((t) => "#" + a.map((x, i) => Math.round(x + (b[i] - x) * t).toString(16).padStart(2, "0")).join("")); }
+    else stops = (SCHEMES[sc.preset] || SCHEMES[SCHEME_DEFAULT[id]])[1];
+    arr.splice(0, arr.length, ...stops); } }
+const schemeHTML = (id) => { const sc = schemeOf(id);
+  return `<div style="margin-top:4px;display:flex;gap:4px;align-items:center;flex-wrap:wrap"><select data-mvscheme="${id}" aria-label="Colour scheme" style="font-size:12px">${Object.entries(SCHEMES).map(([k, [l]]) => `<option value="${k}" ${k === sc.preset ? "selected" : ""}>${l}</option>`).join("")}</select>${sc.preset === "custom" ? `<input type="color" data-mvschemec="${id}|lo" value="${esc(sc.lo)}" aria-label="From colour" style="width:28px;height:22px;padding:0"> → <input type="color" data-mvschemec="${id}|hi" value="${esc(sc.hi)}" aria-label="To colour" style="width:28px;height:22px;padding:0">` : ""}</div>`; };
+document.addEventListener("change", (e) => { const t = e.target; if (!t || !t.dataset) return; let id, k;
+  if (t.dataset.mvscheme) { id = t.dataset.mvscheme; MSTYLE.schemes = MSTYLE.schemes || {}; MSTYLE.schemes[id] = { ...schemeOf(id), preset: t.value }; }
+  else if (t.dataset.mvschemec) { [id, k] = t.dataset.mvschemec.split("|"); MSTYLE.schemes = MSTYLE.schemes || {}; MSTYLE.schemes[id] = { ...schemeOf(id), [k]: t.value }; }
+  else return;
+  store.set("map-style", JSON.stringify(MSTYLE)); applyRamp(); restyle(true); });
 applyRamp();
 const FONTS = [["system-ui, sans-serif", "System sans"], ["Georgia, serif", "Serif (Georgia)"], ["'Helvetica Neue', Arial, sans-serif", "Helvetica / Arial"], ["'Courier New', monospace", "Monospace"]];
 function msField(k, label, type, extra) {
@@ -37,8 +51,7 @@ let exportDialogHTML = function () {
       <div><b class="small">Colours and lines</b><div>${msField("bg", "Background", "colour")}${msField("stroke", "Suburb outlines", "colour")}${msField("strokeW", "width (0: none)", "num", 'min="0" max="10" step="0.1"')}</div>
         <div>${msField("taStroke", "Territory outlines", "colour")}${msField("taStrokeW", "width", "num", 'min="0" max="10" step="0.1"')}</div>
         <div>${msField("island", "Island outlines", "colour")}${msField("islandW", "width", "num", 'min="0" max="10" step="0.1"')}</div>
-        <label class="small" style="display:block;margin-top:4px">Colour ramp <select data-ms="ramp"><option value="default" ${MSTYLE.ramp === "default" ? "selected" : ""}>Default blue</option><option value="custom" ${MSTYLE.ramp === "custom" ? "selected" : ""}>Custom (from → to)</option></select></label>
-        <div>${msField("rampLo", "from", "colour")}${msField("rampHi", "to", "colour")}</div>
+        <p class="small muted" style="margin:4px 0">Colour schemes: one per colour level, in the Display panel.</p>
         <p class="small muted" style="margin:8px 0 2px">No-map view: spacing is set automatically; drag squares, labels and island names on the map to move them (<i>Reset positions</i> in the Display panel).</p>
         <b class="small" style="display:block;margin-top:8px">Annotate water service areas (no-map view)</b>
         <p class="small muted" style="margin:2px 0">Each area's own figure (territory figures, or the mean over its suburbs), written by its number; never per suburb. Small areas: outside, with a line.</p>
@@ -58,7 +71,7 @@ for (const ev of ["input", "change"]) document.addEventListener(ev, (e) => { con
 document.addEventListener("click", (e) => { const t = e.target; if (!t || !t.closest) return;
   if (t.closest("[data-msopen]")) { e.preventDefault(); return openExport(); }
   if (t.closest("[data-msclose]")) { MSP.open = false; MCROP.edit = false; drawCrop(); drawDecor(); legendHTML(); return; }
-  if (t.closest("[data-msreset]")) { const crop = MSTYLE.crop; for (const k of Object.keys(MSTYLE)) delete MSTYLE[k]; Object.assign(MSTYLE, MSTYLE_DEFAULT); if (crop) MSTYLE.crop = crop; msSave(); msPanel(true); return; }
+  if (t.closest("[data-msreset]")) { delete MSTYLE.schemes; const crop = MSTYLE.crop; for (const k of Object.keys(MSTYLE)) delete MSTYLE[k]; Object.assign(MSTYLE, MSTYLE_DEFAULT); if (crop) MSTYLE.crop = crop; msSave(); msPanel(true); return; }
   if (t.closest("[data-msdownload]")) { try { downloadSVG(); } catch (err) { toastMsg("Export failed: " + err.message); } } });
 // toolbar button
 { const f = drawDataMap; drawDataMap = async function () { await f(); const row = $("#mv-map .zmap > .row"); if (row && !row.querySelector("[data-msopen]")) row.insertAdjacentHTML("beforeend", `<button class="btn" type="button" data-msopen title="Export this view as an SVG file, with fonts, colours and spacing settings">Export SVG…</button>`); }; }
@@ -182,13 +195,19 @@ document.addEventListener("change", (e) => { if (!e.target || e.target.id !== "m
 document.addEventListener("click", (e) => { if (e.target && e.target.closest && e.target.closest("[data-msfootauto]")) { MSTYLE.footnote = ""; store.set("map-style", JSON.stringify(MSTYLE)); drawFoot(); } });
 // wrap text to lines of about n characters
 const wrapText = (t, n) => { const out = []; let line = ""; for (const w of t.split(/\s+/)) { if ((line + " " + w).trim().length > n && line) { out.push(line); line = w; } else line = (line + " " + w).trim(); } if (line) out.push(line); return out; };
-// ---- radar charts as their own SVG: one radar per water service area (territory), for the radar wedges' statistics, each the
-// area's own figure (territory figures, or the section-weighted mean of its suburbs), placed on the same scale among the areas
-// (rank or value, as each statistic is set); areas unnamed, numbered as on the map
+// ---- radar chart as its own SVG: one chart, a spoke per statistic selected on the map (the Display levels' statistics, the
+// size statistic and annotations, in that order; with fewer than 3, the radar wedges' statistics), and a line per water service
+// area (territory) joining its values. Each value is the area's own figure (territory figures, or the section-weighted mean of
+// its suburbs), placed among the areas shown by the statistic's scale (rank, linear or log). Areas unnamed, numbered as on the map.
+function radarStats() { const ks = [];
+  for (const id of ["fill", "edge", "wsa", "size"]) { const L0 = LV(id), k = L0 && lvOn(id) && L0.get(); if (k && statOf(k) && !ks.includes(k)) ks.push(k); }
+  for (const k of (Array.isArray(MSTYLE.annot) ? MSTYLE.annot : [])) if (statOf(k) && !ks.includes(k)) ks.push(k);
+  const out = ks.map(statOf); return out.length >= 3 ? out : MAPV.axes.map(fillOf).filter((x) => x[3]); }
+const AREA_COL = ["#1b9e77", "#d95f02", "#7570b3", "#e7298a", "#66a61e", "#e6ab02", "#a6761d", "#666666"];
 async function downloadRadarSVG() {
-  const axes = MAPV.axes.map(fillOf).filter((x) => x[3]).slice(0, 6); if (!axes.length) throw new Error("choose radar wedges first (Suburb glyph → Radar)");
+  const axes = radarStats(); if (axes.length < 3) throw new Error("select at least 3 statistics on the map (levels or annotations)");
   if (!BATCH.tas) BATCH.tas = await q(sb.rpc("ta_outlines", { p_tol: 200 }));
-  const cells = carto().cells.filter((c) => c.subs.length || axes.some((a) => finite(taValue(a, c.code, c.subs)))).sort((p, q) => p.rank - q.rank);
+  const cells = carto().cells.filter((c) => axes.some((a) => finite(taValue(a, c.code, c.subs)))).sort((p, q) => p.rank - q.rank);
   if (!cells.length) throw new Error("no water service areas with data");
   const vals = cells.map((c) => axes.map((a) => { const v = taValue(a, c.code, c.subs); return finite(v) ? v : null; }));
   const norm = axes.map((a, j) => { const v = vals.map((r) => r[j]).filter((x) => x != null).sort((p, q) => p - q); if (!v.length) return () => null;
@@ -196,21 +215,35 @@ async function downloadRadarSVG() {
     if (mode === "rank") return (x) => x == null ? null : v.length < 2 ? 0.5 : v.filter((y) => y < x).length / (v.length - 1);
     if (mode === "log") { const sh = lo <= 0 ? 1 - lo : 0, g = (x) => Math.log(x + sh); return (x) => x == null ? null : hi > lo ? (g(x) - g(lo)) / (g(hi) - g(lo)) : 0.5; }
     return (x) => x == null ? null : hi > lo ? (x - lo) / (hi - lo) : 0.5; });
-  const CELL = 170, R = 60, cols = Math.max(1, Math.min(6, Math.ceil(Math.sqrt(cells.length * 1.3)))), W = Math.max(560, cols * CELL + 32), lf = +MSTYLE.legendSize || 13, tsz = +MSTYLE.titleSize || 28, ssz = +MSTYLE.subtitleSize || 15;
-  let h = "", y = 16;
-  if (MSTYLE.title) { y += tsz; h += `<text x="16" y="${y}" font-family="${esc(MSTYLE.titleFont)}" font-size="${tsz}" font-weight="700" fill="${MSTYLE.titleColour}">${esc(MSTYLE.title)}</text>`; y += tsz * 0.3; }
-  if (MSTYLE.subtitle) { y += ssz * 1.2; h += `<text x="16" y="${y}" font-family="${esc(MSTYLE.titleFont)}" font-size="${ssz}" fill="${MSTYLE.titleColour}" fill-opacity=".8">${esc(MSTYLE.subtitle)}</text>`; }
-  y += 8; axes.forEach((a, i) => { y += lf * 1.5; h += `<rect x="16" y="${y - lf * 0.85}" width="${lf}" height="${lf}" fill="${AXIS_COL[i]}"/><text x="${22 + lf}" y="${y}" font-family="${esc(MSTYLE.legendFont)}" font-size="${lf}" fill="${MSTYLE.titleColour}">${esc(a[1])}</text>`; });
-  for (const l of wrapText("Wedges clockwise from the top, in this order; reach shows each water service area's position among those shown.", Math.floor((W - 32) / (lf * 0.85 * 0.58)))) { y += lf * 1.2; h += `<text x="16" y="${y}" font-family="${esc(MSTYLE.legendFont)}" font-size="${lf * 0.85}" fill="${MSTYLE.titleColour}" fill-opacity=".75">${esc(l)}</text>`; }
-  const x0 = 16 + (W - 32 - cols * CELL) / 2, top = y + 16, rows = Math.ceil(cells.length / cols), H = top + rows * CELL + 12, prof = Array(72).fill(R);
-  cells.forEach((c, i) => { const cx = x0 + (i % cols) * CELL + CELL / 2, cy = top + Math.floor(i / cols) * CELL + CELL / 2 - 10;
-    h += radarSVG(cx, -cy, prof, norm.map((n, j) => n(vals[i][j])), 1, "").replace(/vector-effect="non-scaling-stroke"/g, "")
-      + `<text x="${cx}" y="${cy + R + 20}" text-anchor="middle" font-family="${esc(MSTYLE.labelFont)}" font-size="${lf}" font-weight="600" fill="${MSTYLE.labelColour}">${esc(taName(c.rank))}</text>`; });
-  let out = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${Math.round(H)}">${`<rect x="0" y="0" width="${W}" height="${H}" fill="${MSTYLE.bg}"/>`}${h}</svg>`;
+  const lf = +MSTYLE.legendSize || 13, tsz = +MSTYLE.titleSize || 28, ssz = +MSTYLE.subtitleSize || 15, ff = esc(MSTYLE.legendFont), ink = MSTYLE.titleColour;
+  const W = 1000, R = 280, n = axes.length; let h = "", y = 16;
+  if (MSTYLE.title) { y += tsz; h += `<text x="${W / 2}" y="${y}" text-anchor="middle" font-family="${esc(MSTYLE.titleFont)}" font-size="${tsz}" font-weight="700" fill="${ink}">${esc(MSTYLE.title)}</text>`; y += tsz * 0.3; }
+  if (MSTYLE.subtitle) { y += ssz * 1.2; h += `<text x="${W / 2}" y="${y}" text-anchor="middle" font-family="${esc(MSTYLE.titleFont)}" font-size="${ssz}" fill="${ink}" fill-opacity=".8">${esc(MSTYLE.subtitle)}</text>`; }
+  const cx = W / 2, cy = y + 40 + lf * 3 + R, ang = (j) => -Math.PI / 2 + j * 2 * Math.PI / n, P = (j, t) => [cx + Math.cos(ang(j)) * R * t, cy + Math.sin(ang(j)) * R * t];
+  // rings (quarters of the range among the areas) and spokes, each named with its short name and unit
+  for (const t of [0.25, 0.5, 0.75, 1]) h += `<path d="${axes.map((_, j) => (j ? "L" : "M") + P(j, t).join(",")).join("")}Z" fill="none" stroke="${ink}" stroke-opacity="${t === 1 ? 0.35 : 0.15}" stroke-width="1"/>`;
+  axes.forEach((a, j) => { const [x1, y1] = P(j, 1), [lx, ly] = P(j, 1.08), c = Math.cos(ang(j)), anchor = c > 0.25 ? "start" : c < -0.25 ? "end" : "middle";
+    const unit = ((a[1].match(/\(([^)]*)\)\s*$/) || [])[1] || "").replace(/^mean,?\s*/, ""), name = (typeof ANN_SHORT === "object" && ANN_SHORT[a[0]]) || a[1].replace(/\s*\(.*\)\s*$/, "");
+    h += `<line x1="${cx}" y1="${cy}" x2="${x1}" y2="${y1}" stroke="${ink}" stroke-opacity=".25" stroke-width="1"/>`
+      + `<text x="${lx}" y="${ly + (Math.sin(ang(j)) > 0.5 ? lf : Math.sin(ang(j)) < -0.5 ? -lf * 0.3 : lf * 0.35)}" text-anchor="${anchor}" font-family="${ff}" font-size="${lf}" fill="${ink}"><tspan font-weight="600">${esc(name)}</tspan>${unit && !/1 = yes/.test(unit) ? ` <tspan fill-opacity=".7">(${esc(unit)})</tspan>` : ""}</text>`; });
+  // a line per water service area
+  cells.forEach((c, i) => { const col = AREA_COL[i % AREA_COL.length], dash = i >= AREA_COL.length ? ` stroke-dasharray="${[6, 3, 2][Math.floor(i / AREA_COL.length) % 3]} 4"` : "";
+    const pts = norm.map((f, j) => { const t = f(vals[i][j]); return t == null ? null : P(j, 0.06 + 0.94 * t); }), all = pts.every(Boolean);
+    let d = "", pen = false; pts.forEach((p) => { if (!p) { pen = false; return; } d += (pen ? "L" : "M") + p.join(","); pen = true; });
+    h += `<path d="${d}${all ? "Z" : ""}" fill="${col}" fill-opacity="${cells.length <= 4 ? 0.06 : 0}" stroke="${col}" stroke-width="2.2" stroke-linejoin="round"${dash}/>`
+      + pts.filter(Boolean).map((p) => `<circle cx="${p[0]}" cy="${p[1]}" r="3" fill="${col}"/>`).join(""); });
+  // key: one entry per area
+  const ky = cy + R + lf * 3.2, per = Math.max(1, Math.min(cells.length, Math.floor((W - 64) / 110))), rows = Math.ceil(cells.length / per), kx0 = (W - per * 110) / 2;
+  cells.forEach((c, i) => { const col = AREA_COL[i % AREA_COL.length], dash = i >= AREA_COL.length ? ` stroke-dasharray="${[6, 3, 2][Math.floor(i / AREA_COL.length) % 3]} 4"` : "", x = kx0 + (i % per) * 110, yy = ky + Math.floor(i / per) * lf * 1.8;
+    h += `<line x1="${x}" y1="${yy - lf * 0.35}" x2="${x + 26}" y2="${yy - lf * 0.35}" stroke="${col}" stroke-width="2.6"${dash}/><text x="${x + 32}" y="${yy}" font-family="${ff}" font-size="${lf}" fill="${ink}">${esc(taName(c.rank))}</text>`; });
+  let yn = ky + rows * lf * 1.8 + lf * 0.4;
+  for (const l of wrapText("Each line is one water service area; distance from the centre shows its position among the areas shown, per statistic (rank, linear or log as set on the map). Rings mark quarters.", Math.floor((W - 64) / (lf * 0.85 * 0.58)))) { yn += lf * 1.2; h += `<text x="${W / 2}" y="${yn}" text-anchor="middle" font-family="${ff}" font-size="${lf * 0.85}" fill="${ink}" fill-opacity=".7">${esc(l)}</text>`; }
+  const H = Math.round(yn + 20);
+  let out = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><rect x="0" y="0" width="${W}" height="${H}" fill="${MSTYLE.bg}"/>${h}</svg>`;
   const cs = getComputedStyle(document.documentElement); out = out.replace(/var\((--[a-z0-9-]+)\)/gi, (m, v) => cs.getPropertyValue(v).trim() || "#888888");
   const blob = new Blob([out], { type: "image/svg+xml" }), a = document.createElement("a");
-  a.href = URL.createObjectURL(blob); a.download = `nz-water-radars-${new Date().toISOString().slice(0, 10)}.svg`; document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000); toastMsg(`Radar charts exported (${cells.length} water service areas)`); return out; }
-{ const f = exportDialogHTML; exportDialogHTML = function () { return f().replace("<button class=\"btn\" type=\"button\" data-msreset>", `<button class="btn" type="button" data-msradar title="One radar chart per water service area (the territories shown), for the radar wedges' statistics">Download radar charts (SVG)</button><button class="btn" type="button" data-msreset>`)
+  a.href = URL.createObjectURL(blob); a.download = `nz-water-radar-${new Date().toISOString().slice(0, 10)}.svg`; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000); toastMsg(`Radar chart exported (${cells.length} water service areas, ${axes.length} statistics)`); return out; }
+{ const f = exportDialogHTML; exportDialogHTML = function () { return f().replace("<button class=\"btn\" type=\"button\" data-msreset>", `<button class="btn" type="button" data-msradar title="One radar chart: a spoke per statistic selected on the map, a line per water service area">Download radar chart (SVG)</button><button class="btn" type="button" data-msreset>`)
     ; }; }
 document.addEventListener("click", (e) => { if (e.target && e.target.closest && e.target.closest("[data-msradar]")) downloadRadarSVG().catch((err) => toastMsg("Export failed: " + err.message)); });

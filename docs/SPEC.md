@@ -1214,3 +1214,31 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
   - One radar per water service area (the territories shown), not per suburb.
   - Each wedge is the area's own figure (territory figures, or the section-weighted mean of its suburbs), placed among the areas shown by the statistic's scale (rank, linear or log).
   - Areas are labelled with their map numbers. The file has a title, subtitle and key, and no description.
+
+## 73. Radar chart of service areas, colour schemes per level, LaTeX table copy
+
+- **Radar chart export:**
+  - One chart. It has a spoke per statistic selected on the map: the Display levels' statistics (fill, boundary, water service area, size), then annotations. With fewer than 3, the radar wedges' statistics are used.
+  - Each water service area is a line joining its values, with a point at each value and gaps where a value is missing. Areas are on the same scale per statistic (rank, linear or log as set).
+  - Rings mark quarters. Spokes are named with short names and units. The key lists areas by their map numbers (8 colours, then dashes).
+- **Colour schemes:** each colour level (area fill, boundary colour, water service area colour) has its own scheme in its Display row.
+  - Presets: Blues, Oranges, Greens, Purples, Reds, Greys, Viridis, Magma, or Custom (from → to).
+  - Defaults: Blues, Oranges and Greens.
+  - Diverging statistics keep their red–blue scale.
+  - The single colour ramp setting in Export settings is replaced (an existing custom ramp carries over to area fill).
+- **Copy LaTeX table** (every table with *Copy table*): copies the rows shown (selected columns, if any) as a table description for a LaTeX converter:
+
+  ```
+  caption: <the table's heading>
+  label: tab:<slug>
+  placement: htbp | landscape: <yes when more than 6 columns> | size: small
+  long: <yes when more than 25 rows>
+  layout: [group=multirow | ]<Column>: wrap <width> <left|right> | … (long text: wrap fill left)
+  <tab-separated header>
+  <tab-separated rows>
+
+  Notes
+  Note:<tab><units>
+  Note:<tab><filters, grouping>
+  Note:<tab><date and source>
+  ```
