@@ -1,0 +1,41 @@
+cff-version: 1.2.0
+message: "If you use this software or its source bibliography, please cite the archived version below."
+type: software
+title: "Explore NZ Suburb Water: suburb-level metadata for residential water-demand analysis in New Zealand"
+authors:
+  - name: "water-rha-nz maintainers"
+repository-code: "https://github.com/water-rha-nz/explore-nz-suburb-water"
+url: "https://water-rha-nz.github.io/explore-nz-suburb-water/"
+license: Apache-2.0
+keywords:
+  - residential water demand
+  - smart water metering
+  - New Zealand
+  - water charges
+notes: >-
+  Data, exports and labels are CC BY 4.0 (LICENSE-DATA). The source list is
+  docs/citations.bib. Co-authored with Claude Opus 5.5 (Anthropic) via Claude Code.
+references:
+  - type: article
+    title: "Evaluating spatial and seasonal determinants of residential water demand across different housing types through data integration"
+    authors:
+      - family-names: Ghavidelfar
+        given-names: Saeed
+      - family-names: Shamseldin
+        given-names: Asaad Y.
+      - family-names: Melville
+        given-names: Bruce W.
+    journal: "Water International"
+    year: 2018
+    volume: 43
+    issue: 7
+    start: 926
+    end: 942
+    doi: "10.1080/02508060.2018.1490878"
+  - type: software
+    title: "Open-Meteo.com Weather API"
+    authors:
+      - family-names: Zippenfenig
+        given-names: Patrick
+    year: 2023
+    doi: "10.5281/ZENODO.7970649"

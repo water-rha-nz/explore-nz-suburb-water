@@ -347,6 +347,7 @@ function bibOf(all, ctx) { const C = cites(), today = new Date().toISOString().s
   const uniq = (k) => { let x = k, i = 2; while (keys.has(x)) x = k + (i++); keys.add(x); return x; };
   const srcKeys = all ? Object.keys(SRC) : [...new Set(["linz_suburbs"].concat((ctx.stats || []).flatMap((f) => [].concat(f[4] || []))))].filter((k) => SRC[k]);
   for (const k of srcKeys) if (!pick(C.byKey[k])) gen.push(bibEntry(uniq(k), { author: SRC_AUTH(k), title: `{${bibEsc(SRC[k][0])}}`, year: SRC_YEAR(k, year), howpublished: `\\url{${SRC[k][1]}}`, note: SRC_NOTE(k, today) }));
+  if (srcKeys.includes("openmeteo") && C.byKey.munozsabater2021) pick(C.byKey.munozsabater2021);   // ERA5-Land (Open-Meteo's best match mixes ERA5 and ERA5-Land)
   if (srcKeys.includes("openmeteo") && C.byKey.hersbach2020) pick(C.byKey.hersbach2020);   // the ERA5 data behind Open-Meteo
   else if (srcKeys.includes("openmeteo")) gen.push("% CHECK hersbach2020: added for the ERA5 data behind Open-Meteo; check against Open-Meteo's citation guidance.\n" + bibEntry(uniq("hersbach2020"), { author: "Hersbach, Hans and Bell, Bill and Berrisford, Paul and others", title: "{The ERA5 global reanalysis}", journal: "Quarterly Journal of the Royal Meteorological Society", year: "2020", volume: "146", number: "730", pages: "1999--2049", doi: "10.1002/qj.3803" }).replace("@misc", "@article"));
   const usesRates = all || (ctx.stats || []).some((f) => [].concat(f[4] || []).includes("rates")), usesMeters = all || (ctx.stats || []).some((f) => [].concat(f[4] || []).includes("meters"));
