@@ -179,7 +179,8 @@ function carto() {
     const minFs = Math.max(C.bbox[2], C.bbox[3] * 0.6) * 0.016 * (+MSTYLE.minLabel || 1) * MSTYLE.labelSize;
     // annotations (Export settings): chosen statistics written by each water service area, as the area's own figure
     // (territory figures, or the section-weighted mean of its suburbs), never per suburb
-    const annot = (Array.isArray(MSTYLE.annot) ? MSTYLE.annot : []).map(statOf).filter(Boolean);
+    // in numeric order of their target ids while the target panel is open (statistics without an id after them)
+    const annot = (Array.isArray(MSTYLE.annot) ? MSTYLE.annot : []).map(statOf).filter(Boolean).map((f, i) => [f, (typeof tgIdOf === "function" && tgIdOf(f[0])) || 1e6 + i]).sort((a, b) => a[1] - b[1]).map(([f]) => f);
     C.isl = {}; for (const k of ["N", "S"]) { const l = C.cells.filter((c) => c.isl === k); if (l.length) C.isl[k] = [l.reduce((t, c) => t + c.cx, 0) / l.length, -l.reduce((t, c) => t + c.cy, 0) / l.length]; }
     for (const c of C.cells) { h += `<g data-mvdrag="sq|${c.code}" style="cursor:move">`;
       // one border per water service area: its outline (configured colour, or its overall boundary value); suburbs fill it

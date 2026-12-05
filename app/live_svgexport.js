@@ -212,10 +212,13 @@ const wrapText = (t, n) => { const out = []; let line = ""; for (const w of t.sp
 // size statistic and annotations, in that order; with fewer than 3, the radar wedges' statistics), and a line per water service
 // area (territory) joining its values. Each value is the area's own figure (territory figures, or the section-weighted mean of
 // its suburbs), placed among the areas shown by the statistic's scale (rank, linear or log). Areas unnamed, numbered as on the map.
+// the target's statistics from the map: the annotated statistics first, in the order of the annotation lines (so their
+// numbers run 1, 2, 3 … down each annotation), then the levels' statistics not annotated
 function radarStats() { const ks = [];
-  for (const id of ["fill", "edge", "wsa", "size"]) { const L0 = LV(id), k = L0 && lvOn(id) && L0.get(); if (k && statOf(k) && !ks.includes(k)) ks.push(k); }
   for (const k of (Array.isArray(MSTYLE.annot) ? MSTYLE.annot : [])) if (statOf(k) && !ks.includes(k)) ks.push(k);
-  const out = ks.map(statOf); return out.length >= 3 ? out : MAPV.axes.map(fillOf).filter((x) => x[3]); }
+  for (const id of ["fill", "edge", "wsa", "size"]) { const L0 = LV(id), k = L0 && lvOn(id) && L0.get(); if (k && statOf(k) && !ks.includes(k)) ks.push(k); }
+  if (ks.length < 3) for (const k of MAPV.axes) if (statOf(k) && !ks.includes(k)) ks.push(k);   // too few: add the radar wedges' statistics after them
+  return ks.map(statOf); }
 const AREA_COL = ["#1b9e77", "#d95f02", "#7570b3", "#e7298a", "#66a61e", "#e6ab02", "#a6761d", "#666666"];
 const TG_PALETTES = { dark2: ["#1b9e77", "#d95f02", "#7570b3", "#e7298a", "#66a61e", "#e6ab02", "#a6761d", "#666666"], set2: ["#66c2a5", "#fc8d62", "#8da0cb", "#e78ac3", "#a6d854", "#ffd92f", "#e5c494", "#b3b3b3"],
   tableau: ["#4e79a7", "#f28e2b", "#e15759", "#76b7b2", "#59a14f", "#edc948", "#b07aa1", "#ff9da7"], slate: ["#5f7480", "#8aa3b0", "#3e5562", "#a9b8c0", "#6f8f7f", "#2f3e46", "#94a89a", "#c3ccd1"] };
