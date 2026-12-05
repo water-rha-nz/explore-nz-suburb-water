@@ -222,7 +222,9 @@ document.addEventListener("click", async (e) => {
   if (e.target.id !== "queue-live" || !can("editor")) return;
   // "imagery" re-runs the imagery search and analysis (finds and combines captures again), before the metrics are recomputed
   const picked = new Set([...document.querySelectorAll("[data-step]:checked")].map((x) => x.value));
-  const steps = ["publish_partial", "imagery_index", "imagery", "model", "climate", "census", "publish"].filter((st) => picked.has(st) || (picked.has("imagery") && (st.startsWith("imagery") || st === "model")));
+  // "garden_rescan" resets the garden figures and re-reads the imagery for them only (then the imagery step and metrics)
+  const steps = ["publish_partial", "garden_rescan", "imagery_index", "imagery", "model", "climate", "census", "publish"].filter((st) => picked.has(st) || (picked.has("imagery") && (st.startsWith("imagery") || st === "model")) || (picked.has("garden_rescan") && st === "imagery"));
+  if (picked.has("garden_rescan") && !steps.includes("publish")) steps.push("publish");
   if (picked.has("model") && !steps.includes("publish")) steps.push("publish");
   if (picked.has("imagery") && !steps.includes("publish")) steps.push("publish");
   if (!steps.length) return toastMsg("Choose at least one step");

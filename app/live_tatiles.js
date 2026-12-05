@@ -114,7 +114,7 @@ function carto() {
   const kk = cells.length >= 6 && area > 0 ? Math.max(kSpacing, Math.sqrt(0.85 * area / sw)) : kSpacing;
   for (const c of cells) c.s = kk * Math.sqrt(c.w);
   // spacing between water service areas: at least this fraction of the pair's mean side (Export settings; default 0.12)
-  const SPACE = 1 + ((typeof MSTYLE === "object" && MSTYLE.spacing !== "" && MSTYLE.spacing != null) ? +MSTYLE.spacing : 0.12);
+  const SPACE = 1 + CARTO_GAP.spacing;
   // each island's weighted centre: squares are drawn toward it (packing them together) while overlaps push them apart
   const IC = {}; for (const k of ["N", "S"]) { const l = cells.filter((c) => c.isl === k), w = l.reduce((t, c) => t + c.w, 0) || 1; IC[k] = [l.reduce((t, c) => t + c.x * c.w, 0) / w, l.reduce((t, c) => t + c.y * c.w, 0) / w]; }
   for (let it = 0; it < 1200; it++) { let moved = false;
@@ -126,7 +126,7 @@ function carto() {
     if (!moved && it > 600) break; }
   // optional maximum spacing (Export settings): squares farther than the limit from their nearest neighbour move toward it,
   // overlaps still pushed apart, so groups close up even where that departs from the real distances
-  const MS = (typeof MSTYLE === "object" && MSTYLE.maxGap != null && MSTYLE.maxGap !== "") ? +MSTYLE.maxGap : null;
+  const MS = CARTO_GAP.maxGap;
   if (MS != null && cells.length > 1) { const med = cells.map((c) => c.s).sort((a, b) => a - b)[Math.floor(cells.length / 2)], lim = MS * med;
     for (let it = 0; it < 400; it++) { let moved = false;
       for (const A of cells) { let best = null, bg = Infinity;
@@ -138,7 +138,7 @@ function carto() {
       if (!moved) break; } }
   // optional maximum gap between the islands (Export settings): the South Island's squares move together toward the North
   // Island until the closest pair is that far apart (never overlapping)
-  const IG = (typeof MSTYLE === "object" && MSTYLE.islandGap != null && MSTYLE.islandGap !== "") ? +MSTYLE.islandGap : null;
+  const IG = CARTO_GAP.islandGap;
   const NI = cells.filter((c) => c.isl === "N"), SI = cells.filter((c) => c.isl === "S");
   if (IG != null && NI.length && SI.length) { const medS = cells.map((c) => c.s).sort((a, b) => a - b)[Math.floor(cells.length / 2)], lim = IG * medS;
     const cen = (l) => [l.reduce((t, c) => t + c.cx, 0) / l.length, l.reduce((t, c) => t + c.cy, 0) / l.length], a = cen(NI), b = cen(SI), v = [a[0] - b[0], a[1] - b[1]];
@@ -146,13 +146,15 @@ function carto() {
       const d = dx > 0 && dy > 0 ? Math.hypot(dx, dy) : Math.max(dx, dy); if (d < g) g = d; } return g; };
     if (gapAt(0) > lim) { let lo = 0, hi = 1; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (gapAt(m) >= lim) lo = m; else hi = m; }
       for (const c of SI) { c.cx += v[0] * lo; c.cy += v[1] * lo; } } }
+  // positions moved by hand (dragged on the map), kept per study and territory scope
+  const POS = posGet(); for (const c of cells) { const o = POS.sq[c.code]; if (o) { c.cx += o[0]; c.cy -= o[1]; } }
   for (const c of cells) c.r = [c.cx - c.s / 2, -c.cy - c.s / 2, c.s, c.s];   // svg: y down
   // island outlines: the convex hull around each island's squares, padded
   const hull = (pts) => { pts = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]); const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
     const lo = [], up = []; for (const p of pts) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
     for (const p of pts.slice().reverse()) { while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
     return lo.slice(0, -1).concat(up.slice(0, -1)); };
-  const boxes = ["N", "S"].map((k) => { const l = cells.filter((c) => c.isl === k); if (!l.length) return null; const medS2 = cells.map((c) => c.s).sort((a, b) => a - b)[Math.floor(cells.length / 2)], pad = (MSTYLE.islandPad === "" || MSTYLE.islandPad == null ? 0.25 : +MSTYLE.islandPad) * medS2;
+  const boxes = ["N", "S"].map((k) => { const l = cells.filter((c) => c.isl === k); if (!l.length) return null; const medS2 = cells.map((c) => c.s).sort((a, b) => a - b)[Math.floor(cells.length / 2)], pad = CARTO_GAP.islandPad * medS2;
     const pts = l.flatMap((c) => [[c.r[0] - pad, c.r[1] - pad], [c.r[0] + c.r[2] + pad, c.r[1] - pad], [c.r[0] - pad, c.r[1] + c.r[3] + pad], [c.r[0] + c.r[2] + pad, c.r[1] + c.r[3] + pad]]);
     const h = hull(pts), topP = h.reduce((a, p) => p[1] < a[1] ? p : a, h[0]); return { k, topX: topP[0], d: "M" + h.map((p) => p.map(Math.round).join(",")).join("L") + "Z", top: Math.min(...h.map((p) => p[1])), left: Math.min(...h.map((p) => p[0])) }; }).filter(Boolean);
   const xs = cells.flatMap((c) => [c.r[0], c.r[0] + c.r[2]]), ys = cells.flatMap((c) => [c.r[1], c.r[1] + c.r[3]]);
@@ -174,12 +176,12 @@ function carto() {
     const gG = svg.querySelector("#mv-glyph"); if (!gG) return; const C = carto(), cl = C.f[3] ? scaleFor(C.f) : null, val = (v) => finite(v) ? fmt(v, C.f[2]) : "no data";
     const showT = MAPV.layers.has("territories"), showS = MAPV.layers.has("suburbs"); let h = "";
     // smallest readable label (× the label size setting): smaller squares get theirs outside, joined by a leader line
-    const minFs = C.bbox[2] * 0.012 * (+MSTYLE.minLabel || 1) * MSTYLE.labelSize;
+    const minFs = Math.max(C.bbox[2], C.bbox[3] * 0.6) * 0.016 * (+MSTYLE.minLabel || 1) * MSTYLE.labelSize;
     // annotations (Export settings): chosen statistics written by each water service area, as the area's own figure
     // (territory figures, or the section-weighted mean of its suburbs), never per suburb
     const annot = (Array.isArray(MSTYLE.annot) ? MSTYLE.annot : []).map(statOf).filter(Boolean);
     C.isl = {}; for (const k of ["N", "S"]) { const l = C.cells.filter((c) => c.isl === k); if (l.length) C.isl[k] = [l.reduce((t, c) => t + c.cx, 0) / l.length, -l.reduce((t, c) => t + c.cy, 0) / l.length]; }
-    for (const c of C.cells) {
+    for (const c of C.cells) { h += `<g data-mvdrag="sq|${c.code}" style="cursor:move">`;
       // one border per water service area: its outline (configured colour, or its overall boundary value); suburbs fill it
       // edge to edge, or sit inside a band of its own colour, with boundaries drawn only between suburbs (unless coloured)
       const fillOn = lvOn("fill"), edgeOn = lvOn("edge"), areaFill = (v) => fillOn ? colourOf(v, cl) || "var(--land)" : "transparent";
@@ -194,10 +196,12 @@ function carto() {
       const bw = !showS && f3() ? Math.min(c.r[2], c.r[3]) * 0.14 : 0;
       if (showT || !showS) h += (!showS ? `<rect x="${c.r[0] + bw}" y="${c.r[1] + bw}" width="${c.r[2] - 2 * bw}" height="${c.r[3] - 2 * bw}" fill="${areaFill(c.v)}" stroke="none"><title>${esc(taName(c.rank))}: ${esc(val(c.v))} (${esc(C.f[1])})</title></rect>` : "")
         + `<rect x="${c.r[0]}" y="${c.r[1]}" width="${c.r[2]}" height="${c.r[3]}" fill="none" stroke="${edgeOn && f2() ? col2(c.v2) : showS ? MSTYLE.taStroke : MSTYLE.stroke}" stroke-width="${edgeOn && f2() ? Math.max(2.5, (showS ? MSTYLE.taStrokeW : MSTYLE.strokeW) * 2.2) : showS ? MSTYLE.taStrokeW : MSTYLE.strokeW}" vector-effect="non-scaling-stroke" style="pointer-events:${showS ? "none" : "auto"}"><title>${esc(taName(c.rank))}: ${esc(val(c.v))} (${esc(C.f[1])})</title></rect>`
-        + (showT || annot.length ? taLabel(c, C, minFs, showT, annot) : ""); }
+        + "</g>"; }
+    // labels after all squares (placement avoids them), dragged labels at their place
+    for (const c of C.cells) if (showT || annot.length) h += taLabel(c, C, minFs, showT, annot);
     h += C.outer || "";   // outside labels last, over the squares
     const fs = Math.max(C.bbox[2], C.bbox[3]) * 0.03;
-    for (const b of C.boxes) h += `<path d="${b.d}" fill="none" stroke="${MSTYLE.island}" stroke-width="${MSTYLE.islandW}" stroke-linejoin="round" vector-effect="non-scaling-stroke" style="pointer-events:none"/>${svgText(b.topX + (+MSTYLE.islandLabelDx || 0) * fs, b.top - fs * 0.4 * MSTYLE.islandLabelSize + (+MSTYLE.islandLabelDy || 0) * fs, fs * MSTYLE.islandLabelSize, b.k === "N" ? "North Island" : "South Island", `text-anchor="middle"`, `fill:${MSTYLE.islandLabelColour};font-family:${MSTYLE.labelFont}`)}`;
+    for (const b of C.boxes) h += `<path d="${b.d}" fill="none" stroke="${MSTYLE.island}" stroke-width="${MSTYLE.islandW}" stroke-linejoin="round" vector-effect="non-scaling-stroke" style="pointer-events:none"/><g data-mvdrag="isl|${b.k}" data-fs="${fs}">${svgText(b.topX + (+MSTYLE.islandLabelDx || 0) * fs, b.top - fs * 0.4 * MSTYLE.islandLabelSize + (+MSTYLE.islandLabelDy || 0) * fs, fs * MSTYLE.islandLabelSize, b.k === "N" ? "North Island" : "South Island", `text-anchor="middle"`, `fill:${MSTYLE.islandLabelColour};font-family:${MSTYLE.labelFont};pointer-events:auto;cursor:move`)}</g>`;
     gG.innerHTML = h;
     for (const id of ["mv-pres", "mv-lab", "mv-selx"]) { const g = svg.querySelector("#" + id); if (g) g.innerHTML = ""; }
     MAPV.note = `No map: ${C.cells.length} territories as squares placed where they are (pushed apart to avoid overlap), area ∝ ${MAPV.taScale === "log" ? "log of " : ""}${MAPV.taSize === "equal" ? "equal" : MAPV.taSize === "connections" ? "water connections" : "residential sections"}${showS ? "; suburbs inside, area ∝ residential sections" : ""}. Unnamed: territories numbered in the order of Regions in this study (then others by value).`;
@@ -206,31 +210,59 @@ function carto() {
 // centre, at the minimum size, with a leader line from the square's edge
 function taLabel(c, C, minFs, showNum, annot) {
   annot = annot || []; if (showNum === undefined) showNum = true;
-  const fs = MSTYLE.labelFixed ? minFs : Math.min(c.r[2], c.r[3]) * 0.2 * MSTYLE.labelSize, x = c.r[0] + c.r[2] / 2, y = c.r[1] + c.r[3] / 2, css = `fill:${MSTYLE.labelColour};font-family:${MSTYLE.labelFont}`;
+  const fs = MSTYLE.labelFixed ? minFs : Math.min(c.r[2], c.r[3]) * 0.2 * MSTYLE.labelSize, x = c.r[0] + c.r[2] / 2, y = c.r[1] + c.r[3] / 2;
+  const css = `fill:${MSTYLE.labelColour};font-family:${MSTYLE.labelFont};pointer-events:auto;cursor:move`;
   const halo = `font-weight="600" paint-order="stroke" stroke="${MSTYLE.bg}" stroke-width="3"`, halo2 = `paint-order="stroke" stroke="${MSTYLE.bg}" stroke-width="3"`;
   const notes = annot.map((f) => { const v = taValue(f, c.code, c.subs); return `${f[1].replace(/\s*\(.*\)\s*$/, "")}: ${finite(v) ? fmt(v, f[2]) : "–"}`; });
-  const lines = (showNum ? [taName(c.rank)] : []).concat(notes); if (!lines.length) return "";
-  const nchar = Math.max(...lines.map((l) => l.length));
-  // inside: the number at its size, notes smaller under it, when all of it fits in the square at a readable size
-  const fsN = Math.max(minFs * 0.8, fs * 0.4), hIn = (showNum ? fs : 0) + notes.length * fsN * 1.15, wIn = Math.max(showNum ? fs * 0.62 * taName(c.rank).length : 0, ...notes.map((n) => n.length * fsN * 0.55));
-  if ((showNum ? fs >= minFs : true) && hIn <= c.r[3] * 0.9 && wIn <= c.r[2] * 0.95) {
-    let yy = y - hIn / 2 + (showNum ? fs / 2 : fsN * 0.6), out = "";
-    if (showNum) { out += svgText(x, yy, fs, taName(c.rank), `text-anchor="middle" dominant-baseline="middle" ${halo}`, css); yy += fs / 2 + fsN * 0.65; }
-    for (const n of notes) { out += svgText(x, yy, fsN, n, `text-anchor="middle" dominant-baseline="middle" ${halo2}`, css); yy += fsN * 1.15; }
-    return out; }
-  // outside: away from the island's centre, at the minimum size, with a leader line; further out until clear of others
-  const o = (C.isl || {})[c.isl] || [x, y + 1]; let dx = x - o[0], dy = y - o[1]; const d = Math.hypot(dx, dy) || 1; dx /= d; dy /= d;
-  const fsO = minFs * 0.8, hgt = (showNum ? minFs : 0) + notes.length * fsO * 1.15, half = c.r[2] / 2, ex = x + dx * half, ey = y + dy * half, w = nchar * minFs * 0.6, P = C.placed || (C.placed = []);
-  let lx, ly; for (let k = 0; k < 10; k++) { const r = half + minFs * (2.2 + 1.3 * k) + (dy > 0.5 ? 0 : 0); lx = x + dx * r; ly = y + dy * r;
-    if (!P.some((p) => Math.abs(p[0] - lx) < (p[2] + w) / 2 + minFs * 0.2 && Math.abs(p[1] - ly) < (p[3] + hgt) / 2 + minFs * 0.1)) break; }
-  P.push([lx, ly, w, hgt]);
-  const anchor = dx > 0.35 ? "start" : dx < -0.35 ? "end" : "middle";
-  let out = `<line x1="${ex}" y1="${ey}" x2="${lx - dx * minFs * 0.3}" y2="${ly - dy * minFs * 0.3}" stroke="${MSTYLE.labelColour}" stroke-opacity=".6" stroke-width="0.8" vector-effect="non-scaling-stroke" style="pointer-events:none"/>`;
-  let yy = ly - hgt / 2 + (showNum ? minFs / 2 : fsO / 2);
-  if (showNum) { out += svgText(lx, yy, minFs, taName(c.rank), `text-anchor="${anchor}" dominant-baseline="middle" ${halo}`, css); yy += minFs / 2 + fsO * 0.6; }
-  for (const n of notes) { out += svgText(lx, yy, fsO, n, `text-anchor="${anchor}" dominant-baseline="middle" ${halo2}`, css); yy += fsO * 1.15; }
-  C.outer = (C.outer || "") + out; return "";
+  if (!showNum && !notes.length) return "";
+  const num = taName(c.rank), POS = posGet(), moved = POS.lab[c.code];
+  const block = (px, py, f0, f1, anchor) => { const h = (showNum ? f0 : 0) + notes.length * f1 * 1.15; let yy = py - h / 2 + (showNum ? f0 / 2 : f1 * 0.6), out = "";
+    if (showNum) { out += svgText(px, yy, f0, num, `text-anchor="${anchor}" dominant-baseline="middle" ${halo}`, css); yy += f0 / 2 + f1 * 0.65; }
+    for (const n of notes) { out += svgText(px, yy, f1, n, `text-anchor="${anchor}" dominant-baseline="middle" ${halo2}`, css); yy += f1 * 1.15; } return out; };
+  const leader = (px, py) => `<line x1="${Math.min(c.r[0] + c.r[2], Math.max(c.r[0], px))}" y1="${Math.min(c.r[1] + c.r[3], Math.max(c.r[1], py))}" x2="${px}" y2="${py}" stroke="${MSTYLE.labelColour}" stroke-opacity=".6" stroke-width="0.8" vector-effect="non-scaling-stroke" style="pointer-events:none"/>`;
+  const inside = (px, py) => px > c.r[0] && px < c.r[0] + c.r[2] && py > c.r[1] && py < c.r[1] + c.r[3];
+  // inside: the number at its size, notes smaller under it, when all of it fits at a readable size
+  const fsN = Math.max(minFs * 0.8, fs * 0.4), hIn = (showNum ? fs : 0) + notes.length * fsN * 1.15, wIn = Math.max(showNum ? fs * 0.62 * num.length : 0, ...notes.map((n) => n.length * fsN * 0.55));
+  const fits = (showNum ? fs >= minFs : true) && hIn <= c.r[3] * 0.9 && wIn <= c.r[2] * 0.95;
+  if (fits && !moved) return `<g data-mvdrag="lab|${c.code}">${block(x, y, fs, fsN, "middle")}</g>`;
+  const f0 = fits ? fs : minFs, f1 = fits ? fsN : minFs * 0.8, w = Math.max(showNum ? f0 * 0.62 * num.length : 0, ...notes.map((n) => n.length * f1 * 0.55)), hgt = (showNum ? f0 : 0) + notes.length * f1 * 1.15;
+  if (moved) { const px = x + moved[0], py = y + moved[1]; return `<g data-mvdrag="lab|${c.code}">${inside(px, py) ? "" : leader(px, py)}${block(px, py, f0, f1, "middle")}</g>`; }
+  // outside: the best of several places around the square (clear of squares and labels placed so far, a short leader that
+  // doesn't cross other squares)
+  const P = C.placed || (C.placed = []), cellsR = C.cells.map((q) => q.r), ov = (a, b) => Math.max(0, Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]));
+  const o = (C.isl || {})[c.isl] || [x, y + 1]; let best = null;
+  for (let k = 0; k < 6; k++) for (let j = 0; j < 16; j++) { const ang = j * Math.PI / 8, dx = Math.cos(ang), dy = Math.sin(ang), r = c.s / 2 / Math.max(Math.abs(dx), Math.abs(dy)) + minFs * (0.9 + 1.1 * k) + (Math.abs(dx) > 0.3 ? w / 2 * Math.abs(dx) : hgt / 2 * Math.abs(dy));
+    const px = x + dx * r, py = y + dy * r;
+    const box = [px - w / 2 - minFs * 0.15, py - hgt / 2 - minFs * 0.1, w + minFs * 0.3, hgt + minFs * 0.2];
+    let cost = Math.hypot(px - x, py - y) / minFs + ((px - x) * (x - o[0]) + (py - y) * (y - o[1]) < 0 ? 2 : 0);   // prefer away from the island's centre
+    for (const q of cellsR) cost += ov(box, q) / (minFs * minFs) * 6;
+    for (const q of P) cost += ov(box, q) / (minFs * minFs) * 40;
+    for (let t = 0.15; t < 1; t += 0.15) { const sx = x + (px - x) * t, sy = y + (py - y) * t; for (const q of C.cells) if (q !== c && sx > q.r[0] && sx < q.r[0] + q.r[2] && sy > q.r[1] && sy < q.r[1] + q.r[3]) cost += 3; }
+    if (!best || cost < best.cost) best = { cost, px, py, box }; }
+  P.push(best.box);
+  return `<g data-mvdrag="lab|${c.code}">${leader(best.px, best.py)}${block(best.px, best.py, f0, f1, "middle")}</g>`;
 }
+// hand-placed positions (dragging squares, labels and island names in the no-map view), per study and territory scope
+const posKey = () => { const st = studyOf_(); return `map-pos-${st ? st.id : "all"}-${MAPV.taScope}`; };
+const posGet = () => { const p = jget(posKey(), {}); p.sq = p.sq || {}; p.lab = p.lab || {}; return p; };
+let PDRAG = null;
+document.addEventListener("pointerdown", (e) => { if (e.button !== 0 || MAPV.layout !== "carto" || (typeof MCROP === "object" && MCROP.edit)) return;
+  const g = e.target && e.target.closest && e.target.closest("#mv-map [data-mvdrag]"); if (!g) return; const svg = g.ownerSVGElement; if (!svg) return;
+  e.stopPropagation(); e.preventDefault(); PDRAG = { g, svg, p: svgXY(svg, e), moved: false }; try { svg.setPointerCapture(e.pointerId); } catch (_) {} }, true);
+document.addEventListener("pointermove", (e) => { if (!PDRAG) return; const p = svgXY(PDRAG.svg, e), dx = p[0] - PDRAG.p[0], dy = p[1] - PDRAG.p[1];
+  if (!PDRAG.moved && Math.hypot(dx, dy) < vbOf(PDRAG.svg)[2] * 0.004) return; PDRAG.moved = true; PDRAG.d = [dx, dy]; PDRAG.g.setAttribute("transform", `translate(${dx},${dy})`); }, true);
+document.addEventListener("pointerup", () => { const d = PDRAG; PDRAG = null; if (!d || !d.moved) return; window._dragMoved = true; setTimeout(() => { window._dragMoved = false; }, 0);
+  const [kind, id] = d.g.dataset.mvdrag.split("|"), [dx, dy] = d.d;
+  if (kind === "isl") { const fs = +d.g.dataset.fs || 1; MSTYLE.islandLabelDx = (+MSTYLE.islandLabelDx || 0) + dx / fs; MSTYLE.islandLabelDy = (+MSTYLE.islandLabelDy || 0) + dy / fs; store.set("map-style", JSON.stringify(MSTYLE)); }
+  else { const P = posGet(), m = kind === "sq" ? P.sq : P.lab, o = m[id] || [0, 0]; m[id] = [o[0] + dx, o[1] + dy]; store.set(posKey(), JSON.stringify(P)); }
+  restyle(); }, true);
+// the click that ends a drag doesn't select a suburb
+document.addEventListener("click", (e) => { if (window._dragMoved && e.target && e.target.closest && e.target.closest("#mv-map")) { e.stopPropagation(); e.preventDefault(); } }, true);
+document.addEventListener("click", (e) => { const b = e.target && e.target.closest && e.target.closest("#mv-legend [data-mvposreset]"); if (!b) return; e.preventDefault();
+  store.set(posKey(), "{}"); MSTYLE.islandLabelDx = 0; MSTYLE.islandLabelDy = 0; store.set("map-style", JSON.stringify(MSTYLE)); restyle(true); });
+// spacing in the no-map view: fixed, compact defaults (squares a little apart, distant ones drawn in, the islands close,
+// outlines just clear of their squares); move anything by dragging it
+const CARTO_GAP = { spacing: 0.1, maxGap: 0.35, islandGap: 1.2, islandPad: 0.2 };
 // with the map: territories as their outlines, filled by the territory's value when suburbs are off
 function taOnMap(svg) {
   if (!svg || !svg.isConnected) return; let g = svg.querySelector("#mv-ta");
