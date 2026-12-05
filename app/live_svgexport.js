@@ -5,7 +5,7 @@
 // and are kept in the browser. The exported file is a self-contained SVG of the current view with title, subtitle and legend.
 "use strict";
 const MSTYLE_DEFAULT = { title: "", subtitle: "", titleFont: "system-ui, sans-serif", titleSize: 28, titleColour: "#1a1a1a", subtitleSize: 15,
-  labelFont: "system-ui, sans-serif", labelSize: 1, labelColour: "#333333", islandLabelColour: "#666666", islandLabelSize: 1,
+  labelFont: "system-ui, sans-serif", labelSize: 1, labelColour: "#333333", islandLabelColour: "#666666", islandLabelSize: 1, islandLabelDx: 0, islandLabelDy: 0,
   legendFont: "system-ui, sans-serif", legendSize: 13, bg: "#ffffff", stroke: "#ffffff", strokeW: 1.5, taStroke: "#1a1a1a", taStrokeW: 1.4,
   island: "#1f6fd1", islandW: 2.5, ramp: "default", rampLo: "#deebf7", rampHi: "#08306b", maxGap: "", spacing: 0.12, islandGap: "", islandPad: 0.25, legend: true, width: 1600 };
 const MSTYLE = Object.assign({}, MSTYLE_DEFAULT, jget("map-style", {}));
@@ -32,7 +32,7 @@ let exportDialogHTML = function () {
       <div><b class="small">Text</b>${msField("title", "Title", "text")}${msField("subtitle", "Subtitle", "text")}
         ${msField("titleFont", "Title font", "font")}${msField("titleSize", "Title size", "num", 'min="8" max="96"')}${msField("subtitleSize", "Subtitle size", "num", 'min="6" max="64"')}${msField("titleColour", "Title colour", "colour")}
         ${msField("labelFont", "Area label font", "font")}${msField("labelSize", "Label size ×", "num", 'min="0.2" max="4" step="0.1"')}${msField("labelColour", "Label colour", "colour")}
-        ${msField("islandLabelSize", "Island label size ×", "num", 'min="0.2" max="4" step="0.1"')}${msField("islandLabelColour", "Island label colour", "colour")}
+        ${msField("islandLabelSize", "Island label size ×", "num", 'min="0.2" max="4" step="0.1"')}${msField("islandLabelDx", "Island label offset → (× label size)", "num", 'min="-50" max="50" step="0.5"')}${msField("islandLabelDy", "↓", "num", 'min="-50" max="50" step="0.5"')}${msField("islandLabelColour", "Island label colour", "colour")}
         ${msField("legendFont", "Legend font", "font")}${msField("legendSize", "Legend size", "num", 'min="6" max="48"')}${msField("legend", "Include legend", "check")}</div>
       <div><b class="small">Colours and lines</b><div>${msField("bg", "Background", "colour")}${msField("stroke", "Area edges", "colour")}${msField("strokeW", "width", "num", 'min="0" max="10" step="0.1"')}</div>
         <div>${msField("taStroke", "Territory outlines", "colour")}${msField("taStrokeW", "width", "num", 'min="0" max="10" step="0.1"')}</div>
@@ -79,11 +79,17 @@ let downloadSVG = function () {
   if (MSTYLE.subtitle) { y += +MSTYLE.subtitleSize * u; h += `<text x="${vb[0] + 16 * u}" y="${y}" font-family="${esc(MSTYLE.titleFont)}" font-size="${+MSTYLE.subtitleSize * u}" fill="${MSTYLE.titleColour}" fill-opacity=".8">${esc(MSTYLE.subtitle)}</text>`; }
   let leg = "";
   if (legendOn) { const sc = scaleFor(f), vals = allSubs().map(({ s }) => f[3](s)).filter(finite).sort((a, b) => a - b), lo = vals[0], hi = vals[vals.length - 1], fs = +MSTYLE.legendSize * u;
-    const x0 = vb[0] + 16 * u, y0 = vb[1] + vb[3] + 10 * u, bw = Math.min(vb[2] * 0.5, 360 * u), stops = f[5] ? DIV : RAMP;
+    const x0 = vb[0] + 16 * u, y0 = vb[1] + vb[3] + 10 * u, bw = (MAPV.fill2 || MAPV.fill3) ? Math.min(vb[2] * 0.28, 240 * u) : Math.min(vb[2] * 0.5, 360 * u), stops = f[5] ? DIV : RAMP;
     leg = `<defs><linearGradient id="mslg">${stops.map((col, i) => `<stop offset="${i / (stops.length - 1)}" stop-color="${col}"/>`).join("")}</linearGradient></defs>`
       + `<text x="${x0}" y="${y0 + fs}" font-family="${esc(MSTYLE.legendFont)}" font-size="${fs}" fill="${MSTYLE.titleColour}">${esc(f[1])}${MAPV.stretch === "rank" ? " (by rank)" : ""}</text>`
       + `<rect x="${x0}" y="${y0 + fs * 1.5}" width="${bw}" height="${fs}" fill="url(#mslg)"/>`
       + (sc && finite(lo) ? `<text x="${x0}" y="${y0 + fs * 3.6}" font-family="${esc(MSTYLE.legendFont)}" font-size="${fs * 0.9}" fill="${MSTYLE.titleColour}">${esc(fmt(lo, f[2]))}</text><text x="${x0 + bw}" y="${y0 + fs * 3.6}" text-anchor="end" font-family="${esc(MSTYLE.legendFont)}" font-size="${fs * 0.9}" fill="${MSTYLE.titleColour}">${esc(fmt(hi, f[2]))}</text>` : ""); }
+  for (const [ff, stops, label, row] of [[typeof f2 === "function" ? f2() : null, typeof ORANGE !== "undefined" ? ORANGE : [], "Boundaries", 1], [typeof f3 === "function" ? f3() : null, typeof GREEN !== "undefined" ? GREEN : [], "Water service areas", 2]]) {
+    if (!legendOn || !ff || !ff[3]) continue; const fs = +MSTYLE.legendSize * u, x0 = vb[0] + 16 * u + row * Math.min(vb[2] * 0.33, 300 * u), y0 = vb[1] + vb[3] + 10 * u, bw = Math.min(vb[2] * 0.28, 240 * u), id = "mslg" + row;
+    const vals = allSubs().map(({ s }) => ff[3](s)).filter(finite).sort((a, b) => a - b);
+    leg += `<defs><linearGradient id="${id}">${stops.map((col, i) => `<stop offset="${i / (stops.length - 1)}" stop-color="${col}"/>`).join("")}</linearGradient></defs>`
+      + `<text x="${x0}" y="${y0 + fs}" font-family="${esc(MSTYLE.legendFont)}" font-size="${fs}" fill="${MSTYLE.titleColour}">${esc(label)}: ${esc(ff[1])}</text><rect x="${x0}" y="${y0 + fs * 1.5}" width="${bw}" height="${fs}" fill="url(#${id})"/>`
+      + (vals.length ? `<text x="${x0}" y="${y0 + fs * 3.6}" font-family="${esc(MSTYLE.legendFont)}" font-size="${fs * 0.9}" fill="${MSTYLE.titleColour}">${esc(fmt(vals[0], ff[2]))}</text><text x="${x0 + bw}" y="${y0 + fs * 3.6}" text-anchor="end" font-family="${esc(MSTYLE.legendFont)}" font-size="${fs * 0.9}" fill="${MSTYLE.titleColour}">${esc(fmt(vals[vals.length - 1], ff[2]))}</text>` : ""); }
   const inner = c.innerHTML;
   let out = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb2.join(" ")}" width="${W}" height="${H}" font-family="${esc(MSTYLE.labelFont)}">${h}${inner}${leg}</svg>`;
   // CSS variables are not available outside the page: resolve them
