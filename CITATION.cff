@@ -14,7 +14,7 @@ keywords:
   - water charges
 notes: >-
   Data, exports and labels are CC BY 4.0 (LICENSE-DATA). The source list is
-  docs/citations.bib (archived: https://doi.org/10.5281/zenodo.24856530). Vibecoded using Claude Opus 5.5 (Anthropic) via Claude Code.
+  docs/citations.bib (archived: https://doi.org/10.5281/zenodo.24856529). Vibecoded using Claude Opus 5.5 (Anthropic) via Claude Code.
 references:
   - type: article
     title: "Evaluating spatial and seasonal determinants of residential water demand across different housing types through data integration"
@@ -46,10 +46,9 @@ preferred-citation:
     - family-names: Hammond
       given-names: Rory
       affiliation: "University of Auckland"
-  version: "1.0"
   year: 2026
   publisher:
     name: Zenodo
-  doi: "10.5281/zenodo.24856530"
-  url: "https://doi.org/10.5281/zenodo.24856530"
+  doi: "10.5281/zenodo.24856529"
+  url: "https://doi.org/10.5281/zenodo.24856529"
   license: CC-BY-4.0

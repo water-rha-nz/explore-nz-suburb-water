@@ -34,27 +34,27 @@ Results export in the formats of the original `suburb_lookup.html` reference bui
 
 ## Sources and citations
 
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24856530.svg)](https://doi.org/10.5281/zenodo.24856530)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24856529.svg)](https://doi.org/10.5281/zenodo.24856529)
 
-The source bibliography is archived on Zenodo as a data set: [10.5281/zenodo.24856530](https://doi.org/10.5281/zenodo.24856530) (version 1.0; [10.5281/zenodo.24856529](https://doi.org/10.5281/zenodo.24856529) always resolves to the latest version). It lists LINZ and Stats NZ data, Open-Meteo with the ERA5 and ERA5-Land reanalyses, each council's or water provider's residential water charges for 2026/27, and smart water meter deployment documents. The files are the BibTeX and CSV in [water-rha-nz/nz-suburb-water-sources](https://github.com/water-rha-nz/nz-suburb-water-sources).
+The source bibliography is archived on Zenodo as a data set: [10.5281/zenodo.24856529](https://doi.org/10.5281/zenodo.24856529) (all versions; resolves to the latest, currently version 1.2). It lists LINZ and Stats NZ data, Open-Meteo with the ERA5 and ERA5-Land reanalyses, each council's or water provider's residential water charges for 2026/27, and smart water meter deployment documents. The files are the BibTeX and CSV in [water-rha-nz/nz-suburb-water-sources](https://github.com/water-rha-nz/nz-suburb-water-sources).
 
 Vibecoded using Claude Opus 5.5. This repository has been developed with minimal validation and is more a form of guidance than a source of truth. Reference with caution.
 
-[`docs/citations.bib`](docs/citations.bib) is the same bibliography as version 1.0. The app's *Export → Copy sources* uses it as written, and it is published with the app as `citations.bib` next to its page.
+[`docs/citations.bib`](docs/citations.bib) holds the same entries as the archived bibliography. The app's *Export → Copy sources* uses it as written, and it is published with the app as `citations.bib` next to its page.
 
 ## How to cite
 Cite the archived data set, not the live app (the live app changes; the archive does not):
 
-Hammond, R. (2026). *Explore NZ Suburb Water: source bibliography for New Zealand suburb-level water-demand variables* (Version 1.0) [Data set]. Zenodo. https://doi.org/10.5281/zenodo.24856530
+Hammond, R. (2026). *Explore NZ Suburb Water: source bibliography for New Zealand suburb-level water-demand variables* [Data set]. Zenodo. https://doi.org/10.5281/zenodo.24856529
 
 ```bibtex
 @misc{hammond2026sources,
   author       = {Hammond, Rory},
   title        = {{Explore NZ Suburb Water: source bibliography for New Zealand suburb-level water-demand variables}},
   year         = {2026},
-  howpublished = {Dataset, version 1.0. Zenodo},
-  doi          = {10.5281/zenodo.24856530},
-  note         = {\url{https://doi.org/10.5281/zenodo.24856530}}
+  howpublished = {Dataset. Zenodo},
+  doi          = {10.5281/zenodo.24856529},
+  note         = {\url{https://doi.org/10.5281/zenodo.24856529}}
 }
 ```
 
