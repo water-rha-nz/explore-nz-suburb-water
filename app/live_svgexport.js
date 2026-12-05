@@ -53,7 +53,6 @@ let exportDialogHTML = function () {
         <div>${msField("island", "Island outlines", "colour")}${msField("islandW", "width", "num", 'min="0" max="10" step="0.1"')}</div>
         <p class="small muted" style="margin:4px 0">Colour schemes: one per colour level, in the Display panel.</p>
         <p class="small muted" style="margin:8px 0 2px">No-map view: spacing is set automatically; drag squares, labels and island names on the map to move them (<i>Reset positions</i> in the Display panel).</p>
-        <b class="small" style="display:block;margin-top:8px">Radar chart</b><div>${msField("radarFill", "Fill opacity", "num", 'min="0" max="1" step="0.05"')}${msField("radarHole", "Centre size × radius", "num", 'min="0.05" max="0.6" step="0.05"')}</div><div>${msField("radarTextSize", "Text size (wedge titles)", "num", 'min="6" max="48"')}${msField("radarLegendSize", "Legend size", "num", 'min="6" max="48"')}</div>${msField("radarChevrons", "Chevrons (direction of higher values)", "check")}
         <b class="small" style="display:block;margin-top:8px">Annotate water service areas (no-map view)</b>
         <p class="small muted" style="margin:2px 0">Each area's own figure (territory figures, or the mean over its suburbs), written by its number; never per suburb. Small areas: outside, with a line.</p>
         <div style="max-height:160px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:3px 6px">${[...MAPV.cats].map((g) => { const items = FILLS.filter((x) => x[3] && FILL_GROUP(x) === g); return items.length ? `<div class="muted small" style="margin-top:3px">${esc(g)}</div>${items.map((x) => `<label class="small" style="display:block"><input type="checkbox" data-msannot="${x[0]}" ${(MSTYLE.annot || []).includes(x[0]) ? "checked" : ""}> ${esc(x[1])}</label>`).join("")}` : ""; }).join("")}</div>
@@ -61,7 +60,7 @@ let exportDialogHTML = function () {
     <div class="row" style="gap:6px;margin-top:10px;position:sticky;bottom:0;background:var(--panel);padding:6px 0"><button class="btn primary" type="button" data-msdownload>Download SVG</button><button class="btn" type="button" data-msreset>Reset settings</button></div></div>`;
 };
 const MSP = { open: false };
-function openExport() { MSP.open = true; msPanel(true); setTimeout(() => { try { drawDecor(); } catch (_) {} }, 0); const m = $("#datamap"); if (m && m.scrollIntoView) m.scrollIntoView({ block: "start", behavior: "smooth" }); }
+function openExport() { if (typeof TGP === "object") TGP.open = false; MSP.open = true; msPanel(true); setTimeout(() => { try { drawDecor(); } catch (_) {} }, 0); const m = $("#datamap"); if (m && m.scrollIntoView) m.scrollIntoView({ block: "start", behavior: "smooth" }); }
 function msPanel(force) { const el = $("#mv-legend"); if (!el) return; if (!force && el.querySelector("#ms-panel")) return; el.innerHTML = exportDialogHTML(); }
 // while the panel is open the legend column shows it (and isn't re-rendered under the cursor while settings change)
 { const f = legendHTML; legendHTML = function () { if (MSP.open) return msPanel(false); return f(); }; }
@@ -218,35 +217,39 @@ function radarStats() { const ks = [];
   for (const k of (Array.isArray(MSTYLE.annot) ? MSTYLE.annot : [])) if (statOf(k) && !ks.includes(k)) ks.push(k);
   const out = ks.map(statOf); return out.length >= 3 ? out : MAPV.axes.map(fillOf).filter((x) => x[3]); }
 const AREA_COL = ["#1b9e77", "#d95f02", "#7570b3", "#e7298a", "#66a61e", "#e6ab02", "#a6761d", "#666666"];
-async function downloadRadarSVG() {
-  const axes = radarStats(); if (axes.length < 3) throw new Error("select at least 3 statistics on the map (levels or annotations)");
+const TG_PALETTES = { dark2: ["#1b9e77", "#d95f02", "#7570b3", "#e7298a", "#66a61e", "#e6ab02", "#a6761d", "#666666"], set2: ["#66c2a5", "#fc8d62", "#8da0cb", "#e78ac3", "#a6d854", "#ffd92f", "#e5c494", "#b3b3b3"],
+  tableau: ["#4e79a7", "#f28e2b", "#e15759", "#76b7b2", "#59a14f", "#edc948", "#b07aa1", "#ff9da7"], slate: ["#5f7480", "#8aa3b0", "#3e5562", "#a9b8c0", "#6f8f7f", "#2f3e46", "#94a89a", "#c3ccd1"] };
+const tgOpt = () => MSTYLE.target || (MSTYLE.target = {});
+async function targetSVG() { const TG = tgOpt(), AREA_COL = TG_PALETTES[TG.palette] || TG_PALETTES.dark2;
+  const axes = Array.isArray(TG.stats) && TG.stats.length ? TG.stats.map(statOf).filter(Boolean) : radarStats(); if (axes.length < 3) throw new Error("choose at least 3 statistics (Target chart → Statistics, or levels and annotations on the map)");
   if (!BATCH.tas) BATCH.tas = await q(sb.rpc("ta_outlines", { p_tol: 200 }));
-  const cells = carto().cells.filter((c) => axes.some((a) => finite(taValue(a, c.code, c.subs)))).sort((p, q) => p.rank - q.rank);
+  const cells = carto().cells.filter((c) => (!Array.isArray(TG.areas) || !TG.areas.length || TG.areas.includes(c.code)) && axes.some((a) => finite(taValue(a, c.code, c.subs)))).sort((p, q) => p.rank - q.rank);
   if (!cells.length) throw new Error("no water service areas with data");
   const vals = cells.map((c) => axes.map((a) => { const v = taValue(a, c.code, c.subs); return finite(v) ? v : null; }));
   const norm = axes.map((a, j) => { const v = vals.map((r) => r[j]).filter((x) => x != null).sort((p, q) => p - q); if (!v.length) return () => null;
-    const mode = (MAPV.scaleOf || {})[a[0]] || (MAPV.stretch === "rank" ? "rank" : "linear"), lo = v[0], hi = v[v.length - 1];
+    const mode = TG.scale && TG.scale !== "map" ? TG.scale : (MAPV.scaleOf || {})[a[0]] || (MAPV.stretch === "rank" ? "rank" : "linear"), lo = v[0], hi = v[v.length - 1];
     if (mode === "rank") return (x) => x == null ? null : v.length < 2 ? 0.5 : v.filter((y) => y < x).length / (v.length - 1);
     if (mode === "log") { const sh = lo <= 0 ? 1 - lo : 0, g = (x) => Math.log(x + sh); return (x) => x == null ? null : hi > lo ? (g(x) - g(lo)) / (g(hi) - g(lo)) : 0.5; }
     return (x) => x == null ? null : hi > lo ? (x - lo) / (hi - lo) : 0.5; });
-  const lf = +MSTYLE.radarLegendSize || 13, tf = +MSTYLE.radarTextSize || 14, tsz = +MSTYLE.titleSize || 28, ssz = +MSTYLE.subtitleSize || 15, ff = esc(MSTYLE.legendFont), ink = MSTYLE.titleColour;
-  const W = 1000, R = Math.max(140, Math.min(300, W / 2 - 40 - tf * 7)), R0 = R * Math.max(0.05, Math.min(0.6, MSTYLE.radarHole === "" || MSTYLE.radarHole == null ? 0.3 : +MSTYLE.radarHole)), FOP = MSTYLE.radarFill === "" || MSTYLE.radarFill == null ? 0.35 : +MSTYLE.radarFill, CHEV = MSTYLE.radarChevrons !== false, n = axes.length, U = 2 * Math.PI / n, bgc = MSTYLE.bg, muted = "#8a8a8a"; let h = "", y = 16;
-  if (MSTYLE.title) { y += tsz; h += `<text x="${W / 2}" y="${y}" text-anchor="middle" font-family="${esc(MSTYLE.titleFont)}" font-size="${tsz}" font-weight="700" fill="${ink}">${esc(MSTYLE.title)}</text>`; y += tsz * 0.3; }
-  if (MSTYLE.subtitle) { y += ssz * 1.2; h += `<text x="${W / 2}" y="${y}" text-anchor="middle" font-family="${esc(MSTYLE.titleFont)}" font-size="${ssz}" fill="${ink}" fill-opacity=".8">${esc(MSTYLE.subtitle)}</text>`; }
+  const lf = +MSTYLE.radarLegendSize || 13, tf = +MSTYLE.radarTextSize || 14, tsz = +tgVal("titleSize", 0) || +MSTYLE.titleSize || 28, ssz = +tgVal("subtitleSize", 0) || +MSTYLE.subtitleSize || 15, ff = esc(MSTYLE.legendFont), ink = MSTYLE.titleColour;
+  const W = Math.max(500, Math.min(3000, +TG.width || 1000)), R = Math.max(140, Math.min(W * 0.3, W / 2 - 40 - tf * 7)), R0 = R * Math.max(0.05, Math.min(0.6, MSTYLE.radarHole === "" || MSTYLE.radarHole == null ? 0.3 : +MSTYLE.radarHole)), FOP = MSTYLE.radarFill === "" || MSTYLE.radarFill == null ? 0.35 : +MSTYLE.radarFill, CHEV = MSTYLE.radarChevrons !== false, n = axes.length, U = 2 * Math.PI / n, bgc = MSTYLE.bg, muted = "#8a8a8a"; let h = "", y = 16;
+  const TT = TG.title != null && TG.title !== "" ? TG.title : MSTYLE.title, TS = TG.subtitle != null && TG.subtitle !== "" ? TG.subtitle : MSTYLE.subtitle;
+  if (TT) { y += tsz; h += `<text x="${W / 2}" y="${y}" text-anchor="middle" font-family="${esc(MSTYLE.titleFont)}" font-size="${tsz}" font-weight="700" fill="${ink}">${esc(TT)}</text>`; y += tsz * 0.3; }
+  if (TS) { y += ssz * 1.2; h += `<text x="${W / 2}" y="${y}" text-anchor="middle" font-family="${esc(MSTYLE.titleFont)}" font-size="${ssz}" fill="${ink}" fill-opacity=".8">${esc(TS)}</text>`; }
   // a target: a wedge per statistic (the first centred at 12 o'clock), banded in thirds, a hollow centre; each water service
   // area a stepped outline (an arc across each wedge at its value, joined at the wedge edges; a gap where it has no value)
   const cx = W / 2, cy = y + 30 + tf * 3.6 + R, f2d = (v) => +v.toFixed(2), P = (r, a) => [f2d(cx + Math.cos(a) * r), f2d(cy + Math.sin(a) * r)];
   const a0 = (j) => -Math.PI / 2 - U / 2 + j * U, rr = (t) => R0 + (R - R0) * (0.04 + 0.96 * t);
   const annulus = (r1, r2, b0, b1) => { const lg = b1 - b0 > Math.PI ? 1 : 0, [x1, y1] = P(r2, b0), [x2, y2] = P(r2, b1), [x3, y3] = P(r1, b1), [x4, y4] = P(r1, b0); return `M${x1},${y1}A${r2},${r2} 0 ${lg} 1 ${x2},${y2}L${x3},${y3}A${r1},${r1} 0 ${lg} 0 ${x4},${y4}Z`; };
   // background: thirds of each wedge, faint, white gaps between wedges; dashed rings at the thirds; a pale hollow centre
-  for (let j = 0; j < n; j++) for (let k = 1; k <= 3; k++) h += `<path d="${annulus(rr((k - 1) / 3), rr(k / 3), a0(j), a0(j + 1))}" fill="${muted}" fill-opacity="${k % 2 ? 0.06 : 0.11}" stroke="${bgc}" stroke-width="2"/>`;
+  for (let j = 0; j < n; j++) for (let k = 1; k <= 3; k++) h += `<path d="${annulus(rr((k - 1) / 3), rr(k / 3), a0(j), a0(j + 1))}" fill="${muted}" fill-opacity="${f2d((k % 2 ? 0.06 : 0.11) * (TG.bands == null || TG.bands === "" ? 1 : +TG.bands))}" stroke="${bgc}" stroke-width="2"/>`;
   for (const t of [1 / 3, 2 / 3]) h += `<circle cx="${cx}" cy="${cy}" r="${f2d(rr(t))}" fill="none" stroke="${ink}" stroke-opacity=".22" stroke-width="1" stroke-dasharray="5 5"/>`;
   h += `<circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="${ink}" stroke-opacity=".3" stroke-width="1"/>`;
   // ring labels along the first wedge edge: thirds of the range among the areas shown
-  ["low", "mid", "high"].forEach((l, k) => { const [x, yy] = P(rr((k + 0.5) / 3), a0(0)); h += `<text x="${x}" y="${yy}" font-family="${ff}" font-size="${tf * 0.75}" fill="${muted}" text-anchor="middle" dominant-baseline="middle" paint-order="stroke" stroke="${bgc}" stroke-width="3" transform="rotate(${f2d(a0(0) * 180 / Math.PI + 90)} ${x} ${yy})">${l}</text>`; });
+  if (TG.ringLabels !== false) ["low", "mid", "high"].forEach((l, k) => { const [x, yy] = P(rr((k + 0.5) / 3), a0(0)); h += `<text x="${x}" y="${yy}" font-family="${ff}" font-size="${tf * 0.75}" fill="${muted}" text-anchor="middle" dominant-baseline="middle" paint-order="stroke" stroke="${bgc}" stroke-width="3" transform="rotate(${f2d(a0(0) * 180 / Math.PI + 90)} ${x} ${yy})">${l}</text>`; });
   // wedge titles round the rim: the short name, then the unit, read upright
   axes.forEach((a, j) => { const am = a0(j) + U / 2, unit = ((a[1].match(/\(([^)]*)\)\s*$/) || [])[1] || "").replace(/^mean,?\s*/, ""), name = (typeof ANN_SHORT === "object" && ANN_SHORT[a[0]]) || a[1].replace(/\s*\(.*\)\s*$/, "");
-    const up = Math.sin(am) <= 0, deg = am * 180 / Math.PI + 90 + (up ? 0 : 180), lines = [[name, 600, 1, tf]].concat(unit && !/1 = yes/.test(unit) ? [[unit, 400, 0.7, tf * 0.85]] : []);
+    const up = Math.sin(am) <= 0, deg = am * 180 / Math.PI + 90 + (up ? 0 : 180), lines = [[name, 600, 1, tf]].concat(TG.units !== false && unit && !/1 = yes/.test(unit) ? [[unit, 400, 0.7, tf * 0.85]] : []);
     lines.forEach(([t, w, op, fs], i) => { const r = R + 10 + tf * 0.6 + (up ? (lines.length - 1 - i) : i) * tf * 1.15, [x, yy] = P(r, am);
       h += `<text x="${x}" y="${yy}" font-family="${ff}" font-size="${f2d(fs)}" font-weight="${w}" fill="${ink}" fill-opacity="${op}" text-anchor="middle" dominant-baseline="middle" transform="rotate(${f2d(deg)} ${x} ${yy})">${esc(t)}</text>`; }); });
   // each water service area: a slot in every wedge (side by side, in key order), filled from the centre to its value in its
@@ -270,19 +273,17 @@ async function downloadRadarSVG() {
   h += `<circle cx="${cx}" cy="${cy}" r="${f2d(R0)}" fill="#e9edf2" stroke="${ink}" stroke-opacity=".25" stroke-width="1"/>`;
   // key: one entry per area
   const IW = Math.max(110, 40 + lf * 0.6 * Math.max(...cells.map((c) => taName(c.rank).length)) + lf * 2), ky = cy + R + tf * 2.6 + lf * 1.6, per = Math.max(1, Math.min(cells.length, Math.floor((W - 64) / IW))), rows = Math.ceil(cells.length / per), kx0 = (W - per * IW) / 2;
-  cells.forEach((c, i) => { const col = AREA_COL[i % AREA_COL.length], dash = i >= AREA_COL.length ? ` stroke-dasharray="${[6, 3, 2][Math.floor(i / AREA_COL.length) % 3]} 4"` : "", x = kx0 + (i % per) * IW, yy = ky + Math.floor(i / per) * lf * 1.8;
+  if (TG.key !== false) cells.forEach((c, i) => { const col = AREA_COL[i % AREA_COL.length], dash = i >= AREA_COL.length ? ` stroke-dasharray="${[6, 3, 2][Math.floor(i / AREA_COL.length) % 3]} 4"` : "", x = kx0 + (i % per) * IW, yy = ky + Math.floor(i / per) * lf * 1.8;
     h += `<line x1="${x}" y1="${yy - lf * 0.35}" x2="${x + 26}" y2="${yy - lf * 0.35}" stroke="${col}" stroke-width="2.6"${dash}/><circle cx="${x + 13}" cy="${yy - lf * 0.35}" r="4" fill="${col}" stroke="${MSTYLE.bg}" stroke-width="1.5"/><text x="${x + 32}" y="${yy}" font-family="${ff}" font-size="${lf}" fill="${ink}">${esc(taName(c.rank))}</text>`; });
-  let yn = ky + rows * lf * 1.8 + lf * 0.4;
-  for (const l of wrapText("Each water service area has a slot in every wedge (in key order), filled from the centre to its position among the areas shown for that statistic (rank, linear or log as set on the map); dashed rings mark thirds of the range; chevrons point to higher values; a dashed empty slot means no value.", Math.floor((W - 64) / (lf * 0.85 * 0.58)))) { yn += lf * 1.2; h += `<text x="${W / 2}" y="${yn}" text-anchor="middle" font-family="${ff}" font-size="${lf * 0.85}" fill="${ink}" fill-opacity=".7">${esc(l)}</text>`; }
+  const yn = TG.key !== false ? ky + rows * lf * 1.8 : cy + R + tf * 2.6;
   const H = Math.round(yn + 20);
   let out = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><rect x="0" y="0" width="${W}" height="${H}" fill="${MSTYLE.bg}"/>${h}</svg>`;
   const cs = getComputedStyle(document.documentElement); out = out.replace(/var\((--[a-z0-9-]+)\)/gi, (m, v) => cs.getPropertyValue(v).trim() || "#888888");
-  const blob = new Blob([out], { type: "image/svg+xml" }), a = document.createElement("a");
-  a.href = URL.createObjectURL(blob); a.download = `nz-water-radar-${new Date().toISOString().slice(0, 10)}.svg`; document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000); toastMsg(`Radar chart exported (${cells.length} water service areas, ${axes.length} statistics)`); return out; }
-{ const f = exportDialogHTML; exportDialogHTML = function () { return f().replace("<button class=\"btn\" type=\"button\" data-msreset>", `<button class="btn" type="button" data-msradar title="One radar chart: a spoke per statistic selected on the map, a line per water service area">Download radar chart (SVG)</button><button class="btn" type="button" data-msreset>`)
-    ; }; }
-document.addEventListener("click", (e) => { if (e.target && e.target.closest && e.target.closest("[data-msradar]")) downloadRadarSVG().catch((err) => toastMsg("Export failed: " + err.message)); });
+  return { out, areas: cells.length, stats: axes.length }; }
+async function downloadRadarSVG() { const r = await targetSVG(); const blob = new Blob([r.out], { type: "image/svg+xml" }), a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = `nz-water-target-${new Date().toISOString().slice(0, 10)}.svg`; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000); toastMsg(`Target chart exported (${r.areas} water service areas, ${r.stats} statistics)`); return r.out; }
+// (the target chart has its own panel: Export → Target chart…)
 // ---- Copy LaTeX table / Copy BibTeX for the data map and the region view.
 // Data map: the statistics shown (levels, annotations; at least the area fill) per water service area (no-map view: unnamed,
 // numbered as on the map) or per suburb (map view). Region view: the same statistics per suburb of the region (the chosen
@@ -397,7 +398,7 @@ async function copyText(txt, what) { let ok = false; try { await navigator.clipb
 // one Export menu per map: image exports (data map), the data as a LaTeX table, and BibTeX of the sources
 function exportMenu(where) { const it = (inner) => `<div style="padding:2px 0">${inner}</div>`, hd = (t) => `<div class="muted small" style="margin:6px 0 2px">${t}</div>`;
   return `<details class="mv-export" style="display:inline-block;position:relative"><summary class="btn" style="list-style:none;cursor:pointer">Export ▾</summary><div class="card" style="position:absolute;z-index:20;right:0;min-width:260px;margin-top:4px;padding:6px 10px;box-shadow:0 4px 16px rgba(0,0,0,.15);text-align:left">
-    ${where === "map" ? hd("Image") + it(`<button class="btn" type="button" data-msopen style="width:100%" title="Export this view as an SVG file, with fonts, colours and layout settings">SVG image…</button>`) + it(`<button class="btn" type="button" data-msradar style="width:100%" title="One radar chart: a spoke per statistic selected on the map, an outline per water service area">Radar chart (SVG)</button>`) : ""}
+    ${where === "map" ? hd("Image") + it(`<button class="btn" type="button" data-msopen style="width:100%" title="Export this view as an SVG file, with fonts, colours and layout settings">SVG image…</button>`) + it(`<button class="btn" type="button" data-tgopen style="width:100%" title="A target chart of the water service areas: a wedge per statistic, with its own settings and preview">Target chart…</button>`) : ""}
     ${hd("Data")}${it(`<button class="btn" type="button" data-texcopy="${where}" style="width:100%" title="Copy the data shown as a LaTeX table description (caption, layout, tab-separated rows, notes)">Copy LaTeX table</button>`)}
     ${hd("Sources (BibTeX)")}${it(`<button class="btn" type="button" data-bibcopy="${where}|shown" style="width:100%">Copy sources of the data shown</button>`)}${it(`<button class="btn" type="button" data-bibcopy="${where}|all" style="width:100%">Copy all sources in the database</button>`)}</div></details>`; }
 { const f = rgButtonsHTML; rgButtonsHTML = function () { const h = f(), p = typeof ptProgHTML === "function" ? ptProgHTML() : "", m = " " + exportMenu("region");
@@ -436,3 +437,55 @@ function periodsNote(radar, stats, keys) {
   if (keys.has("meters")) { const ys = (MD.rows || []).flatMap((r) => [r.year_start, r.year_end]).filter((y) => y != null).map(Number).sort((a, b) => a - b);
     if (ys.length) out.push(`Smart meter figures cover deployments from ${ys[0]}${ys[ys.length - 1] !== ys[0] ? " to " + ys[ys.length - 1] : ""}.`); }
   return out.join(" "); }
+
+// ---- Target chart panel (Export → Target chart…): its own settings, a live preview and the download. Opens in the legend
+// column like Export settings; settings are kept with the export settings (MSTYLE.target and the radar* sizes).
+const TGP = { open: false, t: 0 };
+const tgVal = (k, d) => { const v = tgOpt()[k]; return v == null || v === "" ? d : v; };
+function tgPanelHTML() {
+  const T = tgOpt(), chosen = Array.isArray(T.stats) ? T.stats : [], map = radarStats().map((f) => f[0]);
+  let cells = []; try { cells = carto().cells.slice().sort((a, b) => a.rank - b.rank); } catch (_) {}
+  const areas = Array.isArray(T.areas) ? T.areas : [];
+  const num = (k, label, extra, d, ms) => `<label class="small" style="display:inline-flex;gap:4px;align-items:center;margin:2px 10px 2px 0">${label} <input type="number" ${ms ? `data-tgms="${k}"` : `data-tg="${k}"`} value="${esc(ms ? (MSTYLE[k] ?? d) : tgVal(k, d))}" ${extra} style="width:70px"></label>`;
+  const chk = (k, label) => `<label class="small" style="display:block"><input type="checkbox" data-tg="${k}" ${tgVal(k, true) !== false ? "checked" : ""}> ${label}</label>`;
+  const sel = (k, label, opts, d) => `<label class="small" style="display:block;margin:2px 0">${label} <select data-tg="${k}">${opts.map(([v, l]) => `<option value="${v}" ${String(tgVal(k, d)) === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>`;
+  return `<div id="tg-panel"><div class="row" style="justify-content:space-between;align-items:center;gap:6px"><b>Target chart</b><button class="btn" type="button" data-tgclose style="padding:0 8px">← Back to legend</button></div>
+    <p class="small muted" style="margin:2px 0 8px">A wedge per statistic, a slot per water service area. Its own header and subheader (empty: the map export's). Changes show in the preview.</p>
+    <div id="tg-prev" style="border:1px solid var(--line);border-radius:6px;background:${MSTYLE.bg};min-height:120px;padding:4px"><p class="small muted">Drawing…</p></div>
+    <div style="display:flex;flex-direction:column;gap:10px;margin-top:8px">
+      <div><b class="small">Text</b>
+        <label class="small" style="display:block">Header (title) <input type="text" data-tg="title" value="${esc(T.title ?? "")}" placeholder="${esc(MSTYLE.title || "(none)")}" style="width:100%"></label>
+        <label class="small" style="display:block">Subheader (subtitle) <input type="text" data-tg="subtitle" value="${esc(T.subtitle ?? "")}" placeholder="${esc(MSTYLE.subtitle || "(none)")}" style="width:100%"></label>
+        <div>${num("titleSize", "Title size", 'min="8" max="96"', MSTYLE.titleSize || 28)}${num("subtitleSize", "Subtitle size", 'min="6" max="64"', MSTYLE.subtitleSize || 15)}</div>
+        <div>${num("radarTextSize", "Wedge titles size", 'min="6" max="48"', 14, true)}${num("radarLegendSize", "Legend size", 'min="6" max="48"', 13, true)}</div>
+        ${chk("units", "Units under wedge titles")}${chk("ringLabels", "Ring labels (low, mid, high)")}${chk("key", "Key of water service areas")}</div>
+      <div><b class="small">Statistics</b> <span class="small muted">${chosen.length ? `${chosen.length} chosen` : "following the map's levels and annotations"}</span>
+        <div style="max-height:150px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:3px 6px">${[...MAPV.cats].map((g) => { const items = FILLS.filter((x) => x[3] && FILL_GROUP(x) === g); return items.length ? `<div class="muted small" style="margin-top:3px">${esc(g)}</div>${items.map((x) => `<label class="small" style="display:block"><input type="checkbox" data-tgstat="${x[0]}" ${(chosen.length ? chosen.includes(x[0]) : map.includes(x[0])) ? "checked" : ""}> ${esc(x[1])}</label>`).join("")}` : ""; }).join("")}</div>
+        ${chosen.length ? '<button class="btn" type="button" data-tgstatsmap style="padding:0 6px;margin-top:3px;font-size:12px">Follow the map again</button>' : ""}</div>
+      <div><b class="small">Water service areas</b> <span class="small muted">${areas.length ? `${areas.length} chosen` : "all shown"}</span>
+        <div style="max-height:110px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:3px 6px;display:flex;flex-wrap:wrap;gap:2px 10px">${cells.map((c) => `<label class="small"><input type="checkbox" data-tgarea="${esc(c.code)}" ${!areas.length || areas.includes(c.code) ? "checked" : ""}> ${esc(taName(c.rank))}</label>`).join("") || '<span class="small muted">No-map view only</span>'}</div></div>
+      <div><b class="small">Scale and shading</b>
+        ${sel("scale", "Scale", [["map", "As on the map"], ["rank", "Rank"], ["linear", "Linear"], ["log", "Log"]], "map")}
+        ${sel("palette", "Area colours", [["dark2", "Dark 2"], ["set2", "Set 2 (soft)"], ["tableau", "Tableau"], ["slate", "Slate"]], "dark2")}
+        <div>${num("radarFill", "Fill opacity", 'min="0" max="1" step="0.05"', 0.35, true)}${num("radarHole", "Centre size × radius", 'min="0.05" max="0.6" step="0.05"', 0.3, true)}${num("bands", "Band shading ×", 'min="0" max="3" step="0.1"', 1)}</div>
+        <label class="small" style="display:block"><input type="checkbox" data-tgms="radarChevrons" ${MSTYLE.radarChevrons !== false ? "checked" : ""}> Chevrons (direction of higher values)</label></div>
+      <div><b class="small">File</b> ${num("width", "Width (px)", 'min="500" max="3000" step="50"', 1000)}</div></div>
+    <div class="row" style="gap:6px;margin-top:10px;position:sticky;bottom:0;background:var(--panel);padding:6px 0"><button class="btn primary" type="button" data-tgdownload>Download target chart (SVG)</button><button class="btn" type="button" data-tgreset>Reset</button></div></div>`; }
+async function tgPreview() { const el = $("#tg-prev"); if (!el) return;
+  try { if (!BATCH.tas) BATCH.tas = await q(sb.rpc("ta_outlines", { p_tol: 200 })); const r = await targetSVG();
+    el.innerHTML = r.out.replace(/^<\?xml[^>]*>\s*/, "").replace("<svg ", '<svg style="width:100%;height:auto;display:block" '); }
+  catch (err) { el.innerHTML = `<p class="small muted" style="margin:6px">${esc(err.message)}</p>`; } }
+function tgPanel() { const el = $("#mv-legend"); if (!el) return; el.innerHTML = tgPanelHTML(); tgPreview(); }
+{ const f = legendHTML; legendHTML = function () { if (TGP.open) { if (!$("#tg-panel")) tgPanel(); return; } return f(); }; }
+const tgSave = (redraw) => { store.set("map-style", JSON.stringify(MSTYLE)); clearTimeout(TGP.t); TGP.t = setTimeout(() => { if (redraw) tgPanel(); else tgPreview(); }, 150); };
+for (const ev of ["input", "change"]) document.addEventListener(ev, (e) => { const t = e.target; if (!t || !t.closest || !t.closest("#tg-panel") || !t.dataset) return; const T = tgOpt();
+  if (t.dataset.tg) { const k = t.dataset.tg; T[k] = t.type === "checkbox" ? t.checked : t.type === "number" ? (t.value === "" ? "" : +t.value) : t.value; return tgSave(false); }
+  if (t.dataset.tgms) { const k = t.dataset.tgms; MSTYLE[k] = t.type === "checkbox" ? t.checked : (t.value === "" ? "" : +t.value); return tgSave(false); }
+  if (ev === "change" && t.dataset.tgstat) { const all = [...document.querySelectorAll("#tg-panel [data-tgstat]")].filter((x) => x.checked).map((x) => x.dataset.tgstat); T.stats = all; return tgSave(true); }
+  if (ev === "change" && t.dataset.tgarea) { const box = [...document.querySelectorAll("#tg-panel [data-tgarea]")], on = box.filter((x) => x.checked).map((x) => x.dataset.tgarea); T.areas = on.length === box.length ? [] : on; return tgSave(true); } });
+document.addEventListener("click", (e) => { const t = e.target; if (!t || !t.closest) return;
+  if (t.closest("[data-tgopen]")) { e.preventDefault(); MSP.open = false; TGP.open = true; tgPanel(); const m = $("#datamap"); if (m && m.scrollIntoView) m.scrollIntoView({ block: "start", behavior: "smooth" }); return; }
+  if (t.closest("[data-tgclose]")) { TGP.open = false; legendHTML(); return; }
+  if (t.closest("[data-tgdownload]")) { downloadRadarSVG().catch((err) => toastMsg("Export failed: " + err.message)); return; }
+  if (t.closest("[data-tgstatsmap]")) { tgOpt().stats = []; tgSave(true); return; }
+  if (t.closest("[data-tgreset]")) { MSTYLE.target = {}; for (const k of ["radarFill", "radarHole", "radarChevrons", "radarTextSize", "radarLegendSize"]) MSTYLE[k] = MSTYLE_DEFAULT[k]; tgSave(true); } });

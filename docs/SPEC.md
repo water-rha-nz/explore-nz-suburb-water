@@ -1324,3 +1324,13 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
 
 - **Radar chart** (Export settings → *Radar chart*): *Text size* (default 14) sets the wedge titles, their units and the ring labels. *Legend size* (default 13) sets the key and the note under it. The chart's radius shrinks to leave room for larger wedge titles, and the key's spacing grows with the legend size.
 - **Island in LaTeX tables:** the data map and region view tables start with an Island column (North or South Island, by the same rule as the no-map view: from the territory's or suburb's position). Rows are sorted North then South, so the table groups by island (`group=multirow`).
+
+## 82. Target chart panel
+
+- **Opening it:** *Export → Target chart…* opens the target (radar) chart in its own panel in the legend column, with a live preview and the download. Its settings are no longer part of Export settings.
+- **Text:** its own header and subheader (when left empty, the map export's are used), with their own sizes; the wedge titles size and legend size; and toggles for units under the wedge titles, ring labels (low, mid, high) and the key.
+- **Statistics:** a tick list of statistics, which follows the map's levels and annotations until changed (*Follow the map again* resets it).
+- **Water service areas:** a tick list of areas (all shown by default).
+- **Scale and shading:** scale (as on the map, rank, linear or log); area colours (Dark 2, Set 2, Tableau, Slate); fill opacity; centre size; band shading; chevrons.
+- **File:** width (px).
+- **Removed:** the explanatory note under the chart.
