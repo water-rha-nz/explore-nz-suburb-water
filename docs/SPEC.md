@@ -1259,3 +1259,22 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
   - In each level, the colour scheme and Rank / Linear / Log sit on one line, then *No data* on one line.
   - The help under the map matches the view.
   - The description box is two lines (it can be resized).
+
+## 75. Citable BibTeX
+
+- **Years:** the document's year, taken from its address where it shows one (the earliest year up to the current one), otherwise `n.d.`.
+  - Never the access year for a dated publication, and never a hard-coded charging period.
+  - Stats NZ 2023 Census tables: 2024 (release). SA2 2023: 2023. LINZ layers and imagery: the access year, with the note "Dataset updated continually".
+  - The access date goes in `note`, because apalike doesn't print `urldate`.
+- **Authors:** organisations under their official names with macrons (Kāpiti, Taupō, Whangārei, Ōpōtiki, Whakatāne, …).
+  - Macrons are written as LaTeX accents (`{\=O}p{\=o}tiki`), so names print and sort correctly (Ō under O).
+  - Smart meter entries are authored by the territory's council or water provider, not the place name.
+  - News items are authored by the newspaper, with "About <council>" in note.
+- **Not citable:** login pages and folders are left out, with a `% Not included: …` comment at the top of the output.
+- **Archive copies:** the original address is cited, with the archive link in note.
+- **Flags:** consultation documents, agendas, minutes, proposals and news are flagged in note ("Proposed or reported charges, not an adopted rates resolution").
+- **Smart meter entries:** one per document, not per deployment row.
+- **Titles:** from the file name when it is descriptive (three words or more). Otherwise a description naming the organisation and the schemes it covers, so no two entries share a title.
+- **Keys:** short and ASCII (`rates_tdc`, `meters_christchurch`, `meters_christchurch2`).
+- **Internal grading** is not printed.
+- **Open-Meteo** comes with Hersbach et al. (2020), *The ERA5 global reanalysis* (`@article`, doi 10.1002/qj.3803).

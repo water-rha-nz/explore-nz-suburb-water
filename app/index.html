@@ -6711,20 +6711,58 @@ function regionTable() { const k = RGV.k, g = D.regions[k]; if (!g) throw new Er
   return { caption: `${regLabel ? regLabel(k, g.label) : g.label}: ${ch.size ? "chosen suburbs" : "suburbs"}`, head: ["Suburb"].concat(stats.map((f) => f[1])), nums: [false].concat(stats.map(() => true)),
     rows: subs.map((s) => [s.name].concat(stats.map((f) => cellOf(f, f[3](s))))).sort((a, b) => a[0].localeCompare(b[0])), notes: [], stats, tas: [...new Set(subs.map((s) => taOfSub(s, g)).filter(Boolean))] }; }
 // BibTeX
-const BIB_AUTH = (k) => /^linz|^imagery$/.test(k) ? "{Toitū Te Whenua Land Information New Zealand}" : /^cen_|^sa2$/.test(k) ? "{Stats NZ Tatauranga Aotearoa}" : k === "openmeteo" ? "Zippenfenig, Patrick and {Open-Meteo}" : "{Unknown}";
-const bibEsc = (t) => String(t ?? "").replace(/[{}]/g, "").replace(/([&%#_$])/g, "\\$1");
-const bibKey = (t) => String(t).toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 40);
+// BibTeX. Names in their official form with macrons, written as LaTeX accents ({\=a}) so they print and sort correctly
+// (Ō sorts under O). Years are the document's (from its address where it shows one; otherwise n.d.), never the access year
+// for a dated publication; the access date goes in note (apalike doesn't print urldate). Links that can't be cited (login
+// pages, folders) are left out with a comment saying why; archive copies cite the original with the archive link in note;
+// documents that look like proposals or news are flagged in note.
+const MACRON_NAMES = [["Kapiti", "Kāpiti"], ["Taupo", "Taupō"], ["Whangarei", "Whangārei"], ["Opotiki", "Ōpōtiki"], ["Otorohanga", "Ōtorohanga"], ["Whakatane", "Whakatāne"],
+  ["Manawatu", "Manawatū"], ["Rangitikei", "Rangitīkei"], ["Kaikoura", "Kaikōura"], ["Tamaki", "Tāmaki"], ["Waitaha", "Waitaha"], ["Pa\\b", "Pā"]];
+const officialName = (t) => MACRON_NAMES.reduce((s, [a, b]) => s.replace(new RegExp("\\b" + a + (a.endsWith("\\b") ? "" : "\\b"), "g"), b), String(t || ""));
+const texAcc = (t) => String(t).replace(/–/g, "--").replace(/[āēīōūĀĒĪŌŪ]/g, (c) => `{\\=${"aeiouAEIOU"["āēīōūĀĒĪŌŪ".indexOf(c)]}}`);
+const bibEsc = (t) => texAcc(String(t ?? "").replace(/[{}]/g, "").replace(/([&%#_$])/g, "\\$1"));
+const asciiKey = (t) => String(t).normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
 function bibEntry(key, f) { return `@misc{${key},\n${Object.entries(f).filter(([, v]) => v).map(([k, v]) => `  ${k.padEnd(12)} = {${v}}`).join(",\n")}\n}`; }
-function bibOf(all, ctx) { const today = new Date().toISOString().slice(0, 10), year = today.slice(0, 4), out = [], seen = new Set();
-  const keys = all ? Object.keys(SRC) : [...new Set(["linz_suburbs"].concat((ctx.stats || []).flatMap((f) => [].concat(f[4] || []))))].filter((k) => SRC[k]);
-  for (const k of keys) out.push(bibEntry(k, { author: BIB_AUTH(k), title: `{${bibEsc(SRC[k][0])}}`, year, howpublished: `\\url{${SRC[k][1]}}`, note: `Licensed under CC BY 4.0. Accessed ${today}`, urldate: today }));
+const SRC_AUTH = (k) => /^linz|^imagery$/.test(k) ? "{Toit{\\=u} Te Whenua Land Information New Zealand}" : /^cen_|^sa2$/.test(k) ? "{Stats NZ Tatauranga Aotearoa}" : k === "openmeteo" ? "Zippenfenig, Patrick" : "{Unknown}";
+// a source's year as published: Stats NZ 2023 Census tables (released 2024); SA2 2023 boundaries (2023); LINZ layers and the
+// imagery are updated continually (the access year, said so in note); Open-Meteo's software record (2023)
+const SRC_YEAR = (k, now) => /^cen_/.test(k) ? "2024" : k === "sa2" ? "2023" : k === "openmeteo" ? "2023" : now;
+const SRC_NOTE = (k, today) => (/^cen_/.test(k) ? "2023 Census. " : /^linz|^imagery$/.test(k) ? "Dataset updated continually. " : k === "openmeteo" ? "Historical Weather API, ERA5 reanalysis data (see Hersbach et al., 2020). " : "") + `Licensed under CC BY 4.0. Accessed ${today}`;
+const NEWS = [["nzherald.co.nz", "{NZ Herald}"], ["stuff.co.nz", "{Stuff}"], ["rnz.co.nz", "{RNZ}"], ["odt.co.nz", "{Otago Daily Times}"], ["valleyprofile", "{Valley Profile}"], ["sunlive.co.nz", "{SunLive}"], ["localmatters", "{Local Matters}"], ["nzdoctor", "{NZ Doctor}"]];
+// what an address is: citable or not, the original behind an archive copy, the publisher for news, a proposal flag, its year
+function srcInfo(url) { let u = String(url || "").trim(), archive = null; const m = u.match(/^https?:\/\/web\.archive\.org\/web\/\d+[a-z_]*\/(.+)$/i); if (m) { archive = u; u = m[1].replace(/^(https?:)\/+/i, "$1//"); }
+  const low = u.toLowerCase(), path = low.replace(/[?#].*$/, ""), file = decodeURIComponent(path.split("/").pop() || "");
+  const bad = /login\.aspx|\/login\b|signin|sharepoint\.com\/.*\/forms\//.test(low) ? "a login page that readers can't reach" : /(document-?library|\/folder|\/documents\/?$|\/files\/?$)/.test(path) && !/\.\w{2,4}$/.test(path) ? "a folder, not a document" : null;
+  const news = NEWS.find(([d]) => low.includes(d)), proposal = /consult|proposed|proposal|draft|agenda|minutes|submission|have-your-say|\bnews\b|media-release/.test(low) || !!news;
+  const yrs = (file + " " + path).match(/(?:19|20)\d\d/g), yNow = new Date().getFullYear(), year = yrs ? String(Math.min(...yrs.map(Number).filter((y) => y >= 1990 && y <= yNow).concat([9999]))).replace("9999", "") : "";
+  // a title from the file name, when the name says what the document is (at least three words); otherwise the caller describes it
+  let title = /\.(pdf|docx?|xlsx?)$/.test(file) ? file.replace(/\.(pdf|docx?|xlsx?)$/, "").replace(/(\d)-(\d)/g, "$1–$2").replace(/[-_+]+/g, " ").replace(/\s+/g, " ").trim() : "";
+  if ((title.match(/[a-z]{2,}/gi) || []).length < 3) title = ""; else title = title.charAt(0).toUpperCase() + title.slice(1);
+  return { url: u, archive, bad, news: news ? news[1] : null, proposal, year: year || "n.d.", title }; }
+const orgOfTa = (code, fallback) => { const w = (D.water_rates || []).find((x) => x.TA_CODE === code && x.name); return officialName((w && w.name) || fallback || ""); };
+function bibOf(all, ctx) { const today = new Date().toISOString().slice(0, 10), year = today.slice(0, 4), out = [], skipped = [], keys = new Set();
+  const uniq = (k) => { let x = k, i = 2; while (keys.has(x)) x = k + (i++); keys.add(x); return x; };
+  const srcKeys = all ? Object.keys(SRC) : [...new Set(["linz_suburbs"].concat((ctx.stats || []).flatMap((f) => [].concat(f[4] || []))))].filter((k) => SRC[k]);
+  for (const k of srcKeys) out.push(bibEntry(uniq(k), { author: SRC_AUTH(k), title: `{${bibEsc(SRC[k][0])}}`, year: SRC_YEAR(k, year), howpublished: `\\url{${SRC[k][1]}}`, note: SRC_NOTE(k, today) }));
+  if (srcKeys.includes("openmeteo")) out.push(bibEntry(uniq("hersbach2020"), { author: "Hersbach, Hans and Bell, Bill and Berrisford, Paul and others", title: "{The ERA5 global reanalysis}", journal: "Quarterly Journal of the Royal Meteorological Society", year: "2020", volume: "146", number: "730", pages: "1999--2049", doi: "10.1002/qj.3803" }).replace("@misc", "@article"));
   const usesRates = all || (ctx.stats || []).some((f) => [].concat(f[4] || []).includes("rates")), usesMeters = all || (ctx.stats || []).some((f) => [].concat(f[4] || []).includes("meters"));
-  if (usesRates) for (const w of (D.water_rates || [])) { if (!w.source || (!all && !(ctx.tas || []).includes(w.TA_CODE))) continue; const key = "rates_" + bibKey(w.PROVIDER || w.name); if (seen.has(key)) continue; seen.add(key);
-    out.push(bibEntry(key, { author: `{${bibEsc(w.name || w.PROVIDER)}}`, title: `{Residential water charges${w.year ? " " + bibEsc(w.year) : ""}}`, year: String(w.DATE_EST || year).slice(0, 4), howpublished: `\\url{${w.source}}`, note: `Drinking water charges${w.DATE_EST ? "; checked " + bibEsc(w.DATE_EST) : ""}`, urldate: w.DATE_EST || today })); }
-  if (usesMeters) for (const r of (MD.rows || [])) { if (!all && !(ctx.tas || []).includes(r.ta_code)) continue; const urls = [...new Set(Object.values(r.sources || {}).filter((x) => x && x.url && x.grade !== "manual").map((x) => x.url))];
-    urls.forEach((u) => { const key = "meters_" + bibKey(r.provider) + "_" + bibKey(u.replace(/^https?:\/\/(www\.)?/, "")).slice(0, 16); if (seen.has(key)) return; seen.add(key);
-      out.push(bibEntry(key, { author: `{${bibEsc(r.provider)}}`, title: `{Smart water meter deployment${r.scheme ? ": " + bibEsc(r.scheme) : ""}${r.phase ? " (" + bibEsc(r.phase) + ")" : ""}}`, year: String(r.year_start || year), howpublished: `\\url{${u}}`, note: "Values as stated in the document (grade A)", urldate: today })); }); }
-  return out.join("\n\n") + "\n"; }
+  const seenUrl = new Set();
+  if (usesRates) for (const w of (D.water_rates || [])) { if (!w.source || (!all && !(ctx.tas || []).includes(w.TA_CODE))) continue; const I = srcInfo(w.source), org = officialName(w.name || w.PROVIDER);
+    if (seenUrl.has(I.url)) continue; seenUrl.add(I.url);
+    if (I.bad) { skipped.push(`${org}, water charges: ${I.url} is ${I.bad}`); continue; }
+    out.push(bibEntry(uniq("rates_" + asciiKey(w.PROVIDER || org).slice(0, 12)), { author: I.news || `{${bibEsc(org)}}`, title: `{${bibEsc(I.title || (I.news ? "News report on " + org + " water charges" : "Water charges, " + org))}}`, year: I.year, howpublished: `\\url{${I.url}}`,
+      note: [I.news ? `About ${bibEsc(org)}` : "", I.proposal ? "Proposed or reported charges, not an adopted rates resolution" : "", I.archive ? `Archived copy: \\url{${I.archive}}` : "", `Accessed ${w.DATE_EST || today}`].filter(Boolean).join(". ") })); }
+  if (usesMeters) { const byUrl = new Map();
+    for (const r of (MD.rows || [])) { if (!all && !(ctx.tas || []).includes(r.ta_code)) continue;
+      for (const x of Object.values(r.sources || {})) { if (!x || !x.url || x.grade === "manual") continue; const I = srcInfo(x.url); if (!byUrl.has(I.url)) byUrl.set(I.url, { I, r, rows: new Set() }); byUrl.get(I.url).rows.add(r.scheme || r.provider); } }
+    const per = {};
+    for (const { I, r, rows } of byUrl.values()) { const org = orgOfTa(r.ta_code, r.provider);
+      if (I.bad) { skipped.push(`${org}, smart meters: ${I.url} is ${I.bad}`); continue; }
+      const base = "meters_" + asciiKey(String(r.provider || org).split(/[\s,(]/)[0]).slice(0, 12); per[base] = (per[base] || 0) + 1;
+      out.push(bibEntry(uniq(base), { author: I.news || `{${bibEsc(org || r.provider)}}`, title: `{${bibEsc(I.title || `${org} smart water metering: ${[...rows].join(", ")}`)}}`, year: I.year, howpublished: `\\url{${I.url}}`,
+        note: [I.news ? `About ${bibEsc(org)}` : "", I.proposal ? "Proposal, agenda or news item" : "", I.archive ? `Archived copy: \\url{${I.archive}}` : "", `Accessed ${today}`].filter(Boolean).join(". ") })); } }
+  const head = skipped.length ? skipped.map((x) => "% Not included: " + x).join("\n") + "\n\n" : "";
+  return head + out.join("\n\n") + "\n"; }
 async function copyText(txt, what) { let ok = false; try { await navigator.clipboard.writeText(txt); ok = true; } catch (_) { ok = false; } toastMsg(ok ? what : "Copy failed: the browser blocked clipboard access"); return txt; }
 // one Export menu per map: image exports (data map), the data as a LaTeX table, and BibTeX of the sources
 function exportMenu(where) { const it = (inner) => `<div style="padding:2px 0">${inner}</div>`, hd = (t) => `<div class="muted small" style="margin:6px 0 2px">${t}</div>`;
