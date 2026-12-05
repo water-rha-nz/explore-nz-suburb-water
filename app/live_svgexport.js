@@ -323,7 +323,7 @@ function srcInfo(url) { let u = String(url || "").trim(), archive = null; const 
   if ((title.match(/[a-z]{2,}/gi) || []).length < 3) title = ""; else title = title.charAt(0).toUpperCase() + title.slice(1);
   return { url: u, archive, bad, news: news ? news[1] : null, proposal, year: year || "n.d.", title }; }
 const orgOfTa = (code, fallback) => { const w = (D.water_rates || []).find((x) => x.TA_CODE === code && x.name); return officialName((w && w.name) || fallback || ""); };
-// the curated bibliography (app/citations.bib, corrected by the author; keys unchanged): parsed once into entries with their
+// the curated bibliography (docs/citations.bib, corrected by the author; keys unchanged): parsed once into entries with their
 // "% CHECK" comments and section; matched by key (source list, rates_<provider>) or by address (meters, rates)
 const normUrl = (u) => String(u || "").trim().replace(/^https?:\/\/(www\.)?/i, "").replace(/\/+$/, "").toLowerCase();
 let CITES = null;
