@@ -1304,3 +1304,8 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
   - Each water service area has a slot in every wedge (side by side, in key order), filled from the centre to its value (fill opacity 0.35) with a heavier arc at the value. Faint chevrons point outward, stronger for higher values. A dashed empty slot means no value.
   - With more than 10 areas, the slots would be too thin, so stepped outlines are drawn instead.
   - Export settings → *Radar chart*: fill opacity, centre size and chevrons.
+
+## 78. Sources point to the project bibliography
+
+- **Sources section (Explore):** lists only the core datasets, numbered for the superscripts: LINZ, Stats NZ, Open-Meteo and the imagery collection. Then one line for residential water charges and smart meter deployments, which links to the project bibliography (`citations.bib` on the site, `docs/citations.bib` in the repository). The per-region imagery captures and per-provider charge links are no longer listed. Each table's "R" for water charges points to that line.
+- **Map description:** names the core sources, says that charges and meter figures come from council and water provider documents, and gives the bibliography's address for full references.

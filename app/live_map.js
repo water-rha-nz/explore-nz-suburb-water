@@ -548,17 +548,17 @@ function suburbInfo(id, set) {
     <p class="small muted" style="margin:0 0 6px">Radar: each statistic's position among all suburbs in the database (centre = lowest, edge = highest). Groups use section-weighted means; the red dashed outline is ${esc(s.name)}. "In database" means the suburbs prepared so far, not all of New Zealand.</p>
     <div class="scroll"><table><thead><tr><th class="l">Statistic</th><th>${esc(s.name)}</th>${groups.map(([lab, list]) => `<th class="l">${esc(lab)} <span class="muted" style="font-weight:normal">(${list.length})</span></th>`).join("")}</tr></thead><tbody>
     ${rows.map((f) => { const v = f[3](s); return `<tr><td class="l">${esc(f[1])}${srcRef(f[4] || [])}</td><td>${finite(v) ? fmt(v, f[2]) : "–"}</td>${groups.map(([lab, list]) => `<td class="l">${boxHTML(list.map((o) => f[3](o.s)), v, f[2], `${f[1]} in ${lab}`)}</td>`).join("")}</tr>`; }).join("")}
-    <tr><td class="l">Water charges${w.source ? `<sup><a href="#src-rate-${esc(w.PROVIDER)}" style="text-decoration:none">R</a></sup>` : ""}</td><td class="l" colspan="${groups.length + 1}" style="white-space:normal">${w.PROVIDER ? `${esc(w.CHARGING_TYPE || "–")}${w.FIXED_PA != null ? ` · fixed $${fmt(w.FIXED_PA, 2)}/yr` : ""}${w.VOLUMETRIC_PA != null ? ` · $${fmt(w.VOLUMETRIC_PA, 2)}/m³` : ""}` : "–"}</td></tr>
+    <tr><td class="l">Water charges${w.source ? `<sup><a href="#src-bib" style="text-decoration:none">R</a></sup>` : ""}</td><td class="l" colspan="${groups.length + 1}" style="white-space:normal">${w.PROVIDER ? `${esc(w.CHARGING_TYPE || "–")}${w.FIXED_PA != null ? ` · fixed $${fmt(w.FIXED_PA, 2)}/yr` : ""}${w.VOLUMETRIC_PA != null ? ` · $${fmt(w.VOLUMETRIC_PA, 2)}/m³` : ""}` : "–"}</td></tr>
     </tbody></table></div>
     <p class="small muted" style="margin:4px 0 0">Bars: whiskers = lowest to highest, box = middle half, line = median, <span style="color:#d7301f">◆</span> = ${esc(s.name)}, with its rank (1 = highest).${g.imagery_prefix ? ` Imagery: <a href="https://nz-imagery.s3-ap-southeast-2.amazonaws.com/${esc(g.imagery_prefix)}/rgbnir/collection.json" target="_blank" rel="noopener">${esc(g.capture_id || "capture")} (STAC)</a>.` : ""}</p></div>`;
 }
 // all sources used on this page
+// Sources: the core datasets, numbered (the superscripts refer to them), and the project bibliography for the council and
+// water provider documents behind water charges and smart meter figures (not listed region by region)
+const BIB_URL = "https://water-rha-nz.github.io/explore-nz-suburb-water/citations.bib";
 function sourcesHTML() {
-  const caps = [...new Map(studyRegions().map(([, g]) => g).filter((g) => g.imagery_prefix).map((g) => [g.capture_id, g])).values()];
-  const rates = [...new Map(studyRegions().map(([, g]) => g).map((g) => (D.water_rates || []).find((w) => w.PROVIDER === g.provider)).filter((w) => w && w.source).map((w) => [w.PROVIDER, w])).values()];
   return `<h2 id="ex-sources">Sources</h2><div class="card small"><ol style="margin:0;padding-left:22px">${Object.keys(SRC).map((k) => `<li id="src-${k}" value="${SRC_N[k]}">${srcLink(k)}</li>`).join("")}
-    ${caps.map((g) => `<li style="list-style:none">↳ Imagery capture <a href="https://nz-imagery.s3-ap-southeast-2.amazonaws.com/${esc(g.imagery_prefix)}/rgbnir/collection.json" target="_blank" rel="noopener">${esc(g.capture_id)}</a> (STAC collection)</li>`).join("")}
-    ${rates.map((w) => `<li id="src-rate-${esc(w.PROVIDER)}" style="list-style:none">R · Water charges, ${esc(w.name)} (${esc(w.PROVIDER)}): <a href="${esc(w.source)}" target="_blank" rel="noopener">provider source</a>, checked ${esc(w.DATE_EST || "–")}</li>`).join("")}</ol>
+    <li id="src-bib" style="list-style:none">R · Residential water charges and smart meter deployments: council and water provider documents, listed in the project bibliography <a href="${BIB_URL}" target="_blank" rel="noopener">citations.bib</a> (BibTeX, with every source above)</li></ol>
     <p class="muted" style="margin:6px 0 0">LINZ and Stats NZ data are licensed for reuse under CC BY 4.0; Open-Meteo data under CC BY 4.0. See ATTRIBUTION.md in the repository.</p></div>`;
 }
 // redraw the glyphs and the panel after a setting changes (keeps the view; outlines only change with the layout)
