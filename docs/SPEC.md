@@ -1371,3 +1371,9 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
 
 - **Legend colours (default for the mini targets):** a wedge whose statistic is on a colour level (area fill, boundary colour or water service area colour) is drawn solid in the colour its value has on the map and in the legend, outlined in ink so pale colours stay visible. This is the same rule as the annotation squares. Other wedges keep the area's colour at the fill opacity.
 - **Other options:** *A colour per area* and *One colour* remain under Target chart → Mini targets → Colour.
+
+## 89. Colour schemes for the target's other statistics
+
+- **Picking a scheme:** with *Legend colours*, the target panel lists the target's statistics that aren't on a map colour level, each with a colour scheme (Area colour, Blues, Oranges, Greens, Purples, Reds, Greys, Viridis, Magma).
+- **How it colours:** with a scheme set, that statistic's wedges are coloured by the value's position among the areas shown (the target's scale for it).
+- **Key:** each statistic with a colour (a map level's ramp, or its own scheme) has a small swatch of the ramp beside its letter.
