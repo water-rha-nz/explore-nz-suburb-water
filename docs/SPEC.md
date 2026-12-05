@@ -1117,3 +1117,9 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
 - **Spacing:** *Spacing between water service areas* (× their size, default 0.12, up from 0.02) sets the minimum gap between territory squares. *Maximum gap between water service areas* (× median square) closes larger gaps.
 - **Third statistic:** a second Ctrl+click colours the water service areas themselves on a green ramp. Without the map and with suburbs shown, it fills the area's margin around its suburbs (wider when set); without suburbs, an inner band. In map view it fills the territory under its suburbs. Ctrl+clicking a chosen statistic clears it; *None* clears both. The exported legend shows all chosen statistics.
 - **Island label offset:** horizontal and vertical, in multiples of the label size (Export settings → Text).
+- **Display table** at the top of the legend: one row per visual property, each with its statistic, a picker, its colour scale (or size note) and the value range. ↑ ↓ swap statistics between neighbouring properties where they fit.
+  - **Area fill:** suburbs, or water service areas.
+  - **Boundary colour:** suburb edges, with water service area outlines as the aggregate; or the outlines alone.
+  - **Water service area colour.**
+  - **Area size:** the no-map view. Squares (and suburbs within) are sized by residential sections, water connections, equal, or any statistic; areas with no value get the smallest size. Linear or log scale.
+  - Size measures (sections, connections, equal) can't move to a colour property. A plain click on a statistic still sets the area fill, and Ctrl+click still sets the boundary, then the water service area colour.
