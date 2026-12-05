@@ -156,7 +156,7 @@ function carto() {
     const h = hull(pts), topP = h.reduce((a, p) => p[1] < a[1] ? p : a, h[0]); return { k, topX: topP[0], d: "M" + h.map((p) => p.map(Math.round).join(",")).join("L") + "Z", top: Math.min(...h.map((p) => p[1])), left: Math.min(...h.map((p) => p[0])) }; }).filter(Boolean);
   const xs = cells.flatMap((c) => [c.r[0], c.r[0] + c.r[2]]), ys = cells.flatMap((c) => [c.r[1], c.r[1] + c.r[3]]);
   const m = (Math.max(...xs) - Math.min(...xs)) * 0.08 || 1000, bbox = xs.length ? [Math.min(...xs) - m, Math.min(...ys) - 3 * m, Math.max(...xs) - Math.min(...xs) + 2 * m, Math.max(...ys) - Math.min(...ys) + 4 * m] : [0, 0, 1000, 1000];
-  for (const c of cells) { const pad = Math.min(c.r[2], c.r[3]) * (f3() ? 0.1 : 0.04), ir = [c.r[0] + pad, c.r[1] + pad, c.r[2] - 2 * pad, c.r[3] - 2 * pad];
+  for (const c of cells) { const pad = Math.min(c.r[2], c.r[3]) * (f3() ? 0.1 : 0), ir = [c.r[0] + pad, c.r[1] + pad, c.r[2] - 2 * pad, c.r[3] - 2 * pad];
     c.subcells = MAPV.layers.has("suburbs") ? geoTreemap(c.subs.map(({ s, g }) => { const [sx, sy] = centroid(s), sz = FILLS.find((x) => x[0] === MAPV.taSize && x[3]), v = sz ? sz[3](s) : null;
       return { w: scaleW(sz ? (finite(v) && v > 0 ? v : 1e-6) : Math.max(1, +s.sections || 1)), x: sx, y: sy, s, g }; }), ir, []) : []; }
   return { cells, boxes, f, bbox };
@@ -173,12 +173,20 @@ function carto() {
     const gG = svg.querySelector("#mv-glyph"); if (!gG) return; const C = carto(), cl = C.f[3] ? scaleFor(C.f) : null, val = (v) => finite(v) ? fmt(v, C.f[2]) : "no data";
     const showT = MAPV.layers.has("territories"), showS = MAPV.layers.has("suburbs"); let h = "";
     for (const c of C.cells) {
-      if (showS && f3()) h += `<rect x="${c.r[0]}" y="${c.r[1]}" width="${c.r[2]}" height="${c.r[3]}" fill="${col3(c.v3)}" stroke="none"><title>T${c.rank}: ${esc(f3()[1])} ${esc(val(c.v3))}</title></rect>`;
-      if (showS) for (const sc of c.subcells) { const v = C.f[3] ? C.f[3](sc.s) : null;
-        const e2 = f2() && f2()[3] ? col2(f2()[3](sc.s)) : null;
-        h += `<rect x="${sc.r[0]}" y="${sc.r[1]}" width="${sc.r[2]}" height="${sc.r[3]}" fill="${colourOf(v, cl) || "var(--land)"}" stroke="${e2 || MSTYLE.stroke}" stroke-width="${e2 ? Math.max(1.5, MSTYLE.strokeW * 1.4) : MSTYLE.strokeW * 0.4}" vector-effect="non-scaling-stroke"><title>Suburb: ${esc(val(v))}</title></rect>`; }
-      if (showT || !showS) h += `<rect x="${c.r[0]}" y="${c.r[1]}" width="${c.r[2]}" height="${c.r[3]}" fill="${showS ? "none" : colourOf(c.v, cl) || "var(--land)"}" stroke="${f2() ? col2(c.v2) : showS ? MSTYLE.taStroke : MSTYLE.stroke}" stroke-width="${f2() ? Math.max(2.5, (showS ? MSTYLE.taStrokeW : MSTYLE.strokeW) * 2.2) : showS ? MSTYLE.taStrokeW : MSTYLE.strokeW}" vector-effect="non-scaling-stroke"><title>T${c.rank}: ${esc(val(c.v))} (${esc(C.f[1])})</title></rect>`
-        + (!showS && f3() ? `<rect x="${c.r[0] + c.r[2] * 0.12}" y="${c.r[1] + c.r[3] * 0.12}" width="${c.r[2] * 0.76}" height="${c.r[3] * 0.76}" fill="none" stroke="${col3(c.v3)}" stroke-width="${Math.min(c.r[2], c.r[3]) * 0.08}"/>` : "")
+      // one border per water service area: its outline (configured colour, or its overall boundary value); suburbs fill it
+      // edge to edge, or sit inside a band of its own colour, with boundaries drawn only between suburbs (unless coloured)
+      const fillOn = lvOn("fill"), edgeOn = lvOn("edge"), areaFill = (v) => fillOn ? colourOf(v, cl) || "var(--land)" : "transparent";
+      if (showS) { if (f3()) h += `<rect x="${c.r[0]}" y="${c.r[1]}" width="${c.r[2]}" height="${c.r[3]}" fill="${col3(c.v3)}" stroke="none"><title>T${c.rank}: ${esc(f3()[1])} ${esc(val(c.v3))}</title></rect>`;
+        const ir = c.subcells.length ? [Math.min(...c.subcells.map((q) => q.r[0])), Math.min(...c.subcells.map((q) => q.r[1])), Math.max(...c.subcells.map((q) => q.r[0] + q.r[2])), Math.max(...c.subcells.map((q) => q.r[1] + q.r[3]))] : null, eps = c.s * 1e-6;
+        let inner = "";
+        for (const sc of c.subcells) { const v = C.f[3] ? C.f[3](sc.s) : null, e2 = edgeOn && f2() && f2()[3] ? col2(f2()[3](sc.s)) : null, [x, y, w, hh] = sc.r;
+          h += `<rect x="${x}" y="${y}" width="${w}" height="${hh}" fill="${areaFill(v)}" ${e2 ? `stroke="${e2}" stroke-width="${Math.max(1.5, MSTYLE.strokeW * 1.4)}" vector-effect="non-scaling-stroke"` : 'stroke="none"'}><title>Suburb: ${esc(val(v))}</title></rect>`;
+          if (edgeOn && !e2) { if (Math.abs(x - ir[0]) > eps) inner += `M${x},${y}V${y + hh}`; if (Math.abs(y - ir[1]) > eps) inner += `M${x},${y}H${x + w}`; } }
+        if (inner) h += `<path d="${inner}" fill="none" stroke="${MSTYLE.stroke}" stroke-width="${MSTYLE.strokeW * 0.4}" vector-effect="non-scaling-stroke" style="pointer-events:none"/>`; }
+      else if (f3()) h += `<rect x="${c.r[0]}" y="${c.r[1]}" width="${c.r[2]}" height="${c.r[3]}" fill="${col3(c.v3)}" stroke="none"/>`;
+      const bw = !showS && f3() ? Math.min(c.r[2], c.r[3]) * 0.14 : 0;
+      if (showT || !showS) h += (!showS ? `<rect x="${c.r[0] + bw}" y="${c.r[1] + bw}" width="${c.r[2] - 2 * bw}" height="${c.r[3] - 2 * bw}" fill="${areaFill(c.v)}" stroke="none"><title>T${c.rank}: ${esc(val(c.v))} (${esc(C.f[1])})</title></rect>` : "")
+        + `<rect x="${c.r[0]}" y="${c.r[1]}" width="${c.r[2]}" height="${c.r[3]}" fill="none" stroke="${edgeOn && f2() ? col2(c.v2) : showS ? MSTYLE.taStroke : MSTYLE.stroke}" stroke-width="${edgeOn && f2() ? Math.max(2.5, (showS ? MSTYLE.taStrokeW : MSTYLE.strokeW) * 2.2) : showS ? MSTYLE.taStrokeW : MSTYLE.strokeW}" vector-effect="non-scaling-stroke" style="pointer-events:${showS ? "none" : "auto"}"><title>T${c.rank}: ${esc(val(c.v))} (${esc(C.f[1])})</title></rect>`
         + (showT && c.r[2] > C.bbox[2] * 0.05 ? svgText(c.r[0] + c.r[2] / 2, c.r[1] + c.r[3] / 2, Math.min(c.r[2], c.r[3]) * 0.2 * MSTYLE.labelSize, `T${c.rank}`, `text-anchor="middle" dominant-baseline="middle" font-weight="600" paint-order="stroke" stroke="${MSTYLE.bg}" stroke-width="3"`, `fill:${MSTYLE.labelColour};font-family:${MSTYLE.labelFont}`) : ""); }
     const fs = Math.max(C.bbox[2], C.bbox[3]) * 0.03;
     for (const b of C.boxes) h += `<path d="${b.d}" fill="none" stroke="${MSTYLE.island}" stroke-width="${MSTYLE.islandW}" stroke-linejoin="round" vector-effect="non-scaling-stroke" style="pointer-events:none"/>${svgText(b.topX + (+MSTYLE.islandLabelDx || 0) * fs, b.top - fs * 0.4 * MSTYLE.islandLabelSize + (+MSTYLE.islandLabelDy || 0) * fs, fs * MSTYLE.islandLabelSize, b.k === "N" ? "North Island" : "South Island", `text-anchor="middle"`, `fill:${MSTYLE.islandLabelColour};font-family:${MSTYLE.labelFont}`)}`;
@@ -224,44 +232,97 @@ tacLoad();
 document.addEventListener("click", (e) => { const b = e.target && e.target.closest && e.target.closest("#mv-legend [data-mvfill]"); if (!b || !(e.ctrlKey || e.metaKey)) return;
   e.stopPropagation(); e.preventDefault(); const k = b.dataset.mvfill;
   if (k === "none") { MAPV.fill2 = MAPV.fill3 = null; } else if (MAPV.fill2 === k) MAPV.fill2 = null; else if (MAPV.fill3 === k) MAPV.fill3 = null;
-  else if (!MAPV.fill2) MAPV.fill2 = k; else MAPV.fill3 = k;
+  else if (!MAPV.fill2) { lvSetOn("edge", true); MAPV.fill2 = k; } else { lvSetOn("wsa", true); MAPV.fill3 = k; }
   store.set("map-fill2", MAPV.fill2 || ""); store.set("map-fill3", MAPV.fill3 || ""); restyle(true); }, true);
-{ const f = legendHTML; legendHTML = function () { f(); const el = $("#mv-legend"); if (!el || el.querySelector("#ms-panel")) return;
-    const b2 = MAPV.fill2 && el.querySelector(`[data-mvfill="${MAPV.fill2}"]`); if (b2) { b2.style.boxShadow = "inset 3px 0 0 #e6550d"; b2.title = "Second statistic: colours boundaries (Ctrl+click to clear)"; }
-    const b3 = MAPV.fill3 && el.querySelector(`[data-mvfill="${MAPV.fill3}"]`); if (b3) { b3.style.boxShadow = (b3 === b2 ? "inset 3px 0 0 #e6550d, " : "") + "inset 6px 0 0 #31a354"; b3.title = "Third statistic: colours water service areas (Ctrl+click to clear)"; }
-    const f3x = f3(), html3 = f3x && f3x[3] ? `<div style="margin-top:4px"><div class="muted" style="font-size:11px">Water service areas coloured by${MAPV.layers.has("suburbs") ? " (around their suburbs)" : " (inner band)"}:</div>${spectrumHTML(scaleFor(f3x), GREEN, f3x[1], f3x[4])}<button type="button" class="btn" data-mvfill3clear style="padding:0 6px">Clear third statistic</button></div>` : "";
-    el.insertAdjacentHTML("afterbegin", displayTableHTML()); }; }
-
-document.addEventListener("click", (e) => { if (!e.target || !e.target.closest) return;
-  if (e.target.closest("[data-mvfill2clear]")) { MAPV.fill2 = null; store.set("map-fill2", ""); restyle(true); }
-  if (e.target.closest("[data-mvfill3clear]")) { MAPV.fill3 = null; store.set("map-fill3", ""); restyle(true); } });
-
-// ---- Display: one row per visual property, each with its statistic; ↑ ↓ swap statistics between properties
-const SIZE_KEYS = [["sections", "Residential sections (water service size)"], ["connections", "Water connections (meter data)"], ["equal", "Equal"]];
-const CHANNELS = [
-  { id: "fill", label: "Area fill", note: () => MAPV.layers.has("suburbs") ? "suburbs" : "water service areas", get: () => MAPV.fill, set: (k) => { MAPV.fill = k || "none"; store.set("map-fill", MAPV.fill); }, stops: () => RAMP },
-  { id: "edge", label: "Boundary colour", note: () => MAPV.layers.has("suburbs") ? "suburb edges; WSA outlines aggregate" : "water service area outlines", get: () => MAPV.fill2, set: (k) => { MAPV.fill2 = k && k !== "none" ? k : null; store.set("map-fill2", MAPV.fill2 || ""); }, stops: () => ORANGE },
-  { id: "wsa", label: "Water service area colour", note: () => MAPV.layers.has("map") ? "under its suburbs" : MAPV.layers.has("suburbs") ? "around its suburbs" : "inner band", get: () => MAPV.fill3, set: (k) => { MAPV.fill3 = k && k !== "none" ? k : null; store.set("map-fill3", MAPV.fill3 || ""); }, stops: () => GREEN },
-  { id: "size", label: "Area size", note: () => MAPV.layers.has("map") ? "no-map view only" : (MAPV.taScale === "log" ? "log scale" : "linear scale"), get: () => MAPV.taSize, set: (k) => { MAPV.taSize = k || "sections"; store.set("map-tasize", MAPV.taSize); }, size: true }];
-const statOpts = (cur, size) => (size ? SIZE_KEYS.map(([k, l]) => `<option value="${k}" ${k === cur ? "selected" : ""}>${esc(l)}</option>`).join("") : `<option value="none" ${!cur || cur === "none" ? "selected" : ""}>(none)</option>`)
-  + FILLS.filter((x) => x[3] && MAPV.cats.has(FILL_GROUP(x))).map((x) => `<option value="${x[0]}" ${x[0] === cur ? "selected" : ""}>${esc(x[1])}</option>`).join("");
-function rangeTxt(k) { const f = FILLS.find((x) => x[0] === k && x[3]); if (!f) return ""; const v = allSubs().map(({ s }) => f[3](s)).filter(finite).sort((a, b) => a - b);
-  return v.length ? `${fmt(v[0], f[2])} – ${fmt(v[v.length - 1], f[2])}` : "no data"; }
-function displayTableHTML() {
-  const sw = (stops) => `<span style="display:inline-block;width:64px;height:12px;border-radius:2px;background:linear-gradient(90deg,${stops.join(",")})"></span>`;
-  return `<div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.04em;margin:0 0 3px">Display</div>
-    <table class="small" style="width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0 4px;margin-bottom:6px"><tbody>${CHANNELS.map((c, i) => { const k = c.get(), f = FILLS.find((x) => x[0] === k && x[3]);
-      const canUp = i > 0 && compat(CHANNELS[i - 1], k) && compat(c, CHANNELS[i - 1].get()), canDn = i < CHANNELS.length - 1 && compat(CHANNELS[i + 1], k) && compat(c, CHANNELS[i + 1].get());
-      return `<tr style="background:var(--bg)"><td style="padding:6px 8px;border-radius:6px">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><b>${c.label}</b>
-          <span style="white-space:nowrap"><button type="button" class="btn" data-mvswap="${i}|-1" ${canUp ? "" : "disabled"} style="padding:0 5px" aria-label="Swap with the property above">↑</button><button type="button" class="btn" data-mvswap="${i}|1" ${canDn ? "" : "disabled"} style="padding:0 5px" aria-label="Swap with the property below">↓</button></span></div>
-        <div class="muted" style="font-size:10.5px">${esc(c.note())}</div>
-        <select data-mvchan="${c.id}" style="width:100%;max-width:100%;margin-top:3px">${statOpts(k, c.size)}</select>
-        <div style="margin-top:3px;display:flex;gap:6px;align-items:center">${c.size ? `<span class="muted" style="font-size:10.5px">${f ? "area ∝ value: " + esc(rangeTxt(k)) : ""}</span>` : f ? `${sw(c.stops())}<span class="muted" style="font-size:10.5px">${esc(rangeTxt(k))}</span>` : '<span class="muted" style="font-size:10.5px">off</span>'}</div></td></tr>`; }).join("")}</tbody></table>`;
-}
-// a statistic can go to a colour property if it is a statistic; to size if it is a statistic or a size measure
-const compat = (c, k) => !k || k === "none" ? !c.size : c.size ? true : FILLS.some((x) => x[0] === k && x[3]);
-document.addEventListener("change", (e) => { const t = e.target; if (!t || !t.dataset || !t.dataset.mvchan) return; const c = CHANNELS.find((x) => x.id === t.dataset.mvchan); if (c) { c.set(t.value); restyle(true); } });
-document.addEventListener("click", (e) => { const b = e.target && e.target.closest && e.target.closest("[data-mvswap]"); if (!b) return; e.preventDefault();
-  const [i, d] = b.dataset.mvswap.split("|").map(Number), A = CHANNELS[i], B = CHANNELS[i + d]; if (!A || !B) return; const a = A.get(), bb = B.get();
-  if (!compat(A, bb) || !compat(B, a)) return; A.set(bb); B.set(a); restyle(true); });
+// ---- Display levels: a row per visual property (Area fill, Boundary colour, Water service area colour, Area size), each
+// holding the statistic it shows. Drag a statistic from the list onto a level, a level's statistic onto another level to
+// swap them, or back to the list (or ×) to leave the level blank; ⊘ hides the property altogether (blank fill: neutral
+// colour, hidden: no fill; blank boundaries: the configured colour, hidden: no suburb boundaries).
+MAPV.lvOff = new Set(jget("map-lvoff", [])); MAPV.lvStash = jget("map-lvstash", {});
+const lvOn = (id) => !MAPV.lvOff.has(id);
+const MEASURES = [["sections", "Residential sections"], ["connections", "Water connections"]];
+const LV_ICON = {
+  fill: '<rect x="1" y="1" width="14" height="14" rx="1" fill="#6baed6" stroke="#888" stroke-width="1"/>',
+  edge: '<rect x="2" y="2" width="12" height="12" rx="1" fill="#f4f4f4" stroke="#e6550d" stroke-width="2.4"/><path d="M8 2V14M2 8H14" stroke="#e6550d" stroke-width="1.4"/>',
+  wsa: '<rect x="1" y="1" width="14" height="14" rx="1" fill="#74c476" stroke="#555" stroke-width="1"/><rect x="4" y="4" width="8" height="8" fill="#f4f4f4"/>',
+  size: '<rect x="1" y="8" width="6" height="6" fill="#bbb"/><rect x="8" y="2" width="7" height="12" fill="#888"/>' };
+const lvIcon = (id, px) => `<svg width="${px || 16}" height="${px || 16}" viewBox="0 0 16 16" aria-hidden="true" style="vertical-align:-3px;flex:none">${LV_ICON[id]}</svg>`;
+const LEVELS = [
+  { id: "fill", label: "Area fill", note: () => MAPV.layers.has("suburbs") ? "suburbs" : "water service areas", blank: "neutral colour", hidden: "no fill",
+    get: () => MAPV.fill && MAPV.fill !== "none" ? MAPV.fill : null, set: (k) => { MAPV.fill = k || "none"; store.set("map-fill", MAPV.fill); }, stops: (f) => f[5] ? DIV : RAMP },
+  { id: "edge", label: "Boundary colour", note: () => MAPV.layers.has("suburbs") ? "suburbs; outline: area's overall value" : "water service area outlines", blank: "configured colour", hidden: "no suburb boundaries",
+    get: () => MAPV.fill2, set: (k) => { MAPV.fill2 = k || null; store.set("map-fill2", MAPV.fill2 || ""); }, stops: () => ORANGE },
+  { id: "wsa", label: "Water service area colour", note: () => MAPV.layers.has("map") ? "under its suburbs" : "band inside its outline", blank: "no band", hidden: "no band",
+    get: () => MAPV.fill3, set: (k) => { MAPV.fill3 = k || null; store.set("map-fill3", MAPV.fill3 || ""); }, stops: () => GREEN },
+  { id: "size", label: "Area size", size: true, note: () => MAPV.layout !== "carto" ? "suburbs (cartogram)" : "territories and suburbs", blank: "equal", hidden: "equal",
+    get: () => MAPV.layout !== "carto" ? (MAPV.sizeBy && MAPV.sizeBy !== "none" ? MAPV.sizeBy : null) : (MAPV.taSize && MAPV.taSize !== "equal" ? MAPV.taSize : null),
+    set: (k) => { if (MAPV.layout !== "carto") { MAPV.sizeBy = k || "none"; store.set("map-size", MAPV.sizeBy); } else { MAPV.taSize = k || "equal"; store.set("map-tasize", MAPV.taSize); } } }];
+const LV = (id) => LEVELS.find((l) => l.id === id);
+const statOf = (k) => FILLS.find((x) => x[0] === k && x[3]);
+// what a level accepts: colour levels take statistics; size takes statistics or a size measure (no-map view; with the map,
+// the cartogram's own measures from its list)
+const compat = (L, k) => !k ? true : L.size ? MAPV.layout === "carto" && (!!statOf(k) || MEASURES.some((m) => m[0] === k)) : !!statOf(k);
+const nameOf = (k) => { const f = statOf(k); if (f) return f[1]; const m = MEASURES.find((x) => x[0] === k) || SIZES.find((x) => x[0] === k); return m ? m[1] : k; };
+function lvSetOn(id, on) { const L = LV(id); if (!L) return;
+  if (on && MAPV.lvOff.has(id)) { MAPV.lvOff.delete(id); if (!L.get() && MAPV.lvStash[id]) L.set(MAPV.lvStash[id]); delete MAPV.lvStash[id]; }
+  else if (!on && !MAPV.lvOff.has(id)) { MAPV.lvOff.add(id); if (L.get()) MAPV.lvStash[id] = L.get(); L.set(null); }
+  store.set("map-lvoff", JSON.stringify([...MAPV.lvOff])); store.set("map-lvstash", JSON.stringify(MAPV.lvStash)); }
+function lvStyle() { if (document.getElementById("mv-disp-css") || !document.head) return; const st = document.createElement("style"); st.id = "mv-disp-css";
+  st.textContent = `.mv-disp{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0 3px;margin-bottom:4px}
+.mv-disp th.mv-dl{text-align:left;font-weight:600;vertical-align:top;padding:5px 6px;width:38%;overflow:hidden;white-space:normal;background:var(--bg);border-radius:6px 0 0 6px;font-size:12px;overflow-wrap:anywhere}
+.mv-disp td.mv-dc{white-space:normal;text-align:left;padding:4px 6px;background:var(--bg);border-radius:0 6px 6px 0;vertical-align:top;overflow:hidden}
+.mv-disp tr.mv-lv th.mv-dl{border-left:4px solid var(--accent)} .mv-disp tr.mv-lv th.mv-dl,.mv-disp tr.mv-lv td.mv-dc{padding-top:7px;padding-bottom:7px}
+.mv-disp tr.mv-lv.off th.mv-dl{border-left-color:var(--line)} .mv-disp tr.mv-lv.off td.mv-dc>*:not(.mv-keep){opacity:.45}
+.mv-disp tr.mv-drop th.mv-dl,.mv-disp tr.mv-drop td.mv-dc{background:var(--accent-soft)} .mv-disp tr.mv-nodrop{opacity:.5}
+.mv-chip{display:inline-flex;align-items:center;gap:4px;max-width:100%;border:1px solid var(--accent);background:var(--accent-soft);border-radius:12px;padding:1px 3px 1px 8px;cursor:grab;font-size:12px}
+.mv-chip>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .mv-chip button{border:0;background:none;cursor:pointer;color:inherit;padding:0 4px;font-size:13px;line-height:1}
+.mv-empty{display:block;border:1px dashed var(--line);border-radius:12px;padding:1px 8px;color:var(--muted);font-size:11.5px}
+.mv-lvbtn{border:1px solid var(--line);background:var(--panel);border-radius:5px;cursor:pointer;font-size:11px;padding:0 5px;color:inherit;margin-top:3px}
+[data-mvpalette].mv-drop{outline:2px dashed var(--accent);outline-offset:2px;border-radius:6px}`;
+  document.head.appendChild(st); }
+const levelTags = (k) => LEVELS.filter((L) => L.get() === k).map((L) => `<span title="Shown as ${esc(L.label)}">${lvIcon(L.id, 12)}</span>`).join(" ");
+function levelRowsHTML() { lvStyle(); const carto = MAPV.layout === "carto";
+  return LEVELS.map((L) => { const k = L.get(), on = lvOn(L.id), f = statOf(k);
+    const chip = k ? `<span class="mv-chip" draggable="true" data-mvlvchip="${L.id}" title="Drag to another level to swap, or back to the statistics to remove"><span>${esc(nameOf(k))}</span><button type="button" data-mvlvclear="${L.id}" aria-label="Remove ${esc(nameOf(k))} from ${esc(L.label)}">×</button></span>`
+      : `<span class="mv-empty">${on ? `drop a statistic · blank: ${esc(L.blank)}` : `hidden: ${esc(L.hidden)}`}</span>`;
+    let body = chip;
+    if (L.size && !carto) body = `<select data-mvsizesel aria-label="Scale suburbs by">${SIZES.map(([sk, sl]) => `<option value="${sk}" ${sk === (MAPV.sizeBy || "none") ? "selected" : ""}>${sk === "none" ? "Real area" : "Area ∝ " + esc(sl.toLowerCase())}</option>`).join("")}</select>`;
+    else if (L.size) body += `<div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap;align-items:center">${MEASURES.map(([mk, ml]) => `<button type="button" class="mv-lvbtn" data-mvmeasure="${mk}" aria-pressed="${k === mk}" style="margin:0;${k === mk ? "border-color:var(--accent);background:var(--accent-soft)" : ""}">${ml}</button>`).join("")}</div>
+        <div style="margin-top:4px">${seg("data-mvtascale", MAPV.taScale, [["linear", "Linear"], ["log", "Log"]])}</div>${f ? `<div class="muted" style="font-size:11px;margin-top:2px">area ∝ ${esc(f[1].toLowerCase())}; no value: smallest</div>` : ""}`;
+    else if (f) { const sc = scaleFor(f);
+      body += sc ? `<div data-spec="${sc.key}" role="img" aria-label="${esc(f[1])}: ${fmt(sc.inv(0), sc.digits)} to ${fmt(sc.inv(1), sc.digits)}" title="Hover for values; scroll to narrow or widen the range; double-click to reset" style="height:10px;margin-top:4px;border-radius:3px;border:1px solid var(--line);cursor:ew-resize;background:linear-gradient(90deg,${L.stops(f).join(",")})"></div>
+        <div class="muted" data-specinfo="${sc.key}" style="height:1.35em;line-height:1.35em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px">${specInfo(sc)}</div>` : '<div class="muted" style="font-size:11px">no data yet</div>'; }
+    const tgl = `<button type="button" class="mv-lvbtn" data-mvlvtoggle="${L.id}" aria-pressed="${on}" title="${on ? `Hide: ${esc(L.hidden)}` : "Show this property again"}">${on ? "⊘ hide" : "+ show"}</button>`;
+    return `<tr class="mv-lv${on ? "" : " off"}" data-mvlv="${L.id}"><th scope="row" class="mv-dl">${lvIcon(L.id)} ${L.label}<div class="muted" style="font-weight:400;font-size:10.5px">${esc(L.note())}</div>${tgl}</th>
+      <td class="mv-dc">${body}</td></tr>`; }).join(""); }
+// dragging statistics onto levels
+let LVDRAG = null;
+const lvClear = () => { for (const n of document.querySelectorAll(".mv-drop,.mv-nodrop")) n.classList.remove("mv-drop", "mv-nodrop"); };
+document.addEventListener("dragstart", (e) => { const t = e.target; if (!t || !t.closest) return; const s = t.closest("#mv-legend [data-mvstat]"), c = t.closest("#mv-legend [data-mvlvchip]");
+  if (!s && !c) return; LVDRAG = s ? { key: s.dataset.mvstat, from: null } : { key: LV(c.dataset.mvlvchip).get(), from: c.dataset.mvlvchip };
+  try { e.dataTransfer.setData("text/plain", nameOf(LVDRAG.key)); e.dataTransfer.effectAllowed = "move"; } catch (_) {}
+  for (const tr of document.querySelectorAll("#mv-legend tr[data-mvlv]")) if (!compat(LV(tr.dataset.mvlv), LVDRAG.key)) tr.classList.add("mv-nodrop"); });
+const lvTarget = (e) => { const t = e.target && e.target.closest ? e.target : null; if (!t || !LVDRAG) return null;
+  const tr = t.closest("#mv-legend tr[data-mvlv]"); if (tr) { const L = LV(tr.dataset.mvlv); return L && L.id !== LVDRAG.from && compat(L, LVDRAG.key) ? { el: tr, L } : null; }
+  const p = t.closest("#mv-legend [data-mvpalette]"); return p && LVDRAG.from ? { el: p, palette: true } : null; };
+document.addEventListener("dragover", (e) => { const h = lvTarget(e); if (!h) return; e.preventDefault(); try { e.dataTransfer.dropEffect = "move"; } catch (_) {}
+  for (const n of document.querySelectorAll(".mv-drop")) if (n !== h.el) n.classList.remove("mv-drop"); h.el.classList.add("mv-drop"); });
+document.addEventListener("drop", (e) => { const h = lvTarget(e); if (!h) return; e.preventDefault(); lvDrop(h.palette ? null : h.L.id, LVDRAG); LVDRAG = null; lvClear(); });
+document.addEventListener("dragend", () => { LVDRAG = null; lvClear(); });
+// drop: onto a level (from another level: the two swap, where the other level can take it; else that level goes blank), or
+// back onto the statistics (the level goes blank)
+function lvDrop(toId, d) { if (!d) return;
+  const M = d.from ? LV(d.from) : null;
+  if (!toId) { if (M) M.set(null); return restyle(true); }
+  const L = LV(toId), old = L.get(); lvSetOn(L.id, true); L.set(d.key);
+  if (M) M.set(old && compat(M, old) ? old : null);
+  restyle(true); }
+document.addEventListener("click", (e) => { const t = e.target; if (!t || !t.closest) return; let b;
+  if ((b = t.closest("#mv-legend [data-mvlvclear]"))) { e.preventDefault(); e.stopPropagation(); LV(b.dataset.mvlvclear).set(null); return restyle(true); }
+  if ((b = t.closest("#mv-legend [data-mvlvtoggle]"))) { e.preventDefault(); e.stopPropagation(); lvSetOn(b.dataset.mvlvtoggle, !lvOn(b.dataset.mvlvtoggle)); return restyle(true); }
+  if ((b = t.closest("#mv-legend [data-mvmeasure]"))) { e.preventDefault(); e.stopPropagation(); lvSetOn("size", true); LV("size").set(b.dataset.mvmeasure); return restyle(true); }
+  if ((b = t.closest("#mv-legend [data-mvfill]")) && !(e.ctrlKey || e.metaKey)) lvSetOn("fill", true); }, true);
+document.addEventListener("change", (e) => { const t = e.target; if (!t || !t.matches || !t.matches("[data-mvsizesel]")) return; lvSetOn("size", t.value !== "none"); LV("size").set(t.value === "none" ? null : t.value); restyle(true); });
+// keyboard: Delete on a level's statistic removes it
+document.addEventListener("keydown", (e) => { const c = e.target && e.target.closest && e.target.closest("#mv-legend [data-mvlvchip]"); if (c && (e.key === "Delete" || e.key === "Backspace")) { LV(c.dataset.mvlvchip).set(null); restyle(true); } });
+document.addEventListener("keydown", (e) => { const c = e.target && e.target.closest && e.target.closest("#mv-legend [data-mvstat]"); if (c && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); c.click(); } });
