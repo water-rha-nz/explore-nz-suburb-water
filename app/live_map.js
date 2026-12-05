@@ -197,7 +197,7 @@ function tileGrid() {
 function dataMapHTML() {
   return `<div class="card" id="datamap"><div class="grid" style="grid-template-columns:minmax(0,1fr) minmax(260px,330px);gap:12px;align-items:start">
       <div><div id="mv-map"><p class="muted small">Loading map…</p></div>
-        <p class="small muted" style="margin:4px 0 0">Scroll to zoom, drag to pan, click a suburb for its figures. Dots show where pools and green space are (grouped at lower zoom); at full zoom, single pools and gardens and imagery chips appear. Superscript numbers refer to the sources below.</p>
+        <p id="mv-help" class="small muted" style="margin:4px 0 0">Scroll to zoom, drag to pan, click a suburb for its figures. Dots show where pools and green space are (grouped at lower zoom); at full zoom, single pools and gardens and imagery chips appear. Superscript numbers refer to the sources below.</p>
         <div id="mv-info" class="small" style="margin-top:8px"></div></div>
       <div id="mv-legend" class="small" style="max-height:680px;overflow:auto"></div></div></div>`;
 }
@@ -233,13 +233,13 @@ function glyphs(box, px) {
       const hit = `data-mvsub="${s.linz_id}" data-reg="${esc(k)}" style="cursor:pointer"`;
       if (MAPV.glyph === "radar") h += `<g ${hit}><rect x="${b[0]}" y="${b[1]}" width="${b[2]}" height="${b[3]}" fill="var(--panel)" stroke="var(--line)" stroke-width="1" vector-effect="non-scaling-stroke"><title>${esc(tip)}</title></rect>${radarSVG(tx, ty, squareProfile(half), axes.map((a, i) => norms[i](a[3](s))), 1, tip)}</g>`;
       else if (MAPV.glyph === "makeup") h += `<g ${hit}>${treemapSVG(b[0], b[1], b[2], b[3], s, `${s.name}: median section ${fmt(s.LotSize)} m²`) || `<rect x="${b[0]}" y="${b[1]}" width="${b[2]}" height="${b[3]}" fill="var(--land)"><title>${esc(s.name)}: no section data</title></rect>`}</g>`;
-      else { const c = colourOf(val, cl); h += `<rect ${hit} x="${b[0]}" y="${b[1]}" width="${b[2]}" height="${b[3]}" fill="${c || "var(--land)"}" stroke="#fff" stroke-width="1.5" vector-effect="non-scaling-stroke"><title>${esc(tip)}</title></rect>`; }
+      else { const c = colourOf(val, cl); h += `<rect ${hit} x="${b[0]}" y="${b[1]}" width="${b[2]}" height="${b[3]}" fill="${c || (cl && typeof nullCol === "function" ? nullCol("fill") : "var(--land)")}" stroke="#fff" stroke-width="1.5" vector-effect="non-scaling-stroke"><title>${esc(tip)}</title></rect>`; }
       continue; }
     const b = bboxOf(s); if (!inView(b, box)) continue;
     const [cx, cy] = centroid(s), tf = fac < 1 ? ` transform="translate(${cx},${-cy}) scale(${fac}) translate(${-cx},${cy})"` : "";
     if (MAPV.glyph === "radar") h += radarSVG(cx, cy, profile(s), axes.map((a, i) => norms[i](a[3](s))), fac, tip).replace("<path ", '<path style="pointer-events:none" ');
     else if (MAPV.glyph === "makeup") { const side = (16 + 30 * Math.sqrt((+s.LotSize || 0) / maxLot)) * px * Math.sqrt(fac); h += treemapSVG(cx - side / 2, -cy - side / 2, side, side, s, `${s.name}: median section ${fmt(s.LotSize)} m²`).replace("<rect ", '<rect style="pointer-events:none" '); }
-    else { const c = colourOf(val, cl), e2 = b2 ? b2(s) : null; if (c || fac < 1 || e2) h += `<path d="${pathD(s.geom)}"${tf} fill="${c || "var(--land)"}" fill-opacity=".9" stroke="${e2 || (typeof MSTYLE === "object" ? MSTYLE.stroke : "#fff")}" stroke-width="${(typeof MSTYLE === "object" ? +MSTYLE.strokeW : 1.5) * (e2 ? 1.6 : fac < 1 ? 0.8 : 0.4)}" vector-effect="non-scaling-stroke" style="pointer-events:none"/>`; }
+    else { const c = colourOf(val, cl), e2 = b2 ? b2(s) : null; const nf = cl && typeof nullOf === "function" && nullOf("fill").set; if (c || fac < 1 || e2 || nf) h += `<path d="${pathD(s.geom)}"${tf} fill="${c || (nf ? nullCol("fill") : "var(--land)")}" fill-opacity=".9" stroke="${e2 || (typeof MSTYLE === "object" ? MSTYLE.stroke : "#fff")}" stroke-width="${(typeof MSTYLE === "object" ? +MSTYLE.strokeW : 1.5) * (e2 ? 1.6 : fac < 1 ? 0.8 : 0.4)}" vector-effect="non-scaling-stroke" style="pointer-events:none"/>`; }
   }
   return h;
 }
@@ -388,18 +388,20 @@ function legendHTML() {
   let set = row("Show", `<span class="row" style="gap:3px;flex-wrap:wrap">${LAYERS.map(([k, l, d]) => { const on = MAPV.layers && MAPV.layers.has(k);
       return `<button type="button" class="btn" data-mvlayer="${k}" aria-pressed="${on}" title="${esc(d)}" style="padding:1px 7px;font-size:12px;${on ? "border-color:var(--accent);background:var(--accent-soft)" : ""}">${on ? "✓ " : "+ "}${l}</button>`; }).join("")}</span>`, "Layers, combined")
     + row("Territories", seg("data-mvscope", MAPV.taScope, [["study", "This study's"], ["all", "All"]]));
+  const main = set; set = "";
   if (!geo && MAPV.layers.has("territories") && typeof MSTYLE === "object") set += row("Territory labels", `${seg("data-mvlabelmode", MSTYLE.labelFixed ? "same" : "scaled", [["scaled", "Scaled to area"], ["same", "Same size"]])}
     <label class="small" style="display:block;margin-top:4px"><input type="checkbox" data-mvlabelnum ${MSTYLE.labelNum === false ? "" : "checked"}> Show numbers</label>
     <label class="small" style="display:block;margin-top:4px">Prefix <input type="text" data-mvlabelpfx value="${esc(MSTYLE.labelPrefix == null ? "T" : MSTYLE.labelPrefix)}" maxlength="12" style="width:70px"></label>
-    <div class="muted" style="font-size:11px">Same size: the smallest label size (Export settings). Labels that don't fit go outside with a line.</div>`);
+    <div class="muted" style="font-size:11px">Labels that don't fit go outside, with a line.</div>`);
   if (geo) set += row("Suburb glyph", seg("data-mvglyph", MAPV.glyph, [["colour", "Colour"], ["radar", "Radar"], ["makeup", "Make-up"]]));
   if (MAPV.glyph !== "makeup" || !geo) set += row("Default colour scale", `${seg("data-mvstretch", MAPV.stretch, [["rank", "Rank"], ["value", "Value"]])}${infoBtn("stretch:" + MAPV.stretch)}${infoBox("stretch:" + MAPV.stretch)}`);
   if (years.length) set += row("Census year", `<select id="mv-year">${years.map((y) => `<option ${y === (MAPV.year || years[years.length - 1]) ? "selected" : ""}>${y}</option>`).join("")}</select>`);
   if (geo) set += row("Symbols", `${Object.entries(SYM).map(([k, [l]]) => `<label style="display:block"><input type="checkbox" data-mvpres="${k}" ${MAPV.pres.has(k) ? "checked" : ""}> ${symIcon(k)} ${l}${srcRef(k === "pools" || k === "green" ? ["imagery", "linz_parcels"] : k === "radar" ? ["cen_hou020", "linz_titles", "linz_parcels"] : ["openmeteo"])} <span class="muted">${{ pools: "size ∝ pools", green: "size ∝ green area", rain: "fill ∝ rainfall", temp: "fill ∝ temperature", et0: "more wisps = more ET₀", radar: "wedges: spatial statistics" }[k]}</span></label>`).join("")}<div class="muted" style="font-size:11px">Symbols that would overlap merge into one; hover to enlarge, click for the summary.</div>`)
     + row("Labels", `<label><input type="checkbox" id="mv-labels" ${MAPV.labels ? "checked" : ""}> Suburb names${srcRef("linz_suburbs")}</label>`);
-  if (!geo) set += row("Positions", `<button type="button" class="btn" data-mvposreset style="padding:1px 8px;font-size:12px">Reset positions</button><div class="muted" style="font-size:11px">Drag squares, labels and island names on the map to move them.</div>`);
+  if (!geo) set += row("Positions", `<button type="button" class="btn" data-mvposreset style="padding:1px 8px;font-size:12px">Reset positions</button><div class="muted" style="font-size:11px">Drag squares, labels and island names to move them.</div>`);
   let h = `<div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.04em;margin:0 0 3px">Display</div>
-    <table class="small mv-disp"><tbody>${set}</tbody></table>
+    <table class="small mv-disp"><tbody>${main}</tbody></table>
+    ${set ? `<details class="mv-more" ${MAPV.moreOpen ? "open" : ""}><summary class="small" style="cursor:pointer;color:var(--muted);margin:2px 0 4px">More settings (labels, colour scale, census year${geo ? ", symbols" : ", positions"})</summary><table class="small mv-disp"><tbody>${set}</tbody></table></details>` : ""}
     ${typeof levelRowsHTML === "function" && (!geo || MAPV.glyph === "colour") ? `<table class="small mv-disp" style="margin-top:6px"><tbody>${levelRowsHTML()}</tbody></table>` : ""}`;
   const tail = "";
   if (geo && MAPV.glyph === "radar") {
@@ -603,3 +605,4 @@ document.addEventListener("click", (e) => {
   const p = c("[data-mvsub]"); if (!p || window._dragMoved) return;
   MAPV.sel = p.dataset.mvsub; MAPV.selSet = p.dataset.mvset || ""; setTimeout(() => { suburbInfo(MAPV.sel, MAPV.selSet); const i = $("#mv-info"); if (i && i.scrollIntoView) i.scrollIntoView({ behavior: "smooth", block: "nearest" }); }, 0);   // region switch (data-reg) re-renders the page first
 });
+document.addEventListener("toggle", (e) => { if (e.target && e.target.classList && e.target.classList.contains("mv-more")) MAPV.moreOpen = e.target.open; }, true);

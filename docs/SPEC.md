@@ -1242,3 +1242,20 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
   Note:<tab><filters, grouping>
   Note:<tab><date and source>
   ```
+
+## 74. Missing values per level, target-style radar, map and region exports, tidier map view
+
+- **No data, per level:** each colour level sets the colour and opacity (0–100%) of areas or boundaries with no value. The level's swatch and the map follow it. Defaults: the land colour for fill, grey for boundaries, light grey for water service areas, all opaque.
+- **Radar chart export, drawn as a target** (after the target chart builder):
+  - A wedge per statistic, the first centred at 12 o'clock, banded in thirds (low, mid, high), with a hollow centre.
+  - Each water service area is a stepped outline: an arc across each wedge at its value, joined at the wedge edges, with a marker mid-wedge and a gap where it has no value. With up to 4 areas, a faint fill.
+  - Wedge titles (short name, then unit) follow the rim, read upright.
+- **Export menu** on the data map and in the region view (replacing the separate *Export SVG…* button):
+  - *SVG image…* and *Radar chart (SVG)* (data map only).
+  - *Copy LaTeX table:* the statistics shown, per water service area in the no-map view (unnamed, numbered) or per suburb in the map view. In the region view, per suburb of the region, or the chosen suburbs.
+  - *Copy sources of the data shown* and *Copy all sources in the database* (BibTeX): the source list (LINZ, Stats NZ and Open-Meteo, with licence and access date), each provider's water charges page, and each smart meter deployment's documents (grade A).
+- **Tidier map view:**
+  - *Show* and *Territories* stay visible. Labels, the default colour scale, census year, symbols and positions fold under *More settings*.
+  - In each level, the colour scheme and Rank / Linear / Log sit on one line, then *No data* on one line.
+  - The help under the map matches the view.
+  - The description box is two lines (it can be resized).

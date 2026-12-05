@@ -156,18 +156,24 @@ function dtLatex(k, v, cc) {
   const el = document.querySelector(`[data-dt="${CSS.escape(k)}"]`); let cap = (DT.cache[k].opts.caption || "").trim();
   if (!cap && el) { let n = el; for (let i = 0; i < 8 && n && !cap; i++) { let p = n.previousElementSibling; while (p && !cap) { if (/^H[1-4]$/.test(p.tagName) || p.matches("b,strong,.card > b")) cap = p.textContent.trim(); p = p.previousElementSibling; } n = n.parentElement; if (n && !cap) { const h = n.querySelector(":scope > h2, :scope > h3, :scope > b"); if (h && !h.contains(el)) cap = h.textContent.trim(); } } }
   cap = (cap || "Table").replace(/\s+/g, " ").replace(/[▾▸↗→]+/g, "").trim();
-  const slug = cap.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "table";
-  const cell = (x) => String(x ?? "").replace(/[\t\r\n]+/g, " ").trim(), rows = v.all.map((r) => cc.map((c) => cell(c.text(r))));
-  const head = cc.map((c) => cell(c.label).replace(/\s*[↑↓▾]\s*\d*$/, ""));
-  const lens = cc.map((c, j) => Math.max(head[j].length, ...rows.map((r) => r[j].length), 1));
-  const grouped = rows.length > 1 && rows.some((r, i) => i && r[0] && r[0] === rows[i - 1][0]);
-  const layout = cc.map((c, j) => `${head[j]}: wrap ${c.num ? Math.min(0.12, Math.max(0.05, Math.round(lens[j] * 0.007 * 100) / 100)).toFixed(2) + " right" : lens[j] > 45 ? "fill left" : Math.min(0.15, Math.max(0.06, Math.round(lens[j] * 0.0045 * 100) / 100)).toFixed(2) + " left"}`);
+  const head = cc.map((c) => String(c.label ?? "").replace(/[\t\r\n]+/g, " ").trim().replace(/\s*[↑↓▾]\s*\d*$/, ""));
+  const rows = v.all.map((r) => cc.map((c) => c.text(r)));
   const notes = [].concat(DT.cache[k].opts.notes || []);
-  const units = cc.filter((c) => /\(([^)]+)\)\s*$/.test(c.label)).map((c) => `${c.label.replace(/\s*\(([^)]+)\)\s*$/, "")}, ${c.label.match(/\(([^)]+)\)\s*$/)[1]}`);
-  if (units.length) notes.push("Units: " + units.join("; ") + ".");
   const has = (x) => x !== "" && x != null, st = v.st, filt = Object.entries(st.filt || {}).filter(([, f]) => f && (f.q || has(f.min) || has(f.max)));
   if (filt.length) notes.push("Filtered: " + filt.map(([id, f]) => { const c = cc.find((x) => x.id === id) || { label: id }; return f.q ? `${c.label} contains "${f.q}"` : `${c.label} ${has(f.min) ? "≥ " + f.min : ""}${has(f.min) && has(f.max) ? " and " : ""}${has(f.max) ? "≤ " + f.max : ""}`; }).join("; ") + ".");
   if (st.group) notes.push(`Grouped by ${(cc.find((x) => x.id === st.group.id) || { label: st.group.id }).label}; other columns aggregated per group.`);
+  return texTable(cap, head, rows, cc.map((c) => !!c.num), notes); }
+// LaTeX table description from a caption, a header, rows (cell text), which columns are numbers, and notes (units of the
+// columns are added from "(unit)" in their headings; the date and source note last)
+function texTable(cap, head, rows, nums, notes) {
+  cap = String(cap || "Table").replace(/\s+/g, " ").trim(); notes = (notes || []).slice();
+  const slug = cap.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "table";
+  const cell = (x) => String(x ?? "").replace(/[\t\r\n]+/g, " ").trim(); rows = rows.map((r) => r.map(cell)); head = head.map(cell);
+  const lens = head.map((h, j) => Math.max(h.length, ...rows.map((r) => (r[j] || "").length), 1));
+  const grouped = rows.length > 1 && rows.some((r, i) => i && r[0] && r[0] === rows[i - 1][0]);
+  const layout = head.map((h, j) => `${h}: wrap ${nums[j] ? Math.min(0.12, Math.max(0.05, Math.round(lens[j] * 0.007 * 100) / 100)).toFixed(2) + " right" : lens[j] > 45 ? "fill left" : Math.min(0.15, Math.max(0.06, Math.round(lens[j] * 0.0045 * 100) / 100)).toFixed(2) + " left"}`);
+  const units = head.filter((h) => /\(([^)]+)\)\s*$/.test(h)).map((h) => `${h.replace(/\s*\(([^)]+)\)\s*$/, "")}, ${h.match(/\(([^)]+)\)\s*$/)[1]}`);
+  if (units.length) notes.unshift("Units: " + units.join("; ") + ".");
   notes.push(`Data as displayed in NZ Suburb Water Profiles on ${new Date().toISOString().slice(0, 10)}; sources as listed under Sources.`);
-  return [`caption: ${cap}`, `label: tab:${slug}`, `placement: htbp | landscape: ${cc.length > 6 ? "yes" : "no"} | size: small`, `long: ${rows.length > 25 ? "yes" : "no"}`,
+  return [`caption: ${cap}`, `label: tab:${slug}`, `placement: htbp | landscape: ${head.length > 6 ? "yes" : "no"} | size: small`, `long: ${rows.length > 25 ? "yes" : "no"}`,
     `layout: ${grouped ? "group=multirow | " : ""}${layout.join(" | ")}`, head.join("\t"), ...rows.map((r) => r.join("\t")), "", "Notes", ...notes.map((n) => "Note:\t" + n)].join("\n"); }
