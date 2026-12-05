@@ -1123,3 +1123,35 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
   - **Water service area colour.**
   - **Area size:** the no-map view. Squares (and suburbs within) are sized by residential sections, water connections, equal, or any statistic; areas with no value get the smallest size. Linear or log scale.
   - Size measures (sections, connections, equal) can't move to a colour property. A plain click on a statistic still sets the area fill, and Ctrl+click still sets the boundary, then the water service area colour.
+
+## 68. One Display panel with levels
+
+- The legend beside the data map is one **Display** panel. It has three parts, in order:
+  - **Levels:** one row per visual property.
+  - **Statistics:** the list to drag from, with the information kinds to add.
+  - **Settings:** Show (Map, Territories, Suburbs), Territories (this study's or all), Suburb glyph (map view), Colour stretch, Census year, Symbols and Labels (map view).
+- **Levels:**
+  - Each level is a visual property: *Area fill*, *Boundary colour*, *Water service area colour* and *Area size*.
+  - Each row is labelled on its left: an icon of the property, its name, and which map element it applies to.
+- **Dragging statistics onto levels:**
+  - Drag a statistic from the list onto a level to show it there.
+  - Drag a level's statistic onto another level to swap the two. If the other level can't take the statistic that comes back, that level goes blank.
+  - Drag a level's statistic back to the list, press × or press Delete to leave the level blank.
+  - Levels that can't take the dragged statistic fade while dragging.
+  - A plain click on a statistic still sets the area fill. Ctrl+click still sets the boundary colour, then the water service area colour.
+  - Statistics in the list show the icons of the levels they're on.
+- **Blank or hidden:** a level can be blank (no statistic) or hidden with ⊘ (*+ show* restores its statistic).
+
+  | Level | Blank | Hidden |
+  |---|---|---|
+  | Area fill | Neutral colour | No fill |
+  | Boundary colour | Configured boundary colour | No suburb boundaries |
+  | Water service area colour | No band | No band |
+  | Area size | Equal | Equal |
+- **Area size:**
+  - In the no-map view it takes any statistic, or *Residential sections* or *Water connections* (buttons), with Linear or Log scale in the same row.
+  - In the map view it is the cartogram's suburb scaling (Real area, sections, titles, pools).
+- **One border per water service area (no-map view):**
+  - The area's outline is the only border: the configured colour, or its overall boundary value.
+  - Its suburbs fill it edge to edge, with boundaries drawn only between suburbs. If boundaries are coloured by a statistic, each suburb has its own coloured edge.
+  - When the area has its own colour, it shows as a band inside the outline, with no second stroke. Without suburbs, the band surrounds the area fill.

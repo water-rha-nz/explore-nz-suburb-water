@@ -371,39 +371,45 @@ async function fetchItems(svg, box, key) {
 // ---------------------------------------------------------------- layer panel
 const seg = (attr, cur, opts) => `<span class="row" style="gap:0;flex-wrap:nowrap">${opts.map(([k, l], i) => `<button type="button" class="btn" ${attr}="${k}" aria-pressed="${k === cur}" style="padding:2px 8px;border-radius:${i === 0 ? "6px 0 0 6px" : i === opts.length - 1 ? "0 6px 6px 0" : "0"};${k === cur ? "background:var(--accent);color:#fff;border-color:var(--accent)" : ""}">${l}</button>`).join("")}</span>`;
 const hd = (t) => `<div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.04em;margin:10px 0 3px">${t}</div>`;
+// The panel beside the data map is one Display table: a row (level) per visual property, each holding the statistic it shows
+// (drag a statistic onto a level, between levels to swap, back to the list or × to remove; ⊘ hides the property), then the
+// rows that set how the map is drawn, then the statistics to drag from. Levels and their rows live in live_tatiles.js.
 function legendHTML() {
   const el = $("#mv-legend"); if (!el) return;
   const subs = allSubs(), years = [...new Set(subs.flatMap(({ s }) => Object.keys(s.census || {})))].sort();
-  const allGroups = ["Census", "Property (LINZ)", "Imagery", "Climate", "Water services"], groups = allGroups.filter((g) => MAPV.cats.has(g)), f = fillOf(MAPV.fill);
+  const allGroups = ["Census", "Property (LINZ)", "Imagery", "Climate", "Water services"], groups = allGroups.filter((g) => MAPV.cats.has(g));
   const LAYERS = [["map", "Map", "GIS outlines and places"], ["territories", "Territories", "With the map: their outlines; without: unnamed areas, sized by water service"], ["suburbs", "Suburbs", "With the map: their outlines; without: areas inside their territory"]];
-  let h = `${hd("Show (combine)")}${LAYERS.map(([k, l, d]) => `<label style="display:block;margin:2px 0"><input type="checkbox" data-mvlayer="${k}" ${MAPV.layers && MAPV.layers.has(k) ? "checked" : ""}> <b>${l}</b> <span class="muted" style="font-size:11px">${d}</span></label>`).join("")}
-    ${hd("Territories")}${seg("data-mvscope", MAPV.taScope, [["study", "This study's"], ["all", "All"]])}
-    ${hd("Suburb glyph")}${seg("data-mvglyph", MAPV.glyph, [["colour", "Colour"], ["radar", "Radar"], ["makeup", "Section make-up"]])}
-    ${MAPV.glyph !== "makeup" ? `${hd("Stretch")}${seg("data-mvstretch", MAPV.stretch, [["rank", "Rank"], ["value", "Value"]])}${infoBtn("stretch:" + MAPV.stretch)}${infoBox("stretch:" + MAPV.stretch)}` : ""}
-    ${years.length ? `<div style="margin-top:6px"><label>Census year <select id="mv-year">${years.map((y) => `<option ${y === (MAPV.year || years[years.length - 1]) ? "selected" : ""}>${y}</option>`).join("")}</select></label></div>` : ""}`;
-  if (MAPV.glyph === "colour") {
-    h += f[3] ? spectrumHTML(scaleFor(f), f[5] ? DIV : RAMP, f[1] + (FILL_GROUP(f) === "Census" ? ` (census ${MAPV.year || years[years.length - 1] || "latest"})` : ""), f[4]) + (f[5] ? '<div class="muted">red = deficit, blue = surplus</div>' : "") : "";
-    h += `${hd("Information")}<div class="row" role="group" aria-label="Kinds of information shown (add several)" style="gap:3px;flex-wrap:wrap">${allGroups.map((g) => `<button type="button" class="btn" data-mvcat="${g}" aria-pressed="${MAPV.cats.has(g)}" style="padding:1px 7px;font-size:12px;${MAPV.cats.has(g) ? "border-color:var(--accent);background:var(--accent-soft)" : ""}">${MAPV.cats.has(g) ? "✓ " : "+ "}${g}</button>`).join("")}</div>`;
-    h += `<div style="margin-top:6px">${groups.map((gname) => { const items = FILLS.filter((x) => FILL_GROUP(x) === gname); if (!items.length) return "";
-      return `<div class="muted" style="font-size:11px;margin:5px 0 1px">${gname}</div>${items.map((x) => { const on = x[0] === MAPV.fill;
-        return `<button type="button" data-mvfill="${x[0]}" aria-pressed="${on}" style="display:block;width:100%;text-align:left;border:1px solid ${on ? "var(--accent)" : "transparent"};background:${on ? "var(--accent-soft)" : "transparent"};border-radius:6px;padding:1px 6px;cursor:pointer;font:inherit;color:inherit">${esc(x[1])}${srcRef(x[4])}</button>`; }).join("")}`; }).join("")}</div>`;
-  } else if (MAPV.glyph === "radar") {
+  const row = (label, body, title) => `<tr><th scope="row" class="mv-dl" ${title ? `title="${esc(title)}"` : ""}>${label}</th><td class="mv-dc">${body}</td></tr>`;
+  const geo = MAPV.layout !== "carto";
+  let set = row("Show", `<span class="row" style="gap:3px;flex-wrap:wrap">${LAYERS.map(([k, l, d]) => { const on = MAPV.layers && MAPV.layers.has(k);
+      return `<button type="button" class="btn" data-mvlayer="${k}" aria-pressed="${on}" title="${esc(d)}" style="padding:1px 7px;font-size:12px;${on ? "border-color:var(--accent);background:var(--accent-soft)" : ""}">${on ? "✓ " : "+ "}${l}</button>`; }).join("")}</span>`, "Layers, combined")
+    + row("Territories", seg("data-mvscope", MAPV.taScope, [["study", "This study's"], ["all", "All"]]));
+  if (geo) set += row("Suburb glyph", seg("data-mvglyph", MAPV.glyph, [["colour", "Colour"], ["radar", "Radar"], ["makeup", "Make-up"]]));
+  if (MAPV.glyph !== "makeup" || !geo) set += row("Colour stretch", `${seg("data-mvstretch", MAPV.stretch, [["rank", "Rank"], ["value", "Value"]])}${infoBtn("stretch:" + MAPV.stretch)}${infoBox("stretch:" + MAPV.stretch)}`);
+  if (years.length) set += row("Census year", `<select id="mv-year">${years.map((y) => `<option ${y === (MAPV.year || years[years.length - 1]) ? "selected" : ""}>${y}</option>`).join("")}</select>`);
+  if (geo) set += row("Symbols", `${Object.entries(SYM).map(([k, [l]]) => `<label style="display:block"><input type="checkbox" data-mvpres="${k}" ${MAPV.pres.has(k) ? "checked" : ""}> ${symIcon(k)} ${l}${srcRef(k === "pools" || k === "green" ? ["imagery", "linz_parcels"] : k === "radar" ? ["cen_hou020", "linz_titles", "linz_parcels"] : ["openmeteo"])} <span class="muted">${{ pools: "size ∝ pools", green: "size ∝ green area", rain: "fill ∝ rainfall", temp: "fill ∝ temperature", et0: "more wisps = more ET₀", radar: "wedges: spatial statistics" }[k]}</span></label>`).join("")}<div class="muted" style="font-size:11px">Symbols that would overlap merge into one; hover to enlarge, click for the summary.</div>`)
+    + row("Labels", `<label><input type="checkbox" id="mv-labels" ${MAPV.labels ? "checked" : ""}> Suburb names${srcRef("linz_suburbs")}</label>`);
+  let h = `<div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.04em;margin:0 0 3px">Display</div>
+    ${typeof levelRowsHTML === "function" && (!geo || MAPV.glyph === "colour") ? `<table class="small mv-disp"><tbody>${levelRowsHTML()}</tbody></table>` : ""}`;
+  const tail = `<table class="small mv-disp" style="margin-top:8px"><tbody>${set}</tbody></table>`;
+  if (geo && MAPV.glyph === "radar") {
     const axes = MAPV.axes.map(fillOf).filter((x) => x[3]);
-    h += `<p class="muted" style="margin:6px 0 2px">Each wedge is one spatial statistic, reaching from the suburb's centre toward its edge: the further, the higher the value among the suburbs shown. Climate, pools and green space are shown as their own symbols.</p>
+    h += `${hd("Radar wedges")}<p class="muted" style="margin:2px 0">Each wedge is one spatial statistic, reaching from the suburb's centre toward its edge: the further, the higher the value among the suburbs shown.</p>
       ${FILLS.filter((x) => SPATIAL.includes(x[0])).map((x) => { const i = axes.findIndex((a) => a[0] === x[0]), on = i >= 0;
         return `<label style="display:block"><input type="checkbox" data-mvaxis="${x[0]}" ${on ? "checked" : ""} ${!on && axes.length >= 6 ? "disabled" : ""}> ${on ? `<i style="display:inline-block;width:10px;height:10px;background:${AXIS_COL[i]};vertical-align:-1px"></i> ` : ""}${esc(x[1])}</label>`; }).join("")}
       ${axes.map((x, i) => spectrumHTML(scaleFor(x), [interp(["#ffffff", AXIS_COL[i]], 0.3), AXIS_COL[i]], x[1], x[4])).join("")}`;
-  } else {
+  } else if (geo && MAPV.glyph === "makeup") {
     h += `<p class="muted" style="margin:6px 0 2px">A square per suburb, sized by its median section and divided into what that section is made of.${srcRef(["linz_parcels", "linz_buildings", "imagery"])}</p>
       <div style="display:flex;flex-wrap:wrap;gap:2px 10px">${MAKEUP.map(([l, c]) => `<span><i style="display:inline-block;width:12px;height:10px;background:${c};vertical-align:-1px"></i> ${l}</span>`).join("")}</div>`;
   }
-  if (MAPV.layout === "carto") h += `${hd("Area scale")}${seg("data-mvtascale", MAPV.taScale, [["linear", "Linear"], ["log", "Logarithmic"]])}<div id="mv-note" class="muted" style="margin-top:6px">${esc(MAPV.note)}</div>`;
-  else h += `${hd(MAPV.layout === "tiles" ? "Tile size" : "Scale suburbs by (cartogram)")}${MAPV.layout === "tiles" ? infoBtn("size:tiles") + infoBox("size:tiles") : ""}
-    ${SIZES.map(([k, l, , src]) => `<label style="display:block"><input type="radio" name="mv-size" data-mvsize="${k}" ${k === MAPV.sizeBy ? "checked" : ""}> ${k === "none" ? (MAPV.layout === "tiles" ? "Equal tiles" : "Real area") : "Area ∝ " + l.toLowerCase()}${src ? srcRef(src) : ""}${infoBtn("size:" + k)}</label>${infoBox("size:" + k)}`).join("")}
-    ${hd("Symbols")}<p class="muted" style="margin:0 0 3px">Symbols that would overlap merge into one; hover to enlarge, click for the summary.</p>
-    ${Object.entries(SYM).map(([k, [l, c]]) => `<label style="display:block"><input type="checkbox" data-mvpres="${k}" ${MAPV.pres.has(k) ? "checked" : ""}> ${symIcon(k)} ${l}${srcRef(k === "pools" || k === "green" ? ["imagery", "linz_parcels"] : k === "radar" ? ["cen_hou020", "linz_titles", "linz_parcels"] : ["openmeteo"])} <span class="muted">${{ pools: "size ∝ pools", green: "size ∝ green area", rain: "fill ∝ rainfall", temp: "fill ∝ temperature", et0: "more wisps = more ET₀", radar: "wedges: spatial statistics" }[k]}</span></label>`).join("")}
-    <label style="display:block;margin-top:4px"><input type="checkbox" id="mv-labels" ${MAPV.labels ? "checked" : ""}> Suburb names${srcRef("linz_suburbs")}</label>
-    <div id="mv-note" class="muted" style="margin-top:6px">${esc(MAPV.note)}</div>`;
+  // the statistics: drag onto a level (click: area fill), grouped by the kinds of information added
+  h += `<div data-mvpalette style="margin-top:4px;padding:4px 0 6px;border-bottom:1px solid var(--line)">
+    <div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.04em">Statistics <span style="text-transform:none;letter-spacing:0">· drag onto a level (click: area fill); drag back here to remove</span></div>
+    <div class="row" role="group" aria-label="Kinds of information shown (add several)" style="gap:3px;flex-wrap:wrap;margin:4px 0">${allGroups.map((g) => `<button type="button" class="btn" data-mvcat="${g}" aria-pressed="${MAPV.cats.has(g)}" style="padding:1px 7px;font-size:12px;${MAPV.cats.has(g) ? "border-color:var(--accent);background:var(--accent-soft)" : ""}">${MAPV.cats.has(g) ? "✓ " : "+ "}${g}</button>`).join("")}</div>
+    ${groups.map((gname) => { const items = FILLS.filter((x) => FILL_GROUP(x) === gname && x[3]); if (!items.length) return "";
+      return `<div class="muted" style="font-size:11px;margin:5px 0 1px">${gname}</div>${items.map((x) => { const tags = typeof levelTags === "function" ? levelTags(x[0]) : "", on = x[0] === MAPV.fill;
+        return `<div role="button" tabindex="0" draggable="true" data-mvfill="${x[0]}" data-mvstat="${x[0]}" aria-pressed="${on}" title="Drag onto a level; click to colour the areas" style="display:flex;justify-content:space-between;gap:6px;border:1px solid ${tags ? "var(--line)" : "transparent"};border-radius:6px;padding:1px 6px;cursor:grab"><span>${esc(x[1])}${srcRef(x[4])}</span><span style="white-space:nowrap">${tags}</span></div>`; }).join("")}`; }).join("")}</div>
+    ${tail}<div id="mv-note" class="muted" style="margin-top:6px">${esc(MAPV.note)}</div>`;
   el.innerHTML = h;
 }
 // ---------------------------------------------------------------- summary symbols (aggregate with zoom)
