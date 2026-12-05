@@ -264,7 +264,7 @@ document.addEventListener("pointermove", (e) => { if (!PDRAG) return; const p = 
 document.addEventListener("pointerup", () => { const d = PDRAG; PDRAG = null; if (!d || !d.moved) return; window._dragMoved = true; setTimeout(() => { window._dragMoved = false; }, 0);
   const [kind, id] = d.g.dataset.mvdrag.split("|"), [dx, dy] = d.d;
   if (kind === "isl") { const P = posGet(); P.isl = P.isl || {}; P.isl[id] = [+d.g.dataset.x + dx, +d.g.dataset.y + dy]; store.set(posKey(), JSON.stringify(P)); }   // each island name on its own, where it was put
-  else { const P = posGet(), m = kind === "sq" ? P.sq : P.lab, o = m[id] || [0, 0]; m[id] = [o[0] + dx, o[1] + dy]; store.set(posKey(), JSON.stringify(P)); }
+  else { const P = posGet(); P.tg = P.tg || {}; const m = kind === "sq" ? P.sq : kind === "tg" ? P.tg : P.lab, o = m[id] || [0, 0]; m[id] = [o[0] + dx, o[1] + dy]; store.set(posKey(), JSON.stringify(P)); }
   restyle(); }, true);
 // the click that ends a drag doesn't select a suburb
 document.addEventListener("click", (e) => { if (window._dragMoved && e.target && e.target.closest && e.target.closest("#mv-map")) { e.stopPropagation(); e.preventDefault(); } }, true);
