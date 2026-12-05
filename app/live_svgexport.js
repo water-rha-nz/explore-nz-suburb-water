@@ -308,29 +308,50 @@ function srcInfo(url) { let u = String(url || "").trim(), archive = null; const 
   if ((title.match(/[a-z]{2,}/gi) || []).length < 3) title = ""; else title = title.charAt(0).toUpperCase() + title.slice(1);
   return { url: u, archive, bad, news: news ? news[1] : null, proposal, year: year || "n.d.", title }; }
 const orgOfTa = (code, fallback) => { const w = (D.water_rates || []).find((x) => x.TA_CODE === code && x.name); return officialName((w && w.name) || fallback || ""); };
-function bibOf(all, ctx) { const today = new Date().toISOString().slice(0, 10), year = today.slice(0, 4), out = [], skipped = [], keys = new Set();
+// the curated bibliography (app/citations.bib, corrected by the author; keys unchanged): parsed once into entries with their
+// "% CHECK" comments and section; matched by key (source list, rates_<provider>) or by address (meters, rates)
+const normUrl = (u) => String(u || "").trim().replace(/^https?:\/\/(www\.)?/i, "").replace(/\/+$/, "").toLowerCase();
+let CITES = null;
+function cites() { if (CITES) return CITES; CITES = { head: [], list: [], byKey: {}, byUrl: {} };
+  const txt = typeof CITATIONS_BIB === "string" ? CITATIONS_BIB : ""; let sec = "", check = [], i = 0, started = false;
+  const lines = txt.split("\n");
+  while (i < lines.length) { const l = lines[i];
+    if (/^@\w+\{/.test(l)) { started = true; const key = l.replace(/^@\w+\{/, "").replace(/,\s*$/, "").trim(); const body = [l]; let depth = (l.match(/\{/g) || []).length - (l.match(/\}/g) || []).length; i++;
+      while (i < lines.length && depth > 0) { body.push(lines[i]); depth += (lines[i].match(/\{/g) || []).length - (lines[i].match(/\}/g) || []).length; i++; }
+      const text = body.join("\n"), urls = [...text.matchAll(/\\url\{([^}]+)\}/g)].map((m) => m[1]);
+      const e = { key, text, check: check.slice(), sec, urls }; CITES.list.push(e); CITES.byKey[key] = e; for (const u of urls) { const nu = normUrl(u); if (!CITES.byUrl[nu]) CITES.byUrl[nu] = e; } check = []; continue; }
+    const m = l.match(/^%\s*---\s*(.+?)\s*---/); if (m) sec = m[1];
+    else if (/^%\s*CHECK/.test(l)) check.push(l);
+    else if (!started && /^%/.test(l) && l.trim() !== "%") CITES.head.push(l);
+    i++; }
+  return CITES; }
+// fallback keys for sources not in the curated file (the original scheme, so later curation keeps them)
+const oldKey = (t) => String(t).toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 40);
+function bibOf(all, ctx) { const C = cites(), today = new Date().toISOString().slice(0, 10), year = today.slice(0, 4), picked = new Set(), gen = [], skipped = [], keys = new Set(C.list.map((e) => e.key));
+  const pick = (e) => { if (e) picked.add(e); return !!e; };
   const uniq = (k) => { let x = k, i = 2; while (keys.has(x)) x = k + (i++); keys.add(x); return x; };
   const srcKeys = all ? Object.keys(SRC) : [...new Set(["linz_suburbs"].concat((ctx.stats || []).flatMap((f) => [].concat(f[4] || []))))].filter((k) => SRC[k]);
-  for (const k of srcKeys) out.push(bibEntry(uniq(k), { author: SRC_AUTH(k), title: `{${bibEsc(SRC[k][0])}}`, year: SRC_YEAR(k, year), howpublished: `\\url{${SRC[k][1]}}`, note: SRC_NOTE(k, today) }));
-  if (srcKeys.includes("openmeteo")) out.push(bibEntry(uniq("hersbach2020"), { author: "Hersbach, Hans and Bell, Bill and Berrisford, Paul and others", title: "{The ERA5 global reanalysis}", journal: "Quarterly Journal of the Royal Meteorological Society", year: "2020", volume: "146", number: "730", pages: "1999--2049", doi: "10.1002/qj.3803" }).replace("@misc", "@article"));
+  for (const k of srcKeys) if (!pick(C.byKey[k])) gen.push(bibEntry(uniq(k), { author: SRC_AUTH(k), title: `{${bibEsc(SRC[k][0])}}`, year: SRC_YEAR(k, year), howpublished: `\\url{${SRC[k][1]}}`, note: SRC_NOTE(k, today) }));
+  if (srcKeys.includes("openmeteo") && !C.byKey.hersbach2020) gen.push("% CHECK hersbach2020: added for the ERA5 data behind Open-Meteo; check against Open-Meteo's citation guidance.\n" + bibEntry(uniq("hersbach2020"), { author: "Hersbach, Hans and Bell, Bill and Berrisford, Paul and others", title: "{The ERA5 global reanalysis}", journal: "Quarterly Journal of the Royal Meteorological Society", year: "2020", volume: "146", number: "730", pages: "1999--2049", doi: "10.1002/qj.3803" }).replace("@misc", "@article"));
   const usesRates = all || (ctx.stats || []).some((f) => [].concat(f[4] || []).includes("rates")), usesMeters = all || (ctx.stats || []).some((f) => [].concat(f[4] || []).includes("meters"));
-  const seenUrl = new Set();
-  if (usesRates) for (const w of (D.water_rates || [])) { if (!w.source || (!all && !(ctx.tas || []).includes(w.TA_CODE))) continue; const I = srcInfo(w.source), org = officialName(w.name || w.PROVIDER);
-    if (seenUrl.has(I.url)) continue; seenUrl.add(I.url);
-    if (I.bad) { skipped.push(`${org}, water charges: ${I.url} is ${I.bad}`); continue; }
-    out.push(bibEntry(uniq("rates_" + asciiKey(w.PROVIDER || org).slice(0, 12)), { author: I.news || `{${bibEsc(org)}}`, title: `{${bibEsc(I.title || (I.news ? "News report on " + org + " water charges" : "Water charges, " + org))}}`, year: I.year, howpublished: `\\url{${I.url}}`,
+  if (usesRates) for (const w of (D.water_rates || [])) { if (!w.source || (!all && !(ctx.tas || []).includes(w.TA_CODE))) continue;
+    const key = "rates_" + String(w.PROVIDER || "").toLowerCase(); if (pick(C.byKey[key]) || pick(C.byUrl[normUrl(w.source)]) || keys.has(key) && gen.some((g) => g.includes("{" + key + ","))) continue;
+    const I = srcInfo(w.source), org = officialName(w.name || w.PROVIDER); if (I.bad) { skipped.push(`${org}, water charges: ${I.url} is ${I.bad}`); continue; }
+    gen.push(bibEntry(uniq(key), { author: I.news || `{${bibEsc(org)}}`, title: `{${bibEsc(I.title || (I.news ? "News report on " + org + " water charges" : "Water charges, " + org))}}`, year: I.year, howpublished: `\\url{${I.url}}`,
       note: [I.news ? `About ${bibEsc(org)}` : "", I.proposal ? "Proposed or reported charges, not an adopted rates resolution" : "", I.archive ? `Archived copy: \\url{${I.archive}}` : "", `Accessed ${w.DATE_EST || today}`].filter(Boolean).join(". ") })); }
-  if (usesMeters) { const byUrl = new Map();
+  if (usesMeters) { const done = new Set();
     for (const r of (MD.rows || [])) { if (!all && !(ctx.tas || []).includes(r.ta_code)) continue;
-      for (const x of Object.values(r.sources || {})) { if (!x || !x.url || x.grade === "manual") continue; const I = srcInfo(x.url); if (!byUrl.has(I.url)) byUrl.set(I.url, { I, r, rows: new Set() }); byUrl.get(I.url).rows.add(r.scheme || r.provider); } }
-    const per = {};
-    for (const { I, r, rows } of byUrl.values()) { const org = orgOfTa(r.ta_code, r.provider);
-      if (I.bad) { skipped.push(`${org}, smart meters: ${I.url} is ${I.bad}`); continue; }
-      const base = "meters_" + asciiKey(String(r.provider || org).split(/[\s,(]/)[0]).slice(0, 12); per[base] = (per[base] || 0) + 1;
-      out.push(bibEntry(uniq(base), { author: I.news || `{${bibEsc(org || r.provider)}}`, title: `{${bibEsc(I.title || `${org} smart water metering: ${[...rows].join(", ")}`)}}`, year: I.year, howpublished: `\\url{${I.url}}`,
-        note: [I.news ? `About ${bibEsc(org)}` : "", I.proposal ? "Proposal, agenda or news item" : "", I.archive ? `Archived copy: \\url{${I.archive}}` : "", `Accessed ${today}`].filter(Boolean).join(". ") })); } }
-  const head = skipped.length ? skipped.map((x) => "% Not included: " + x).join("\n") + "\n\n" : "";
-  return head + out.join("\n\n") + "\n"; }
+      for (const x of Object.values(r.sources || {})) { if (!x || !x.url || x.grade === "manual") continue; const I = srcInfo(x.url), nu = normUrl(x.url);
+        if (pick(C.byUrl[nu]) || pick(C.byUrl[normUrl(I.url)]) || done.has(nu)) continue; done.add(nu);
+        const org = orgOfTa(r.ta_code, r.provider); if (I.bad) { skipped.push(`${org}, smart meters: ${I.url} is ${I.bad}`); continue; }
+        gen.push(bibEntry(uniq("meters_" + oldKey(r.provider) + "_" + oldKey(x.url.replace(/^https?:\/\/(www\.)?/, "")).slice(0, 16)), { author: I.news || `{${bibEsc(org || r.provider)}}`, title: `{${bibEsc(I.title || `${org} smart water metering: ${r.scheme || r.provider}`)}}`, year: I.year, howpublished: `\\url{${I.url}}`,
+          note: [I.news ? `About ${bibEsc(org)}` : "", I.proposal ? "Proposal, agenda or news item" : "", I.archive ? `Archived copy: \\url{${I.archive}}` : "", `Accessed ${today}`].filter(Boolean).join(". ") })); } } }
+  // curated entries in the file's order and sections (all of them for "all sources"), then entries not yet curated
+  const use = all ? C.list : C.list.filter((e) => picked.has(e)); let out = (C.head.length ? C.head.join("\n") + "\n" : ""), sec = null;
+  if (!all) out += `% Sources of the data shown, ${today}.\n`;
+  for (const e of use) { if (e.sec !== sec) { sec = e.sec; out += `\n% --- ${sec} ---\n`; } out += (e.check.length ? e.check.join("\n") + "\n" : "") + e.text + "\n\n"; }
+  if (gen.length || skipped.length) out += `\n% --- Not yet in the curated bibliography (generated: check before use) ---\n` + skipped.map((x) => "% Not included: " + x).join("\n") + (skipped.length ? "\n" : "") + gen.join("\n\n") + "\n";
+  return out.replace(/\n{3,}/g, "\n\n"); }
 async function copyText(txt, what) { let ok = false; try { await navigator.clipboard.writeText(txt); ok = true; } catch (_) { ok = false; } toastMsg(ok ? what : "Copy failed: the browser blocked clipboard access"); return txt; }
 // one Export menu per map: image exports (data map), the data as a LaTeX table, and BibTeX of the sources
 function exportMenu(where) { const it = (inner) => `<div style="padding:2px 0">${inner}</div>`, hd = (t) => `<div class="muted small" style="margin:6px 0 2px">${t}</div>`;
