@@ -5882,6 +5882,87 @@ rvLoad = async function (k) {
 // pool chips: at most 3,000 kept (oldest dropped first; those of the selected suburbs' pools are cut again when needed)
 setInterval(() => { const ks = Object.keys(MAPV.pchips); if (ks.length > 3000) for (const x of ks.slice(0, ks.length - 3000)) delete MAPV.pchips[x]; }, 30000);
 
+// ---------------------------------------------------------------- Explore → Smart meters (docs/SPEC.md section 63)
+// Smart water meter deployments per provider, scheme and phase: only values a council or tender document states (grade A) were
+// loaded; each value links to its source (hover for the quote). Admins edit any field by clicking it (the edit is recorded).
+"use strict";
+const MD = { rows: null, err: "", busy: false };
+const MD_COLS = [["provider", "Provider", "t"], ["scheme", "Scheme", "t"], ["phase", "Phase", "t"], ["segment", "Segment", "t"], ["year_start", "From", "n"], ["year_end", "To", "n"],
+  ["connections_total", "Connections", "n"], ["meters_installed", "Meters installed", "n"], ["meters_planned", "Meters planned", "n"], ["coverage_pct", "Coverage %", "d"],
+  ["read_method", "Read method", "t"], ["network", "Network", "t"], ["operator", "Operator", "t"], ["meter_type", "Meter type", "t"], ["meter_vendor_model", "Vendor / model", "t"],
+  ["integrator_installer", "Installer", "t"], ["platform", "Platform", "t"], ["read_interval_min", "Read interval (min)", "n"], ["transmit_interval_h", "Transmit interval (h)", "n"],
+  ["capex_total_nzd", "Capex NZD", "n"], ["capex_per_meter_nzd", "Capex / meter NZD", "d"], ["opex_per_meter_yr_nzd", "Opex / meter / yr NZD", "n"], ["charging", "Charging", "t"], ["purpose", "Purpose", "t"]];
+async function mdLoad() {
+  if (MD.busy) return; MD.busy = true;
+  try { MD.rows = await q(sb.from("meter_deployments_v").select("*").order("provider").order("id")); MD.err = ""; } catch (e) { MD.err = e.message; MD.rows = []; }
+  MD.busy = false; if (DT.cache["meters"]) delete DT.cache["meters"]; const el = $("#ex-meters-body"); if (el) el.innerHTML = mdBodyHTML();
+}
+function mdCell(r, k, kind) {
+  const v = r[k], s = (r.sources || {})[k], derived = kind === "d";
+  const txt = v == null || v === "" ? "" : kind === "t" || /^year_/.test(k) ? esc(v) : fmt(+v, kind === "d" && k === "coverage_pct" ? 1 : 0);
+  const mark = s ? (s.grade === "manual" ? ` <span title="Edited by an admin ${esc(String(s.at || "").slice(0, 10))}">✎</span>`
+    : s.url ? ` <a href="${esc(s.url)}" target="_blank" rel="noopener" title="${esc(s.note || "Source")}" style="text-decoration:none;color:#1baf7a">●</a>` : ` <span title="${esc(s.note || "")}" style="color:#1baf7a">●</span>`) : "";
+  const edit = can("admin") && !derived ? ` data-mdedit="${r.id}|${k}" style="cursor:text" title="Click to edit"` : "";
+  return `<span${edit}>${txt || (can("admin") && !derived ? '<span class="muted">–</span>' : "")}</span>${mark}`;
+}
+function mdBodyHTML() {
+  if (MD.rows == null) { mdLoad(); return `<p class="small muted">Loading meter deployments…</p>`; }
+  if (MD.err) return `<p class="small">Meter deployments unavailable: ${esc(MD.err)}</p>`;
+  return dtHTML("meters", () => ({ cols: MD_COLS.map(([k, l, kind]) => ({ id: k, label: l, num: kind !== "t", naming: k === "provider" || k === "scheme" || k === "phase",
+      get: (r) => kind === "t" ? (r[k] || "") : (r[k] == null ? null : +r[k]), html: (r) => mdCell(r, k, kind) })),
+    rows: MD.rows, opts: { rowId: (r) => r.id, copy: true, maxHeight: 520 } }));
+}
+document.addEventListener("click", async (e) => { const c = e.target && e.target.closest && e.target.closest("[data-mdedit]"); if (!c || !can("admin")) return;
+  const [id, k] = c.dataset.mdedit.split("|"), r = (MD.rows || []).find((x) => String(x.id) === id); if (!r) return;
+  const label = (MD_COLS.find((x) => x[0] === k) || [k, k])[1], v = prompt(`${label} for ${r.provider} · ${r.scheme || ""} · ${r.phase || ""} (empty clears it)`, r[k] == null ? "" : String(r[k]));
+  if (v === null) return;
+  try { const nr = await q(sb.rpc("edit_meter_deployment", { p_id: +id, p_field: k, p_value: v })); Object.assign(r, nr); toastMsg("Saved"); delete DT.cache["meters"]; const el = $("#ex-meters-body"); if (el) el.innerHTML = mdBodyHTML(); }
+  catch (err) { toastMsg("Not saved: " + err.message); } });
+function metersHTML() {
+  return `<h2 id="ex-meters">Smart meters</h2><p class="small muted">Smart water meter deployments by provider, scheme and phase. Only values a council or tender document states are shown
+    (<span style="color:#1baf7a">●</span> links to the source; hover for the quote); vendor, press, inferred and unverified values were left out.${can("admin") ? " As an admin, click a value to edit it (✎ marks edited values)." : ""}</p>
+    <div id="ex-meters-body">${mdBodyHTML()}</div>`;
+}
+{ const f = V.explore; if (f) V.explore = (...a) => { const h = f(...a), i = h.indexOf('<h2 id="ex-sources">'); return i < 0 ? h : h.slice(0, i) + metersHTML() + h.slice(i); }; }
+{ const f = exploreNavHTML; exploreNavHTML = function () { return f().replace('<a href="#ex-sources">', '<a href="#ex-meters">Smart meters</a><a href="#ex-sources">'); }; }
+
+// ---------------------------------------------------------------- data map: anonymous territory tiles (docs/SPEC.md section 64)
+// A third layout beside Geographic and Equal-area tiles: one equal tile per territory of the study, coloured by the statistic shown
+// (the mean over its suburbs, weighted by residential sections). Nothing identifies a territory: no basemap, outlines, names,
+// suburb counts, pools, labels or selection; tiles are arranged by value (not by place) and named by rank (T1 = highest).
+"use strict";
+function taTiles() {
+  const f = fillOf(MAPV.fill), by = new Map();
+  for (const { s, g } of allSubs()) { if (!resident(s)) continue; const key = s.ta || g.ta || g.label; const v = f[3] ? f[3](s) : null;
+    const w = Math.max(1, +s.sections || 1), e = by.get(key) || { sw: 0, vw: 0 }; if (finite(v)) { e.sw += w; e.vw += v * w; } by.set(key, e); }
+  const vals = [...by.values()].map((e) => (e.sw ? e.vw / e.sw : null));
+  vals.sort((a, b) => (b == null) - (a == null) || (b ?? 0) - (a ?? 0));
+  const n = vals.length, cols = Math.max(1, Math.ceil(Math.sqrt(n * 1.6))), L = 1000;
+  return { L, cols, rows: Math.ceil(n / cols), tiles: vals.map((v, i) => ({ v, rank: i + 1, x: (i % cols) * L, y: Math.floor(i / cols) * L })), f };
+}
+const taBox = (T) => { const pad = T.L * 0.4; return [-pad, -pad, T.cols * T.L + pad, T.rows * T.L + pad].map((v, i) => i < 2 ? v : v); };
+{ const f = drawDataMap; drawDataMap = async function () {
+    if (MAPV.layout !== "territory") return f();
+    const host = $("#mv-map"); if (!host) return; const T = taTiles(), b = taBox(T), box = [b[0], b[1], b[2] - b[0], b[3] - b[1]];
+    host.innerHTML = zoomMap("ovw", [], box).replace("</svg>", '<g id="mv-glyph"></g><g id="mv-pres"></g><g id="mv-lab" style="pointer-events:none"></g></svg>');
+    const svg = host.querySelector("svg"); if (svg) { BATCH.view = null; setView(svg, box); }
+    const i = $("#mv-info"); if (i) i.innerHTML = ""; legendHTML(); }; }
+{ const f = dynLayers; dynLayers = function (svg, box) {
+    if (MAPV.layout !== "territory") return f(svg, box);
+    const gG = svg.querySelector("#mv-glyph"); if (!gG) return; const T = taTiles(), cl = T.f[3] ? scaleFor(T.f) : null, s = T.L * 0.92;
+    gG.innerHTML = T.tiles.map((t) => { const c = colourOf(t.v, cl) || "var(--land)", tip = `T${t.rank}: ${finite(t.v) ? fmt(t.v, T.f[2]) : "no data"} (${T.f[1]})`;
+      return `<g><rect x="${t.x}" y="${t.y}" width="${s}" height="${s}" rx="${s * 0.06}" fill="${c}" stroke="#fff" stroke-width="1.5" vector-effect="non-scaling-stroke"><title>${esc(tip)}</title></rect>`
+        + `<text x="${t.x + s / 2}" y="${t.y + s / 2}" text-anchor="middle" dominant-baseline="middle" fill="var(--ink)" style="pointer-events:none;font-size:${s * 0.22}px;font-weight:600">T${t.rank}</text>`
+        + `<text x="${t.x + s / 2}" y="${t.y + s * 0.78}" text-anchor="middle" fill="var(--ink)" style="pointer-events:none;font-size:${s * 0.13}px">${finite(t.v) ? esc(fmt(t.v, T.f[2])) : "–"}</text></g>`; }).join("");
+    for (const id of ["mv-pres", "mv-lab", "mv-selx"]) { const g = svg.querySelector("#" + id); if (g) g.innerHTML = ""; }
+    MAPV.note = `${T.tiles.length} territories, anonymous: ordered by value, named by rank (T1 = highest); no places or names are shown.`; }; }
+{ const f = legendHTML; legendHTML = function () { f(); const b = document.querySelector('#mv-legend [data-mvlayout="tiles"]'); if (!b || b.parentNode.querySelector('[data-mvlayout="territory"]')) return;
+    const n = b.cloneNode(true); n.dataset.mvlayout = "territory"; n.textContent = "Territory tiles (anonymous)"; n.setAttribute("aria-pressed", String(MAPV.layout === "territory"));
+    n.title = "One tile per territory, coloured by the statistic; nothing identifies the territory"; b.after(n);
+    if (MAPV.layout === "territory") { b.setAttribute("aria-pressed", "false"); const g = b.parentNode.querySelector('[data-mvlayout="geo"]'); if (g) g.setAttribute("aria-pressed", "false"); } }; }
+// no suburb or region selection from the anonymous view; the Region detail button stays hidden there
+document.addEventListener("click", (e) => { if (MAPV.layout === "territory" && e.target && e.target.closest && e.target.closest("#mv-map [data-mvsub]")) { e.stopPropagation(); e.preventDefault(); } }, true);
+
 </script>
 </body>
 </html>

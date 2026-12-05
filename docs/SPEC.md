@@ -1065,3 +1065,17 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
 - **Which one is kept:** the one validated by people, then one with a review verdict, then one from the section's best capture (most imaged area), then the larger, then the older.
 - **Where duplicates are left out:** every pool count, area, list and map; published pool areas and household pool counts; and the region map. The item pane shows `dup_of`.
 - **When it runs:** marking runs at each learned-check step. `nzsw.cli pools-dedupe` (dispatch `diagnose=dedupe`) prints anonymous counts per region; `--apply` (`diagnose=dedupe-apply`) marks the duplicates and republishes every published region.
+
+## 63. Smart water meter deployments
+
+- **Table:** `meter_deployments` has one row per provider, scheme and phase, loaded from `nz_meter_deployments.xlsx` (search of 3 Dec 2026). Migration 0086 loaded 26 rows with 102 values.
+- **Only verified values were loaded:** grade A (green), meaning a council or tender document states it. Vendor or press claims (B), values inferred from another fact (I), unverified leads (C) and blank cells were left out, and rows with no grade A value were skipped.
+- **Sources:** `sources` keeps each value's link and quote. Local-copy links were not loaded.
+- **Derived columns:** coverage % and capex per meter are computed in the view `meter_deployments_v`, not stored.
+- **Access:** viewers can read the table. Admins edit any field with `edit_meter_deployment(id, field, value)`, which records the edit in `sources` with grade `manual`, who made it and when.
+- **Explore → Smart meters** (between Summary tables and Sources) is a sortable, filterable, copyable table. A green dot links each value to its source, and ✎ marks admin edits. Admins click a value to edit it.
+
+## 64. Data map: anonymous territory tiles
+
+- **Layout:** *Territory tiles (anonymous)* sits beside *Geographic* and *Equal-area tiles*. It draws one equal tile per territory of the study, coloured by the statistic shown: the mean over the territory's residential suburbs, weighted by residential sections.
+- **Nothing identifies a territory.** There is no basemap and no outlines, names or suburb counts. Pools, labels, suburb selection and Region detail are off. Tiles are arranged by value, not by place, and named by rank (T1 = highest). Tooltips give only the rank, the value and the statistic.
