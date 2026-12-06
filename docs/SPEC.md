@@ -1406,3 +1406,9 @@ See [EXPORT_FORMAT.md](EXPORT_FORMAT.md). In summary:
 - **Suburb id:** `SUBURB_LINZ_ID` is added to the suburb, urban/rural, demographics and panel files.
 - **Manifest:** `manifest.json` in the CSV zip gives the schema version (2.0), each file's separator, columns and rows, the vocabularies and the conventions.
 - **Sample:** a sample export from the demo data is in `docs/examples/sample_export/` (replacing `simulated_export`).
+
+## 94. More provider codes
+
+Configure → 2.2 → *Provider codes in your files*:
+- ***Add a code:*** a code that isn't in your files, and the saved provider it stands for. It becomes a match (*saved match*) and can be changed or reset like a file's code.
+- ***Territories without a code in your files:*** each selected territory whose files give no code gets a field for the study's code (PRVDR) for that territory. It's kept with the study (`prvdr_acronyms`) and used by every export with `PRVDR_SOURCE` = `study`; *clear* removes it. Codes from your files take precedence and are reported as `provider file`.
