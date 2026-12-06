@@ -1504,6 +1504,7 @@ Configure → 2.2 → *Provider codes in your files*:
   - Header text horizontal, rotated 45°, or vertical.
   - Wrap or cut long cell text.
   - Under narrow bars, the scale shows only its maximum.
+- **Notes below the table:** *Source note* (the Hammond 2026 citation and date) and *Explanatory notes* (how values are made, and the bar scale note) can each be turned off, in the downloaded table and in the map + table export.
 
 ## 104. Vertical codes-only chevrons
 
