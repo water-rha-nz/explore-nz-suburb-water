@@ -1447,6 +1447,7 @@ Configure → 2.2 → *Provider codes in your files*:
 - **Service area:** the provider's whole service area (every territory with its code) is drawn, with a note that a provider can serve several councils.
 - **Credit:** "Stats NZ, Territorial Authority 2023 (generalised), CC BY 4.0" (or "Regional Council 2025 (clipped)" as the fallback), and suburbs, parcels and fixtures marked illustrative.
 - **Code table:** gains a Matrix column with the segmentation matrix's codes (S0, SR, S1, S2, S3, SE).
+- **S0 on the spatial map:** a solid S0 frame encloses the whole of New Zealand (both islands): all providers in the database. Inside it, the dashed S1 frame marks the island.
 
 **Temporal:**
 - **Panel (a):** the recurring categories are crossed factors: season × day group × time of day within the record, with only weekday nested in day group (Xenochristou et al. 2020). Notes give the season definition (meteorological, Southern Hemisphere) and say a slot can't be shorter than the logging interval.
