@@ -657,23 +657,12 @@ function refinedFiles() {
   for (const c of done) for (const m of D2[c].matched) { const old = (BATCH.files.ref || []).find((x) => norm(x.M_SUBURB) === norm(m.linz.name)) || {};
     ref.push({ ...old, M_SUBURB: m.linz.name, TYPE: old.TYPE || m.linz.type || "", M_TERRITORY: old.M_TERRITORY || taOf(c).name }); }
   const ensure = (h, extra) => extra.reduce((a, x) => a.some((y) => y.toUpperCase() === x) ? a : [...a, x], h);
-  // PROVIDER (the row's PRVDR) and SERVICE AREA POP: the population living in households in the provider's service area, from
-  // the latest census (Stats NZ territory figures: households × mean household size), summed over the territories whose PRVDR
-  // it is (rows' territories, and the selected territories assigned to it); the same value on each of the provider's rows
-  const pv = (r) => resolveCode(r.PRVDR || r.PROVIDER || "") || r.PRVDR || r.PROVIDER || "", tasOf = {};
-  for (const r of prov) { const k = pv(r); if (!k) continue; (tasOf[k] = tasOf[k] || new Set()); for (const c of provRowTAs(r)) tasOf[k].add(c); }
-  for (const c of sel) { const k = acronymFor(c); if (k) (tasOf[k] = tasOf[k] || new Set()).add(c); }
-  const taPop = (c) => { const rs = (typeof TAC === "object" && TAC.rows || []).filter((x) => x.ta_code === c && x.households != null && x.hh_size_mean != null); if (!rs.length) return null;
-    const r = rs.reduce((a, b) => (+b.year > +a.year ? b : a)); return +r.households * +r.hh_size_mean; };
-  const popOf = {}; for (const [k, set] of Object.entries(tasOf)) { const v = [...set].map(taPop); popOf[k] = v.some((x) => x == null) || !v.length ? "" : String(Math.round(v.reduce((a, b) => a + b, 0))); }
-  prov.forEach((r, i) => { const k = pv(r); prov[i] = { ...r, PROVIDER: r.PROVIDER || r.PRVDR || "", "SERVICE AREA POP": k ? popOf[k] ?? "" : "" }; });   // copies: the loaded file stays as it was
   const out = {
-    provider: { rows: write(ensure(ensure(ph, (prov.some((r) => r.M_TERRITORY) && !ph.some((h) => h.toUpperCase() === "M_TERRITORY")) ? ["M_TERRITORY"] : []), ["PROVIDER", "SERVICE AREA POP"]), prov), n: prov.length },
+    provider: { rows: write(ensure(ph, (prov.some((r) => r.M_TERRITORY) && !ph.some((h) => h.toUpperCase() === "M_TERRITORY")) ? ["M_TERRITORY"] : []), prov), n: prov.length },
     map: { rows: write(mh, map), n: map.length }, ref: { rows: write(rh, ref), n: ref.length } };
   return { out, done, skip };
 }
-async function downloadRefined(k) {
-  if (typeof tacLoad === "function") try { await tacLoad(); } catch (_) {}   // census per territory, for SERVICE AREA POP
+function downloadRefined(k) {
   const { out } = refinedFiles(), names = { provider: "nz_suburb_provider.csv", map: "nz_suburb_map.csv", ref: "nz_suburb_ref.csv" };
   const ks = k === "all" ? ["provider", "map", "ref"] : [k], made = {};
   ks.forEach((x, i) => { const n = versionName(BATCH.fileNames[x], names[x]); made[x] = n; setTimeout(() => download(n, csv(out[x].rows, (BATCH.files[x] && BATCH.files[x].sep) || ",")), i * 400); });
