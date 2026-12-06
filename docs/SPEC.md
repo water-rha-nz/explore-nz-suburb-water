@@ -1503,3 +1503,11 @@ Configure → 2.2 → *Provider codes in your files*:
   - Header text horizontal, rotated 45°, or vertical.
   - Wrap or cut long cell text.
   - Under narrow bars, the scale shows only its maximum.
+
+## 104. Vertical codes-only chevrons
+
+Beside each codes-only chevron (About, spatial and temporal), a **vertical** form stacks the codes downwards with the least height. Each chevron is only as tall as its code plus a small notch.
+- **Width:** set by the font size alone (the widest code plus a small margin). The font size (default 11 px) is set in the About page and saved in the browser.
+- **Appearance:** no background, no words.
+- **Crossings:** shown as a small × on the junction's point.
+- **Actions:** Copy and SVG download, as for the horizontal form.

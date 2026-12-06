@@ -61,6 +61,10 @@ with sync_playwright() as p:
             for pid in ("about-spatial-a", "about-spatial-b", "about-temporal-a", "about-temporal-b", "about-spatial-c", "about-temporal-c"): open(os.path.join(OUT, pid + ".svg"), "w").write(pg.evaluate(f"diagramSVG('{pid}')"))
             for pid, comp in (("about-spatial-b", "household"), ("about-temporal-b", "calendar")): open(os.path.join(OUT, f"{pid}-{comp}.svg"), "w").write(pg.evaluate(f"diagramSVG('{pid}', '{comp}')"))
             for cid in ("about-spatial-c", "about-temporal-c"): open(os.path.join(OUT, cid + "-codes.svg"), "w").write(pg.evaluate(f"CODE_CHEVRONS['{cid}']()"))
+            for cid in ("about-spatial-c", "about-temporal-c"):
+                open(os.path.join(OUT, cid + "-codes-v.svg"), "w").write(pg.evaluate(f"CODE_CHEVRONS_V['{cid}']()"))
+                open(os.path.join(OUT, cid + "-codes-v24.svg"), "w").write(pg.evaluate(f"(() => {{ const k = CHEV_FS.v; CHEV_FS.v = 24; const s = CODE_CHEVRONS_V['{cid}'](); CHEV_FS.v = k; return s; }})()"))
+            errors.append("codes-only vertical: " + str(pg.evaluate("Object.keys(CODE_CHEVRONS_V).map(k => { const s = CODE_CHEVRONS_V[k](); return k + ' ' + s.length + ' bytes, ' + s.match(/width=\"([\\d.]+)\"/)[1] + 'x' + s.match(/height=\"([\\d.]+)\"/)[1] + ' px, background ' + /<rect/.test(s); }).join('; ') + ', previews ' + document.querySelectorAll('[data-codeprevv] svg').length")))
             errors.append("codes-only: " + str(pg.evaluate("Object.keys(CODE_CHEVRONS).map(k => { const s = CODE_CHEVRONS[k](); return k + ' ' + s.length + ' bytes, ' + s.match(/width=\"(\\d+)\"/)[1] + ' px wide, background ' + /<rect/.test(s) + ', words ' + /Season|Island|Record/.test(s); }).join('; ')")))
             errors.append("about components: " + str(pg.evaluate("document.querySelectorAll('[data-svgcopy*=\"|\"]').length")))
             # text outside its figure, or text inside a box that overruns it (the nested boxes)

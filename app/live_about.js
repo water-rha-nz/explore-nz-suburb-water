@@ -68,6 +68,18 @@ function codeChevrons(items) { const cw = 46, ch = 26, tip = 8, ov = 6, n = item
     if (op) h += `<circle cx="${xe + 1}" cy="${1 + ch / 2}" r="6" fill="#fff" stroke="#1a1a1a"/><text x="${xe + 1}" y="${1 + ch / 2 + 4}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1a1a1a">${op}</text>`;
     x += cw - ov; });
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="${FONT}">${h}</svg>`; }
+// vertical codes-only chevrons: stacked downwards with the least height; the width is set by the font size alone (the code's width plus a small margin)
+const CHEV_FS = { v: +(typeof store === "object" && store.get && store.get("chev-fs")) || 11 };
+function codeChevronsV(items, fs) { fs = +fs || CHEV_FS.v; const r = (v) => Math.round(v * 10) / 10, cap = fs * 0.72, tw = fs * 0.62 * Math.max(...items.map(([c]) => c.length)), cw = r(tw + fs * 0.7), tip = r(fs * 0.4), pad = r(fs * 0.22), ch = r(cap + tip + 2 * pad), sw = r(Math.max(0.5, fs / 13));
+  const n = items.length, cx = r(cw / 2 + sw), W = r(cw + 2 * sw), H = r(n * ch + tip + 2 * sw); let h = "", y = sw;
+  items.forEach(([code, c, op], i) => { const x0 = sw, x1 = sw + cw, d = `M${x0} ${r(y)}${i ? `L${cx} ${r(y + tip)}` : ""}L${x1} ${r(y)}V${r(y + ch)}L${cx} ${r(y + ch + tip)}L${x0} ${r(y + ch)}Z`;
+    h += `<path d="${d}" fill="${c[0]}" stroke="${c[1]}" stroke-width="${sw}"/><text x="${cx}" y="${r(y + (i ? tip : 0) + pad + cap + (i ? 0 : tip / 2))}" text-anchor="middle" font-size="${fs}" font-weight="700" fill="${onCol(c[0])}">${code}</text>`;
+    y += ch; });
+  // crossing operators (×) sit on the junction's point, between the two codes and inside the width
+  y = sw; items.forEach(([, , op]) => { y += ch; if (op) { const rr = r(fs * 0.33), ox = cx, oy = r(y + tip * 0.5); h += `<circle cx="${ox}" cy="${oy}" r="${rr}" fill="#fff" stroke="#1a1a1a" stroke-width="${r(sw * 0.8)}"/><text x="${ox}" y="${r(oy + fs * 0.26)}" text-anchor="middle" font-size="${r(fs * 0.7)}" font-weight="700" fill="#1a1a1a">${op}</text>`; } });
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="${FONT}">${h}</svg>`; }
+const CODE_CHEVRONS_V = { "about-spatial-c": () => codeChevronsV([["S0", SP.s0], ["S1", SP.s1], ["S2", SP.s2], ["S3", SP.s3], ["S4", SP.s4], ["S5", SP.s5]]),
+  "about-temporal-c": () => codeChevronsV([["T0", TP.t0], ["T1", TP.t1, "×"], ["T2", TP.t2], ["T3", TP.t3, "×"], ["T4", TP.t4]]) };
 const CODE_CHEVRONS = { "about-spatial-c": () => codeChevrons([["S0", SP.s0], ["S1", SP.s1], ["S2", SP.s2], ["S3", SP.s3], ["S4", SP.s4], ["S5", SP.s5]]),
   "about-temporal-c": () => codeChevrons([["T0", TP.t0], ["T1", TP.t1, "×"], ["T2", TP.t2], ["T3", TP.t3, "×"], ["T4", TP.t4]]) };
 // ---- spatial (b): New Zealand's territories, one zoomed to a suburb, a household and its end uses
@@ -230,12 +242,16 @@ document.addEventListener("click", async (e) => { const t = e.target; if (!t || 
 const ABOUT_PARTS = { "about-spatial-b": [["map", "New Zealand", [0, 0, 262, 540]], ["provider", "Service area", [262, 24, 252, 300]], ["suburb", "Suburb", [520, 24, 240, 252]], ["household", "Household", [520, 276, 240, 240]]],
   "about-temporal-b": [["calendar", "Calendar periods", [0, 0, 760, 200]], ["flow", "Recurring categories", [0, 186, 760, 414]]] };
 const compBtns = (id, name) => (ABOUT_PARTS[id] || []).length ? `<div class="row small" style="gap:4px;flex-wrap:wrap;margin-top:4px"><span class="muted">Components:</span>${ABOUT_PARTS[id].map(([k, l]) => `<span class="tag">${esc(l)} <button class="btn" type="button" data-svgcopy="${id}|${k}" style="padding:0 5px;font-size:11px">Copy</button><button class="btn" type="button" data-svgsave="${id}|${name}-${k}|${k}" style="padding:0 5px;font-size:11px">SVG</button></span>`).join("")}</div>` : "";
-const codeBtns = (id, name) => CODE_CHEVRONS[id] ? `<div class="row small" style="gap:6px;align-items:center;margin-top:4px"><span class="muted">Codes only:</span><span data-codeprev="${id}">${CODE_CHEVRONS[id]()}</span><button class="btn" type="button" data-codecopy="${id}" style="padding:0 6px;font-size:11px">Copy</button><button class="btn" type="button" data-codesave="${id}|${name}-codes" style="padding:0 6px;font-size:11px">SVG</button></div>` : "";
+const codeBtns = (id, name) => CODE_CHEVRONS[id] ? `<div class="row small" style="gap:6px;align-items:center;margin-top:4px"><span class="muted">Codes only:</span><span data-codeprev="${id}">${CODE_CHEVRONS[id]()}</span><button class="btn" type="button" data-codecopy="${id}" style="padding:0 6px;font-size:11px">Copy</button><button class="btn" type="button" data-codesave="${id}|${name}-codes" style="padding:0 6px;font-size:11px">SVG</button>
+    <span class="muted" style="margin-left:8px">Vertical:</span><span data-codeprevv="${id}" style="display:inline-block;vertical-align:middle">${CODE_CHEVRONS_V[id]()}</span><label class="muted">font <input type="number" data-codefs min="6" max="40" step="0.5" value="${CHEV_FS.v}" style="width:52px"> px</label><button class="btn" type="button" data-codecopy="${id}|v" style="padding:0 6px;font-size:11px">Copy</button><button class="btn" type="button" data-codesave="${id}|${name}-codes-vertical|v" style="padding:0 6px;font-size:11px">SVG</button></div>` : "";
 const panel = (id, name, tag, svg) => `<div style="flex:1 1 420px;min-width:0"><div class="row" style="justify-content:space-between;align-items:center"><b>(${tag})</b>${svgBtns(id, name)}</div><div class="card" id="${id}" style="padding:6px">${svg}</div>${compBtns(id, name)}${codeBtns(id, name)}</div>`;
 document.addEventListener("click", async (e) => { const t = e.target; if (!t || !t.closest) return; let b;
-  if ((b = t.closest("[data-codecopy]"))) { let ok = false; try { await navigator.clipboard.writeText(CODE_CHEVRONS[b.dataset.codecopy]()); ok = true; } catch (_) {} toastMsg(ok ? "SVG copied (codes only)" : "Copy failed: the browser blocked clipboard access"); return; }
-  if ((b = t.closest("[data-codesave]"))) { const [id, name] = b.dataset.codesave.split("|"), a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([CODE_CHEVRONS[id]()], { type: "image/svg+xml" })); a.download = name + ".svg"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); } });
+  if ((b = t.closest("[data-codecopy]"))) { let ok = false; const [cid, cv] = b.dataset.codecopy.split("|"); try { await navigator.clipboard.writeText((cv ? CODE_CHEVRONS_V : CODE_CHEVRONS)[cid]()); ok = true; } catch (_) {} toastMsg(ok ? "SVG copied (codes only)" : "Copy failed: the browser blocked clipboard access"); return; }
+  if ((b = t.closest("[data-codesave]"))) { const [id, name, cv] = b.dataset.codesave.split("|"), a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([(cv ? CODE_CHEVRONS_V : CODE_CHEVRONS)[id]()], { type: "image/svg+xml" })); a.download = name + ".svg"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); } });
+
+document.addEventListener("input", (e) => { const t = e.target; if (!t || !t.dataset || t.dataset.codefs === undefined || !(+t.value >= 6)) return; CHEV_FS.v = +t.value; try { store.set("chev-fs", String(CHEV_FS.v)); } catch (_) {}
+  document.querySelectorAll("[data-codefs]").forEach((i) => { if (i !== t) i.value = t.value; }); document.querySelectorAll("[data-codeprevv]").forEach((el) => { el.innerHTML = CODE_CHEVRONS_V[el.dataset.codeprevv](); }); });
 
 V.about = () => `<h1>About</h1>
   <p class="lead">LINZ, Stats NZ and climate data from OpenMeteo compiled in a database for research. The following were also compiled and integrated: residential water charges 2026/27 for each council or water provider; and smart water meter deployment documents.</p>
