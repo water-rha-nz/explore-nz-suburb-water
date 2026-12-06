@@ -56,6 +56,9 @@ with sync_playwright() as p:
         print("shot", st, pg.evaluate("document.body.scrollHeight"))
         if os.environ.get("DUMP_HTML"): open(os.path.join(OUT, f"{st}.html"), "w").write(pg.evaluate("document.querySelector('main') ? document.querySelector('main').innerHTML : document.body.innerHTML"))
         if st == "about":
+            pg.evaluate(open(os.path.join(os.path.dirname(__file__), "nz_tas.js")).read()); pg.wait_for_timeout(500)
+            pg.evaluate("(() => { const el = document.querySelector('#about-spatial'); if (el) el.innerHTML = spatialSVG(); })()"); pg.wait_for_timeout(300)
+            errors.append("about map territories: " + str(pg.evaluate("document.querySelectorAll('#about-spatial path[stroke-width=\".5\"]').length")))
             sv = pg.evaluate("diagramSVG('about-temporal')")
             open(os.path.join(OUT, "about_temporal.svg"), "w").write(sv); open(os.path.join(OUT, "about_spatial.svg"), "w").write(pg.evaluate("diagramSVG('about-spatial')"))
             errors.append(f"about svg: {len(sv)} bytes, xmlns {'xmlns=' in sv}, vars left {'var(--' in sv}, buttons " + str(pg.evaluate("document.querySelectorAll('[data-svgcopy],[data-svgsave]').length")))

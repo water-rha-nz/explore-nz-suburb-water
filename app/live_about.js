@@ -44,24 +44,32 @@ function spatialSVG() {
       + `<text x="${x + 58}" y="${y + 27}" font-size="${f1(Math.min(19, (w - 76) / (0.64 * name.length)))}" font-weight="700" fill="${c[2]}"${i === 5 ? ' font-style="italic"' : ""}>${esc(name)}</text>`
       + `<text x="${x + 58}" y="${y + 47}" font-size="12" fill="${c[2]}" fill-opacity=".8">${esc(desc)}</text>`; });
   // New Zealand: the islands (SR), the chosen place's region shaded, the chosen provider's area (S1) highlighted
-  const regs = nzRegions(); const B = [166.3, -47.4, 178.7, -34.3], mx = 500, my = 52, mh = 330, k = mh / (B[3] - B[1]), cosl = Math.cos(41 * Math.PI / 180), mw = (B[2] - B[0]) * cosl * k;
-  const P = ([lon, lat]) => [f1(mx + (lon - B[0]) * cosl * k), f1(my + (B[3] - lat) * k)], ring = (r) => "M" + r.map((p) => P(p).join(",")).join("L") + "Z";
-  const tas = (typeof BATCH === "object" && BATCH.tas) || [], picks = tas.filter((t) => t.geom && t.geom.coordinates && t.rc && t.code !== "067");
-  const ta = picks.length ? picks[Math.floor(rnd() * picks.length)] : null;
-  const reg = ta ? regs.find((r) => r.name === ta.rc) : regs.length ? regs[Math.floor(rnd() * regs.length)] : null, north = reg ? NORTH.has(reg.code) : true;
-  h += `<text x="${mx}" y="${my - 18}" font-size="13" font-weight="700" fill="var(--ink)">New Zealand</text>`;
-  for (const r of regs) { const isl = NORTH.has(r.code) === north, me = reg && r.code === reg.code;
-    h += `<path d="${r.rings.map(ring).join("")}" fill="${me ? SP.s2[0] : isl ? "#c9d6e6" : "#e2e5ea"}" fill-opacity="${me ? 0.55 : 1}" stroke="#ffffff" stroke-width=".6"/>`; }
-  { const isl = regs.filter((r) => NORTH.has(r.code) === north).flatMap((r) => r.rings).flat().map(P), xs = isl.map((p) => p[0]), ys = isl.map((p) => p[1]);
+  // the map: territories (their outlines once signed in; regional councils before), the chosen one's island boxed (SR)
+  const regs = nzRegions(), mx = 500, my = 52, mh = 330;
+  const tas = (typeof BATCH === "object" && BATCH.tas) || [], picks = tas.filter((t) => t.geom && t.geom.coordinates && !["067", "999"].includes(t.code));
+  let units = [], chosen = null;
+  if (picks.length) { // NZTM metres; north up
+    const all = picks.flatMap((t) => t.geom.coordinates.flat(2)), x0 = Math.min(...all.map((p) => p[0])), x1 = Math.max(...all.map((p) => p[0])), y0 = Math.min(...all.map((p) => p[1])), y1 = Math.max(...all.map((p) => p[1])), k = mh / (y1 - y0);
+    const P2 = ([x, y]) => [f1(mx + (x - x0) * k), f1(my + (y1 - y) * k)];
+    units = picks.map((t) => { const pts = t.geom.coordinates.flat(2), cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+      return { t, name: t.name, north: cy > 5500000 || (cx > 1720000 && cy > 5350000 && cx < 2100000), rings: t.geom.coordinates.flatMap((poly) => poly.map((r) => r.map(P2))) }; });
+    chosen = units[Math.floor(rnd() * units.length)]; }
+  else { const B = [166.3, -47.4, 178.7, -34.3], k = mh / (B[3] - B[1]), cosl = Math.cos(41 * Math.PI / 180), P = ([lon, lat]) => [f1(mx + (lon - B[0]) * cosl * k), f1(my + (B[3] - lat) * k)];
+    units = regs.map((r) => ({ name: r.name, north: NORTH.has(r.code), rings: r.rings.map((rg) => rg.map(P)), lonlat: r.rings })); chosen = units.length ? units[Math.floor(rnd() * units.length)] : null; }
+  const ta = chosen && chosen.t ? chosen.t : null, north = chosen ? chosen.north : true, ring = (r) => "M" + r.map((p) => p.join(",")).join("L") + "Z";
+  h += `<text x="${mx}" y="16" font-size="13" font-weight="700" fill="var(--ink)">New Zealand${picks.length ? " · territories (district and city councils)" : ""}</text>`;
+  for (const u of units) { const isl = u.north === north, me = u === chosen;
+    h += `<path d="${u.rings.map(ring).join("")}" fill="${me ? SP.s2[0] : isl ? "#c9d6e6" : "#e2e5ea"}" fill-opacity="${me ? 0.85 : 1}" stroke="#ffffff" stroke-width=".5"/>`; }
+  { const isl = units.filter((u) => u.north === north).flatMap((u) => u.rings).flat(), xs = isl.map((p) => p[0]), ys = isl.map((p) => p[1]);
     if (xs.length) { const bx = [Math.min(...xs) - 6, Math.min(...ys) - 6, Math.max(...xs) + 6, Math.max(...ys) + 6];
       h += `<rect x="${bx[0]}" y="${bx[1]}" width="${f1(bx[2] - bx[0])}" height="${f1(bx[3] - bx[1])}" rx="10" fill="none" stroke="${SP.sr[1]}" stroke-width="2" stroke-dasharray="6 4"/>` + chip(bx[0], bx[1] - 6, "SR", SP.sr, 12)
         + `<text x="${bx[0] + 36}" y="${bx[1] - 8}" font-size="11.5" fill="var(--ink)">${north ? "North" : "South"} Island</text>`; } }
   h += chip(mx, my + mh + 26, "S0", SP.s0, 12) + `<text x="${mx + 34}" y="${my + mh + 24}" font-size="11.5" fill="var(--ink)">national: every provider in the database</text>`;
   // inset A: the provider's area (a territory), divided into illustrative suburbs, one highlighted (S2)
   const A = [740, 52, 200, 200], Bx = [975, 52, 200, 200], Cx = [975, 330, 200, 200];
-  let poly = null, label = "";
-  if (ta) { const mp = ta.geom.coordinates, big = mp.map((p) => p[0]).sort((a, b) => b.length - a.length)[0]; poly = big; label = ta.name; }
-  else if (reg) { const big = reg.rings.slice().sort((a, b) => b.length - a.length)[0]; poly = big.map(([lon, lat]) => [lon * cosl * 111, lat * 111]); label = reg.name; }
+  let poly = null, label = chosen ? chosen.name : "";
+  if (ta) poly = ta.geom.coordinates.map((p) => p[0]).sort((a, b) => b.length - a.length)[0];
+  else if (chosen && chosen.lonlat) { const cosl = Math.cos(41 * Math.PI / 180); poly = chosen.lonlat.slice().sort((a, b) => b.length - a.length)[0].map(([lon, lat]) => [lon * cosl * 111, lat * 111]); }
   let hiCell = null;
   if (poly) { const xs = poly.map((p) => p[0]), ys = poly.map((p) => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), s = Math.min((A[2] - 20) / (x1 - x0), (A[3] - 20) / (y1 - y0));
     const T = ([x, y]) => [f1(A[0] + 10 + (x - x0) * s + ((A[2] - 20) - (x1 - x0) * s) / 2), f1(A[1] + 10 + (y1 - y) * s + ((A[3] - 20) - (y1 - y0) * s) / 2)];
@@ -77,7 +85,7 @@ function spatialSVG() {
     hiCell = cands.length ? cands[Math.floor(cands.length / 2)] : null;
     h += `<g clip-path="url(#ab-clip)">${cells}${hiCell ? `<path d="M${hiCell.map((p) => p.map(f1).join(",")).join("L")}Z" fill="${SP.s2[0]}" stroke="${SP.se[0]}" stroke-width="2.5"/>` : ""}</g><path d="${d}" fill="none" stroke="${SP.s1[1]}" stroke-width="2"/>`;
     // zoom lines from the region on the map to the inset
-    const rr = reg ? reg.rings.flat().map(P) : []; if (rr.length) { const rx = Math.max(...rr.map((p) => p[0])), ry0 = Math.min(...rr.map((p) => p[1])), ry1 = Math.max(...rr.map((p) => p[1]));
+    const rr = chosen ? chosen.rings.flat() : []; if (rr.length) { const rx = Math.max(...rr.map((p) => p[0])), ry0 = Math.min(...rr.map((p) => p[1])), ry1 = Math.max(...rr.map((p) => p[1]));
       h += `<path d="M${rx},${ry0}L${A[0]},${A[1]}M${rx},${ry1}L${A[0]},${A[1] + A[3]}" stroke="${SP.s1[1]}" stroke-width="1.2" stroke-dasharray="4 4" fill="none"/>`; } }
   h += chip(A[0], A[1] - 8, "S1", SP.s1, 12) + `<text x="${A[0] + 32}" y="${A[1] - 10}" font-size="11.5" fill="var(--ink)">${esc(String(label || "a provider").replace(/ (District|Region|City)$/, "").slice(0, 22))}: service area</text>`
     + `<text x="${A[0]}" y="${A[1] + A[3] + 16}" font-size="10.5" fill="var(--muted)">suburbs drawn illustratively</text>`;
@@ -188,7 +196,7 @@ V.about = () => `<h1>About</h1>
   <p class="lead">LINZ, Stats NZ and climate data from OpenMeteo compiled in a database for research. The following were also compiled and integrated: residential water charges 2026/27 for each council or water provider; and smart water meter deployment documents.</p>
   <div class="card small" style="border-left:4px solid var(--warn,#c99700)"><b>Vibecoded using Claude Opus 5.5.</b> This tool has been developed with minimal validation and is more a form of guidance than a source of truth. Reference with caution.</div>
   <h2>Spatial segmentation</h2>
-  <p class="small muted">Each level sits inside the one above. Right: a New Zealand territory, chosen at random on each visit, zoomed from the island to one suburb, one household and its end uses.</p>
+  <p class="small muted">Each level sits inside the one above. Right: New Zealand's territories (district and city councils), one chosen at random on each visit, zoomed from its island to one suburb, one household and its end uses.</p>
   ${svgBtns("about-spatial", "nz-spatial-segmentation")}<div class="card" id="about-spatial" style="padding:8px">${spatialSVG()}</div>${segTable(SEG_ROWS.S, SP.s1[0])}
   <h2>Temporal segmentation</h2>
   <p class="small muted">Dated periods (top): the record (T0) divides into years, quarters, months, fortnights and days. Cyclic groupings (Euler and flow): New Zealand's seasons, day groups and weekdays, down to time-of-day slots. A slot is either dated (TS.D: on one day) or grouped with a season, day group or weekday.</p>

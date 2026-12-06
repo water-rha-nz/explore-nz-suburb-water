@@ -1430,3 +1430,8 @@ Configure → 2.2 → *Provider codes in your files*:
 - **SVG copy:** each About diagram has *Copy SVG* (to the clipboard) and *Download SVG*. The SVG is standalone: namespaced, with the page's colours resolved and a white background.
 - **Spatial:** the outer level is named *Fleet / National* again. The use band (SU) is removed from the diagram, the parcels and the code table.
 - **Temporal, the dated calendar:** across the top are TY year, TQ quarter, TM month, the NZ season (T1, cyclic), TF fortnight, TD day (365 days, with weekends in the weekend colour) and the record (T0). A dated slot (TS.D) is a T4 slot on one day (TD). The code table lists TY, TQ, TM, TF and TD.
+
+## 97. About map: territories
+
+- **Outlines:** the About page's New Zealand map draws territories (district and city councils, from `ta_outlines`) once signed in, instead of regional councils. Regional councils remain the fallback before the outlines load.
+- **The chosen place:** a random territory, highlighted; its island is boxed (SR), and it is the zoom chain's provider area (S1). Islands are assigned by position (the no-map view's rule).
