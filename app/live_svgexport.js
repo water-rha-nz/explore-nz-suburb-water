@@ -7,7 +7,7 @@
 const MSTYLE_DEFAULT = { title: "", subtitle: "", titleFont: "system-ui, sans-serif", titleSize: 28, titleColour: "#1a1a1a", subtitleSize: 15,
   labelFont: "system-ui, sans-serif", labelSize: 1, minLabel: 1, labelColour: "#333333", islandLabelColour: "#666666", islandLabelSize: 1, islandLabelDx: 0, islandLabelDy: 0,
   legendFont: "system-ui, sans-serif", legendSize: 13, bg: "#ffffff", stroke: "#ffffff", strokeW: 1.5, taStroke: "#1a1a1a", taStrokeW: 1.4,
-  island: "#1f6fd1", islandW: 2.5, ramp: "default", rampLo: "#deebf7", rampHi: "#08306b", maxGap: "", spacing: 0.12, islandGap: "", islandPad: 0.25, legend: true, width: 1600, radarFill: 0.35, radarHole: 0.3, radarChevrons: true, radarTextSize: 14, radarLegendSize: 13, annot: [], labelPrefix: "T", labelFixed: false };
+  island: "#1f6fd1", islandW: 2.5, ramp: "default", rampLo: "#deebf7", rampHi: "#08306b", maxGap: "", spacing: 0.12, islandGap: "", islandPad: 0.25, legend: true, titleShow: true, subtitleShow: true, width: 1600, radarFill: 0.35, radarHole: 0.3, radarChevrons: true, radarTextSize: 14, radarLegendSize: 13, annot: [], labelPrefix: "T", labelFixed: false };
 const MSTYLE = Object.assign({}, MSTYLE_DEFAULT, jget("map-style", {}));
 // colour schemes, one per colour level (chosen in each Display level): a preset, or a custom "from → to"
 const SCHEMES = { blues: ["Blues", ["#c6dbef", "#9ecae1", "#6baed6", "#3182bd", "#08519c"]], oranges: ["Oranges", ["#fdd0a2", "#fdae6b", "#fd8d3c", "#e6550d", "#a63603"]],
@@ -43,7 +43,7 @@ let exportDialogHTML = function () {
   return `<div id="ms-panel"><div class="row" style="justify-content:space-between;align-items:center;gap:6px"><b>Export settings</b><button class="btn" type="button" data-msclose style="padding:0 8px">← Back to legend</button></div>
     <p class="small muted" style="margin:2px 0 8px">Changes show on the map as you make them: what you see is what is exported.</p>
     <div style="display:flex;flex-direction:column;gap:10px">
-      <div><b class="small">Text</b>${msField("title", "Title", "text")}${msField("subtitle", "Subtitle", "text")}
+      <div><b class="small">Text</b>${msField("title", "Header (title)", "text")}${msField("titleShow", "Show the header", "check")}${msField("subtitle", "Subheader (subtitle)", "text")}${msField("subtitleShow", "Show the subheader", "check")}
         ${msField("titleFont", "Title font", "font")}${msField("titleSize", "Title size", "num", 'min="8" max="96"')}${msField("subtitleSize", "Subtitle size", "num", 'min="6" max="64"')}${msField("titleColour", "Title colour", "colour")}
         ${msField("labelFont", "Area label font", "font")}${msField("labelSize", "Label size ×", "num", 'min="0.2" max="4" step="0.1"')}${msField("minLabel", "Smallest label × (smaller areas: label outside, with a line)", "num", 'min="0.2" max="4" step="0.1"')}${msField("labelColour", "Label colour", "colour")}
         ${msField("islandLabelSize", "Island label size ×", "num", 'min="0.2" max="4" step="0.1"')}${msField("islandLabelColour", "Island label colour", "colour")}
@@ -88,9 +88,11 @@ function exportDecor(b, W) {
   const L = (x, y, px, txt, extra, css) => svgText(x, y, px * u, txt, extra || "", `fill:${col};font-family:${lf};${css || ""}`).replace("pointer-events:none;", "");
   const ts = +MSTYLE.titleSize || 28, ss = +MSTYLE.subtitleSize || 15, ls = +MSTYLE.legendSize || 13;
   let head = "", y = b[1], top = 0;
-  if (MSTYLE.title || MSTYLE.subtitle) { top = 12 + (MSTYLE.title ? ts * 1.3 : 0) + (MSTYLE.subtitle ? ss * 1.4 : 0) + 8; let yy = b[1] - top * u + 12 * u;
-    if (MSTYLE.title) { yy += ts * u; head += T(b[0] + 16 * u, yy, ts, MSTYLE.title, 'font-weight="700"'); yy += ts * 0.3 * u; }
-    if (MSTYLE.subtitle) { yy += ss * 1.1 * u; head += T(b[0] + 16 * u, yy, ss, MSTYLE.subtitle, 'fill-opacity=".8"'); } }
+  // header and subheader, each with its own show / hide (the text is kept while hidden)
+  const HT = MSTYLE.titleShow === false ? "" : MSTYLE.title, HS = MSTYLE.subtitleShow === false ? "" : MSTYLE.subtitle;
+  if (HT || HS) { top = 12 + (HT ? ts * 1.3 : 0) + (HS ? ss * 1.4 : 0) + 8; let yy = b[1] - top * u + 12 * u;
+    if (HT) { yy += ts * u; head += T(b[0] + 16 * u, yy, ts, HT, 'font-weight="700"'); yy += ts * 0.3 * u; }
+    if (HS) { yy += ss * 1.1 * u; head += T(b[0] + 16 * u, yy, ss, HS, 'fill-opacity=".8"'); } }
   const bars = [];
   if (MSTYLE.legend) for (const [lv, stops] of [["fill", null], ["edge", ORANGE], ["wsa", GREEN]]) { const L0 = LV(lv), k = L0 && L0.get(), f = k && statOf(k); if (!f) continue;
     const vals = allSubs().map(({ s }) => f[3](s)).filter(finite).sort((p, q) => p - q), sc = scaleFor(f);
@@ -292,7 +294,7 @@ function miniTarget(cx, cy, R, ts, col, o) { o = o || {}; const n = ts.length, U
 async function targetSVG() { if (!BATCH.tas) BATCH.tas = await q(sb.rpc("ta_outlines", { p_tol: 200 }));
   const T = targetData(), TG = T.TG, lf = +MSTYLE.radarLegendSize || 13, tf = +MSTYLE.radarTextSize || 14, tsz = +tgVal("titleSize", 0) || +MSTYLE.titleSize || 28, ssz = +tgVal("subtitleSize", 0) || +MSTYLE.subtitleSize || 15;
   const ff = MSTYLE.legendFont, ink = MSTYLE.titleColour, W = Math.max(500, Math.min(3000, +TG.width || 1000)), MR = Math.max(30, Math.min(300, +TG.miniR || 70));
-  const TT = TG.title == null ? MSTYLE.title : TG.title, TS = TG.subtitle == null ? MSTYLE.subtitle : TG.subtitle;
+  const TT = TG.titleShow === false ? "" : TG.title == null ? MSTYLE.title : TG.title, TS = TG.subtitleShow === false ? "" : TG.subtitle == null ? MSTYLE.subtitle : TG.subtitle;
   let h = "", y = 16;
   if (TT) { y += tsz; h += `<text x="${W / 2}" y="${y}" text-anchor="middle" font-family="${esc(MSTYLE.titleFont)}" font-size="${tsz}" font-weight="700" fill="${ink}">${esc(TT)}</text>`; y += tsz * 0.3; }
   if (TS) { y += ssz * 1.2; h += `<text x="${W / 2}" y="${y}" text-anchor="middle" font-family="${esc(MSTYLE.titleFont)}" font-size="${ssz}" fill="${ink}" fill-opacity=".8">${esc(TS)}</text>`; }
@@ -489,7 +491,8 @@ function tgPanelHTML() {
     <div style="display:flex;flex-direction:column;gap:10px;margin-top:8px">
       <div><b class="small">Text</b>
         <label class="small" style="display:block">Header (title) <input type="text" data-tg="title" value="${esc(T.title == null ? (MSTYLE.title || "") : T.title)}" placeholder="(none)" style="width:100%"></label>
-        <label class="small" style="display:block">Subheader (subtitle) <input type="text" data-tg="subtitle" value="${esc(T.subtitle == null ? (MSTYLE.subtitle || "") : T.subtitle)}" placeholder="(none)" style="width:100%"></label>
+        ${chk("titleShow", "Show the header")}
+        <label class="small" style="display:block">Subheader (subtitle) <input type="text" data-tg="subtitle" value="${esc(T.subtitle == null ? (MSTYLE.subtitle || "") : T.subtitle)}" placeholder="(none)" style="width:100%"></label>${chk("subtitleShow", "Show the subheader")}
         <div>${num("titleSize", "Title size", 'min="8" max="96"', MSTYLE.titleSize || 28)}${num("subtitleSize", "Subtitle size", 'min="6" max="64"', MSTYLE.subtitleSize || 15)}</div>
         <div>${num("radarTextSize", "Area names and wedge numbers size", 'min="6" max="48"', 14, true)}${num("radarLegendSize", "Legend size", 'min="6" max="48"', 13, true)}</div>
         ${chk("units", "Units in the key")}${chk("ringLabels", "Note on the bands (low, mid, high)")}${chk("key", "Key of the numbered statistics")}</div>

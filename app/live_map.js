@@ -386,7 +386,8 @@ function legendHTML() {
   const row = (label, body, title) => `<tr><th scope="row" class="mv-dl" ${title ? `title="${esc(title)}"` : ""}>${label}</th><td class="mv-dc">${body}</td></tr>`;
   const geo = MAPV.layout !== "carto";
   let set = row("Show", `<span class="row" style="gap:3px;flex-wrap:wrap">${LAYERS.map(([k, l, d]) => { const on = MAPV.layers && MAPV.layers.has(k);
-      return `<button type="button" class="btn" data-mvlayer="${k}" aria-pressed="${on}" title="${esc(d)}" style="padding:1px 7px;font-size:12px;${on ? "border-color:var(--accent);background:var(--accent-soft)" : ""}">${on ? "✓ " : "+ "}${l}</button>`; }).join("")}</span>`, "Layers, combined")
+      return `<button type="button" class="btn" data-mvlayer="${k}" aria-pressed="${on}" title="${esc(d)}" style="padding:1px 7px;font-size:12px;${on ? "border-color:var(--accent);background:var(--accent-soft)" : ""}">${on ? "✓ " : "+ "}${l}</button>`; }).join("")}${!geo && typeof MSTYLE === "object" && (MSTYLE.annot || []).length ? (() => { const on = MSTYLE.annotShow !== false;
+        return `<button type="button" class="btn" data-mvannotshow aria-pressed="${on}" title="Show or hide the annotations on the map; the chosen statistics stay selected (tables, description, mini targets)" style="padding:1px 7px;font-size:12px;${on ? "border-color:var(--accent);background:var(--accent-soft)" : ""}">${on ? "✓ " : "+ "}Annotations</button>`; })() : ""}</span>`, "Layers, combined")
     + row("Territories", seg("data-mvscope", MAPV.taScope, [["study", "This study's"], ["all", "All"]]));
   const main = set; set = "";
   if (!geo && MAPV.layers.has("territories") && typeof MSTYLE === "object") set += row("Territory labels", `${seg("data-mvlabelmode", MSTYLE.labelFixed ? "same" : "scaled", [["scaled", "Scaled to area"], ["same", "Same size"]])}
