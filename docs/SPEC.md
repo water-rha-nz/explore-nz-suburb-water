@@ -1460,10 +1460,30 @@ Configure → 2.2 → *Provider codes in your files*:
 
 ## 101. SVG tables
 
-*Download SVG table* (data map and region view Export menus) and *SVG table* (every data table with Copy LaTeX table) draw the same table as Copy LaTeX table: caption, header, rows and notes. Visual aids help reading it:
+*SVG table…* (data map and region view Export menus; see §102) and *SVG table* (every data table with Copy LaTeX table) draw the same table as Copy LaTeX table: caption, header, rows and notes. Visual aids help reading it:
 - **Databars:** on number columns, scaled from 0 to each column's largest value. In the pivoted water service area table they scale within each statistic's row, and a note says so.
 - **Bar colours:** a statistic on a map colour level (area fill, boundary or water service area colour) has its bars in that level's legend colour for each value; others are neutral blue.
 - **Scales:** a 0–max scale under each bar column.
 - **Readability:** a dark header band, zebra rows, and a separator line where the first column's group changes (repeated group names blank).
 - **Missing values:** shown as a dimmed "–"; text in a number column (e.g. Island) is printed as text.
 - **Notes:** the LaTeX table's notes, with the source citation (Hammond 2026, all-versions DOI) for the map and region tables.
+
+## 102. SVG table settings
+
+*Export → SVG table…* opens a settings panel with a live preview: in the legend column on the data map, and as a floating side panel in the region view. Settings are saved in the browser and also apply to data tables' *SVG table* button.
+- **Layout:**
+  - Transpose: rows become columns, and bar colours follow their cells.
+  - Group repeated first-column values, with separator lines.
+  - Zebra rows.
+- **Bars:**
+  - Show databars, and their width.
+  - Scale: auto (by column, or by row in the pivoted area table), column, row, or the whole table.
+  - Colour: legend colours, or one neutral colour.
+- **Text:**
+  - Data labels: right of the bar, above the bar (the bar then fills the cell width), inside the bar, or none.
+  - Font family and size.
+  - Thousands separators.
+- **Style:** header colour, with header text in black or white for contrast.
+- **Actions:**
+  - Download SVG, Copy SVG, and Reset to defaults.
+  - Fonts are set on every text element, so pages that embed the SVG don't override them.
