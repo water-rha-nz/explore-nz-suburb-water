@@ -180,7 +180,8 @@ function carto() {
     // annotations (Export settings): chosen statistics written by each water service area, as the area's own figure
     // (territory figures, or the section-weighted mean of its suburbs), never per suburb
     // in numeric order of their target ids while the target panel is open (statistics without an id after them)
-    const annot = (Array.isArray(MSTYLE.annot) ? MSTYLE.annot : []).map(statOf).filter(Boolean).map((f, i) => [f, (typeof tgIdOf === "function" && tgIdOf(f[0])) || 1e6 + i]).sort((a, b) => a[1] - b[1]).map(([f]) => f);
+    // hidden (Show → Annotations): not drawn, but still chosen for tables, the description and the mini targets
+    const annot = (MSTYLE.annotShow === false ? [] : Array.isArray(MSTYLE.annot) ? MSTYLE.annot : []).map(statOf).filter(Boolean).map((f, i) => [f, (typeof tgIdOf === "function" && tgIdOf(f[0])) || 1e6 + i]).sort((a, b) => a[1] - b[1]).map(([f]) => f);
     C.isl = {}; for (const k of ["N", "S"]) { const l = C.cells.filter((c) => c.isl === k); if (l.length) C.isl[k] = [l.reduce((t, c) => t + c.cx, 0) / l.length, -l.reduce((t, c) => t + c.cy, 0) / l.length]; }
     for (const c of C.cells) { h += `<g data-mvdrag="sq|${c.code}" style="cursor:move">`;
       // one border per water service area: its outline (configured colour, or its overall boundary value); suburbs fill it
@@ -450,3 +451,5 @@ document.addEventListener("change", (e) => { const t = e.target; if (!t || !t.da
 document.addEventListener("input", (e) => { const t = e.target; if (t && t.dataset && t.dataset.mvnull && t.type === "range" && t.nextElementSibling) t.nextElementSibling.textContent = Math.round(t.value * 100) + "%"; });
 document.addEventListener("change", (e) => { const t = e.target; if (!t || !t.matches || !t.matches("#mv-legend [data-mvannotsize]")) return;
   MSTYLE.annotSize = t.value === "" ? 1 : Math.max(0.2, Math.min(5, +t.value)); store.set("map-style", JSON.stringify(MSTYLE)); restyle(true); });
+document.addEventListener("click", (e) => { const b = e.target && e.target.closest && e.target.closest("#mv-legend [data-mvannotshow]"); if (!b) return; e.preventDefault();
+  MSTYLE.annotShow = MSTYLE.annotShow === false; store.set("map-style", JSON.stringify(MSTYLE)); restyle(true); });

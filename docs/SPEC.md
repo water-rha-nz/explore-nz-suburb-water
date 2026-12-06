@@ -1452,3 +1452,8 @@ Configure → 2.2 → *Provider codes in your files*:
 - **Panel (a):** the recurring categories are crossed factors: season × day group × time of day within the record, with only weekday nested in day group (Xenochristou et al. 2020). Notes give the season definition (meteorological, Southern Hemisphere) and say a slot can't be shorter than the logging interval.
 - **Panel (b):** the calendar periods (dated: TY, TQ, TM, TF, TD) are separate from the recurring categories (flow). January's days are drawn enlarged instead of 365 stripes. Fortnights are defined as 14 days from the record's start. Slots are drawn in one colour.
 - **Internal tokens:** these (allseason, anyday, TS.D) are no longer in the figures.
+
+## 99. Show or hide annotations and headers
+
+- **Annotations** (Display → Show; no-map view, when annotations are chosen): hides the annotation lines on the map and in the map export. The chosen statistics stay selected: LaTeX tables, the description, the target's statistics and their letters are unchanged, and the mini targets stay in place.
+- **Header and subheader:** each has a *Show* checkbox in Export settings (map export) and in the target panel (target chart). The text is kept while hidden.
