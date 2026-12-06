@@ -1412,3 +1412,15 @@ See [EXPORT_FORMAT.md](EXPORT_FORMAT.md). In summary:
 Configure → 2.2 → *Provider codes in your files*:
 - ***Add a code:*** a code that isn't in your files, and the saved provider it stands for. It becomes a match (*saved match*) and can be changed or reset like a file's code.
 - ***Territories without a code in your files:*** each selected territory whose files give no code gets a field for the study's code (PRVDR) for that territory. It's kept with the study (`prvdr_acronyms`) and used by every export with `PRVDR_SOURCE` = `study`; *clear* removes it. Codes from your files take precedence and are reported as `provider file`.
+
+## 95. About page
+
+- **Placement:** an unnumbered *About* stage before Overview (Overview stays stage 1).
+- **Contents:** the description and the vibecoded / caution note, how to cite (Zenodo, all-versions DOI) and the bibliography link, and two annotated SVG diagrams, each followed by a table of codes.
+- **Spatial segmentation** (the navy / blue / gold scheme of the nested-levels slide):
+  - **Euler:** S0 national ⊃ SR region (island) ⊃ S1 provider (water service area) ⊃ S2 suburb (district metered area) ⊃ S3 meter (household) ⊃ SE end use, with SU use bands (Q1–Q4) across households.
+  - **Zoom chain:** on New Zealand's regional council outlines, with the island highlighted, then a randomly chosen territory (each visit; a regional council if territory outlines aren't loaded) divided into illustrative suburbs. One suburb follows, with its parcels coloured by use band and a meter at each, then one household's end uses.
+- **Temporal segmentation** (a complementary warm scheme: aubergine, wine, coral, amber; teal accent):
+  - **Euler:** T0 full span ⊃ T1 season ⊃ T2 day group ⊃ T3 weekday ⊃ T4 time-of-day slot, with the all/any tokens and TS.D.
+  - **Calendar:** New Zealand seasons under the months, and the record (T0) across.
+  - **Flow:** the record to seasons to weekday or weekend to Mon–Sun to one weekday's slots (an illustrative daily profile).
