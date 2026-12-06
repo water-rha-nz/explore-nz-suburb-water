@@ -55,6 +55,10 @@ with sync_playwright() as p:
         pg.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}.png"), full_page=True)
         print("shot", st, pg.evaluate("document.body.scrollHeight"))
         if os.environ.get("DUMP_HTML"): open(os.path.join(OUT, f"{st}.html"), "w").write(pg.evaluate("document.querySelector('main') ? document.querySelector('main').innerHTML : document.body.innerHTML"))
+        if st == "about":
+            sv = pg.evaluate("diagramSVG('about-temporal')")
+            open(os.path.join(OUT, "about_temporal.svg"), "w").write(sv); open(os.path.join(OUT, "about_spatial.svg"), "w").write(pg.evaluate("diagramSVG('about-spatial')"))
+            errors.append(f"about svg: {len(sv)} bytes, xmlns {'xmlns=' in sv}, vars left {'var(--' in sv}, buttons " + str(pg.evaluate("document.querySelectorAll('[data-svgcopy],[data-svgsave]').length")))
         if st == "configure":
             pg.evaluate("(() => { bsub = 'allocate'; store.set('batch-sub', 'allocate'); drawBatch(); })()"); pg.wait_for_timeout(2500)
             errors.append("codes card: add " + str(pg.evaluate("!!document.querySelector('#pcode-add')")) + ", territory inputs " + str(pg.evaluate("document.querySelectorAll('[data-acrset]').length")))

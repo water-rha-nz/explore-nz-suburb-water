@@ -11,7 +11,6 @@ STAGES.unshift(["about", "About"]);
 
 const SP = { s0: ["#1b1b1f", "#f2b705", "#ffffff"], sr: ["#13213d", "#f2b705", "#ffffff"], s1: ["#183d68", "#f2b705", "#ffffff"],
   s2: ["#3f7fcc", "#183d68", "#ffffff"], s3: ["#a7cbee", "#3f7fcc", "#0f2440"], se: ["#ffd84a", "#c99700", "#3a2a00"] };
-const SU_RAMP = ["#e3eefa", "#a7cbee", "#5f9bd8", "#2c64a5"];
 const TP = { t0: ["#2a0f22", "#2ec4b6", "#ffffff"], t1: ["#5b1a3b", "#2ec4b6", "#ffffff"], t2: ["#9d2f4b", "#2ec4b6", "#ffffff"],
   t3: ["#d8574a", "#7a1f32", "#ffffff"], t4: ["#f4a261", "#b5651d", "#3a1c06"] };
 const SEASONS = [["Summer", "#f4a261", [11, 0, 1]], ["Autumn", "#d8574a", [2, 3, 4]], ["Winter", "#6d2e5b", [5, 6, 7]], ["Spring", "#e9c46a", [8, 9, 10]]];
@@ -36,17 +35,14 @@ const NORTH = new Set(["01", "02", "03", "04", "05", "06", "07", "08", "09"]);
 function spatialSVG() {
   const W = 1200, H = 600; let h = "";
   // the nested levels (Euler): each level inside the one above, coded
-  const L = [["S0", "National", "the whole fleet", SP.s0], ["SR", "Region / Island", "North or South Island: its providers rolled up", SP.sr], ["S1", "Water service area / Provider", "one provider", SP.s1],
+  const L = [["S0", "Fleet / National", "the whole fleet: every provider", SP.s0], ["SR", "Region / Island", "North or South Island: its providers rolled up", SP.sr], ["S1", "Water service area / Provider", "one provider", SP.s1],
     ["S2", "District metered area / Suburb", "one suburb", SP.s2], ["S3", "Water meter / Household", "one meter (household)", SP.s3], ["SE", "End-use activity / Fixture", "a CNZ event within a meter", SP.se]];
-  const EY = [40, 104, 168, 232, 300, 420];
+  const EY = [40, 108, 176, 244, 312, 390];
   L.forEach(([code, name, desc, c], i) => { const x = 20 + i * 18, y = EY[i], w = 450 - i * 36, hh = 560 - y;
     h += `<rect x="${x}" y="${y}" width="${w}" height="${hh}" rx="14" fill="${c[0]}" stroke="${c[1]}" stroke-width="3"/>`
       + chip(x + 12, y + 26, code, [c[1], c[0], c[0]], 14)
-      + `<text x="${x + 58}" y="${y + 27}" font-size="${f1(Math.min(19, (w - 72) / (0.6 * name.length)))}" font-weight="700" fill="${c[2]}"${i === 5 ? ' font-style="italic"' : ""}>${esc(name)}</text>`
+      + `<text x="${x + 58}" y="${y + 27}" font-size="${f1(Math.min(19, (w - 76) / (0.64 * name.length)))}" font-weight="700" fill="${c[2]}"${i === 5 ? ' font-style="italic"' : ""}>${esc(name)}</text>`
       + `<text x="${x + 58}" y="${y + 47}" font-size="12" fill="${c[2]}" fill-opacity=".8">${esc(desc)}</text>`; });
-  // SU: use bands cut across the households (Q1–Q4)
-  { const x = 100, y = 378, w = 290; h += `<text x="${x}" y="${y - 6}" font-size="11.5" font-weight="700" fill="${SP.s3[2]}">SU · use band: households grouped by use (Q1–Q4)</text>`;
-    SU_RAMP.forEach((c, i) => { h += `<rect x="${x + i * (w / 4)}" y="${y}" width="${w / 4 - 4}" height="18" rx="4" fill="${c}" stroke="${SP.s2[0]}" stroke-width="1"/><text x="${x + i * (w / 4) + (w / 4 - 4) / 2}" y="${y + 13}" text-anchor="middle" font-size="11" font-weight="700" fill="${i > 1 ? "#fff" : "#0f2440"}">Q${i + 1}</text>`; }); }
   // New Zealand: the islands (SR), the chosen place's region shaded, the chosen provider's area (S1) highlighted
   const regs = nzRegions(); const B = [166.3, -47.4, 178.7, -34.3], mx = 500, my = 52, mh = 330, k = mh / (B[3] - B[1]), cosl = Math.cos(41 * Math.PI / 180), mw = (B[2] - B[0]) * cosl * k;
   const P = ([lon, lat]) => [f1(mx + (lon - B[0]) * cosl * k), f1(my + (B[3] - lat) * k)], ring = (r) => "M" + r.map((p) => P(p).join(",")).join("L") + "Z";
@@ -89,8 +85,8 @@ function spatialSVG() {
   h += `<rect x="${Bx[0]}" y="${Bx[1]}" width="${Bx[2]}" height="${Bx[3]}" rx="10" fill="#eef4fb" stroke="${SP.s2[0]}" stroke-width="1.5"/>`;
   let hiParcel = null; { const rows = 5, cols = 6, pw = (Bx[2] - 24) / cols, ph = (Bx[3] - 24 - 10) / rows;   // two rows, a street, three rows
     for (let r = 0; r < rows; r++) { const y = Bx[1] + 12 + r * ph + (r >= 2 ? 10 : 0);
-      for (let c = 0; c < cols; c++) { const x = Bx[0] + 12 + c * pw, band = Math.floor(rnd() * 4), yy = y, me = r === 3 && c === 2;
-        h += `<rect x="${f1(x + 1)}" y="${f1(yy + 1)}" width="${f1(pw - 2)}" height="${f1(ph - 2)}" fill="${SU_RAMP[band]}" stroke="${me ? SP.se[1] : "#ffffff"}" stroke-width="${me ? 2.5 : 1}"/>`
+      for (let c = 0; c < cols; c++) { const x = Bx[0] + 12 + c * pw, yy = y, me = r === 3 && c === 2;
+        h += `<rect x="${f1(x + 1)}" y="${f1(yy + 1)}" width="${f1(pw - 2)}" height="${f1(ph - 2)}" fill="${me ? SP.s2[0] : SP.s3[0]}" stroke="${me ? SP.se[1] : "#ffffff"}" stroke-width="${me ? 2.5 : 1}"/>`
           + `<rect x="${f1(x + pw * 0.28)}" y="${f1(yy + ph * 0.22)}" width="${f1(pw * 0.44)}" height="${f1(ph * 0.42)}" fill="#ffffff" fill-opacity=".85" stroke="${SP.s2[0]}" stroke-width=".6"/>`
           + `<circle cx="${f1(x + pw / 2)}" cy="${f1(yy + ph - 5)}" r="2.6" fill="${SP.s1[0]}"/>`;
         if (me) hiParcel = [x, yy, pw, ph]; } }
@@ -98,7 +94,7 @@ function spatialSVG() {
   if (hiCell) { const xs = hiCell.map((p) => p[0]), ys = hiCell.map((p) => p[1]);
     h += `<path d="M${f1(Math.max(...xs))},${f1(Math.min(...ys))}L${Bx[0]},${Bx[1]}M${f1(Math.max(...xs))},${f1(Math.max(...ys))}L${Bx[0]},${Bx[1] + Bx[3]}" stroke="${SP.s2[0]}" stroke-width="1.2" stroke-dasharray="4 4" fill="none"/>`; }
   h += chip(Bx[0], Bx[1] - 8, "S2", SP.s2, 12) + `<text x="${Bx[0] + 32}" y="${Bx[1] - 10}" font-size="11.5" fill="var(--ink)">one suburb</text>`
-    + `<text x="${Bx[0]}" y="${Bx[1] + Bx[3] + 16}" font-size="10.5" fill="var(--muted)">colour: use band SU · dot: meter (S3)</text>`;
+    + `<text x="${Bx[0]}" y="${Bx[1] + Bx[3] + 16}" font-size="10.5" fill="var(--muted)">parcels: households · dot: meter (S3)</text>`;
   // inset C: one household's end uses (SE)
   h += `<rect x="${Cx[0]}" y="${Cx[1]}" width="${Cx[2]}" height="${Cx[3]}" rx="10" fill="${SP.s3[0]}" fill-opacity=".35" stroke="${SP.s3[1]}" stroke-width="1.5"/>`
     + `<rect x="${Cx[0] + 40}" y="${Cx[1] + 40}" width="120" height="96" rx="4" fill="#ffffff" stroke="${SP.s2[0]}" stroke-width="1.5"/><path d="M${Cx[0] + 34},${Cx[1] + 44}L${Cx[0] + 100},${Cx[1] + 12}L${Cx[0] + 166},${Cx[1] + 44}" fill="none" stroke="${SP.s2[0]}" stroke-width="2"/>`
@@ -112,23 +108,39 @@ function spatialSVG() {
 
 // ---- the temporal diagram
 function temporalSVG() {
-  const W = 1200, H = 620; let h = "";
+  const W = 1200, H = 700; let h = "";
   const L = [["T0", "Full span", "the whole record", "", TP.t0], ["T1", "Season", "each season, or none", "allseason · anyseason", TP.t1], ["T2", "Day group", "weekday and weekend, or none", "alldaytype · anyday", TP.t2],
     ["T3", "Weekday", "each weekday Mon–Sun, or none", "allday · anyday", TP.t3], ["T4", "Time-of-day slot", "60, 30, 15, 5, 1 min … (divides the day)", "allslot · anyslot", TP.t4]];
-  L.forEach(([code, name, desc, tok, c], i) => { const x = 20 + i * 20, y = 40 + i * 92, w = 450 - i * 40, hh = 540 - i * 92;
+  L.forEach(([code, name, desc, tok, c], i) => { const x = 20 + i * 20, y = 40 + i * 104, w = 450 - i * 40, hh = 620 - i * 104;
     h += `<rect x="${x}" y="${y}" width="${w}" height="${hh}" rx="14" fill="${c[0]}" stroke="${c[1]}" stroke-width="3"/>` + chip(x + 12, y + 26, code, [c[1], c[0], c[0]], 14)
-      + `<text x="${x + 58}" y="${y + 27}" font-size="${f1(Math.min(19, (w - 72) / (0.6 * name.length)))}" font-weight="700" fill="${c[2]}">${esc(name)}</text><text x="${x + 58}" y="${y + 47}" font-size="12" fill="${c[2]}" fill-opacity=".85">${esc(desc)}</text>`
+      + `<text x="${x + 58}" y="${y + 27}" font-size="${f1(Math.min(19, (w - 76) / (0.64 * name.length)))}" font-weight="700" fill="${c[2]}">${esc(name)}</text><text x="${x + 58}" y="${y + 47}" font-size="12" fill="${c[2]}" fill-opacity=".85">${esc(desc)}</text>`
       + (tok ? `<text x="${x + 58}" y="${y + 64}" font-size="11.5" font-family="ui-monospace,monospace" fill="${c[2]}" fill-opacity=".9">${tok}</text>` : ""); });
-  { const x = 120, y = 540; h += `<text x="${x}" y="${y}" font-size="11.5" font-weight="700" fill="${TP.t4[2]}">TS.D · a dated slot (T4 on a date);</text><text x="${x}" y="${y + 15}" font-size="11.5" fill="${TP.t4[2]}">with T1 / T2 / T3: a temporal-group slot</text>`; }
-  // the calendar: months, NZ seasons beneath, the record (T0) across
-  const X0 = 520, X1 = 1180, mw = (X1 - X0) / 12, MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  h += `<line x1="${X0}" y1="66" x2="${X1}" y2="66" stroke="var(--ink)" stroke-width="2"/>`;
-  MON.forEach((m, i) => { h += `<line x1="${f1(X0 + i * mw)}" y1="60" x2="${f1(X0 + i * mw)}" y2="72" stroke="var(--ink)"/><text x="${f1(X0 + i * mw + mw / 2)}" y="54" text-anchor="middle" font-size="13" fill="var(--ink)">${m}</text>`; });
-  SEASONS.forEach(([n, col, ms]) => { for (const m of ms) h += `<rect x="${f1(X0 + m * mw + 1)}" y="74" width="${f1(mw - 2)}" height="14" fill="${col}"/>`;
-    const mid = ms[1]; h += `<text x="${f1(X0 + mid * mw + mw / 2)}" y="102" text-anchor="middle" font-size="11" fill="var(--ink)">${n}</text>`; });
-  h += `<rect x="${X0}" y="110" width="${X1 - X0}" height="14" rx="3" fill="${TP.t0[0]}"/><text x="${X0 + 6}" y="121" font-size="10.5" fill="#fff">T0 · the record, start to end (any number of years)</text>`;
+  { const x = 120, y = 590; h += `<text x="${x}" y="${y}" font-size="11.5" font-weight="700" fill="${TP.t4[2]}">TS.D · a dated slot: T4 on one day (TD)</text><text x="${x}" y="${y + 15}" font-size="11.5" fill="${TP.t4[2]}">with T1 / T2 / T3: a temporal-group slot</text>`; }
+  // the calendar (dated periods): year, quarter, month, NZ season, fortnight, day (weekends in the weekend colour), then the
+  // record (T0) across; codes on the left
+  const X0 = 600, X1 = 1180, Y = 30, rh = 17, gap2 = 4, MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], DAYS = 365, dw = (X1 - X0) / DAYS;
+  const md = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31], mstart = md.reduce((a, d, i) => (a.push((a[i - 1] || 0) + (i ? md[i - 1] : 0)), a), []).map((v, i) => i ? v : 0);
+  const dx = (d) => f1(X0 + d * dw), rowY = (k) => Y + k * (rh + gap2), lab = (k, code, name, col) => chip(520, rowY(k) + 13, code, col, 10) + `<text x="${548}" y="${rowY(k) + 12}" font-size="10.5" fill="var(--ink)">${name}</text>`;
+  const CAL = { ty: ["#2a0f22", "#2ec4b6", "#ffffff"], tq: ["#5b1a3b", "#2ec4b6", "#ffffff"], tm: ["#9d2f4b", "#2ec4b6", "#ffffff"], tf: ["#d8574a", "#7a1f32", "#ffffff"], td: ["#f4a261", "#b5651d", "#3a1c06"] };
+  // year
+  h += lab(0, "TY", "Year", CAL.ty) + `<rect x="${X0}" y="${rowY(0)}" width="${X1 - X0}" height="${rh}" fill="${CAL.ty[0]}"/><text x="${(X0 + X1) / 2}" y="${rowY(0) + 12.5}" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">2025</text>`
+    + `<text x="${X0 + 6}" y="${rowY(0) + 12.5}" font-size="10" fill="#fff" fill-opacity=".7">‹ 2024</text><text x="${X1 - 6}" y="${rowY(0) + 12.5}" text-anchor="end" font-size="10" fill="#fff" fill-opacity=".7">2026 ›</text>`;
+  // quarter
+  h += lab(1, "TQ", "Quarter", CAL.tq); [0, 3, 6, 9].forEach((m, i) => { const a = mstart[m], b = i < 3 ? mstart[m + 3] : DAYS; h += `<rect x="${dx(a) + 1}" y="${rowY(1)}" width="${f1((b - a) * dw - 2)}" height="${rh}" fill="${CAL.tq[0]}" fill-opacity="${i % 2 ? 0.8 : 1}"/><text x="${f1((+dx(a) + +dx(b)) / 2)}" y="${rowY(1) + 12.5}" text-anchor="middle" font-size="10.5" fill="#fff">Q${i + 1}</text>`; });
+  // month
+  h += lab(2, "TM", "Month", CAL.tm); MON.forEach((m, i) => { const a = mstart[i]; h += `<rect x="${dx(a) + 0.5}" y="${rowY(2)}" width="${f1(md[i] * dw - 1)}" height="${rh}" fill="${CAL.tm[0]}" fill-opacity="${i % 2 ? 0.78 : 1}"/><text x="${f1(+dx(a) + md[i] * dw / 2)}" y="${rowY(2) + 12.5}" text-anchor="middle" font-size="10" fill="#fff">${m}</text>`; });
+  // season (cyclic, T1): NZ seasons by month
+  h += lab(3, "T1", "Season", TP.t1); SEASONS.forEach(([n, col, ms]) => { for (const m of ms) h += `<rect x="${dx(mstart[m]) + 0.5}" y="${rowY(3)}" width="${f1(md[m] * dw - 1)}" height="${rh}" fill="${col}"/>`;
+    h += `<text x="${f1(+dx(mstart[ms[1]]) + md[ms[1]] * dw / 2)}" y="${rowY(3) + 12.5}" text-anchor="middle" font-size="10" fill="${n === "Winter" ? "#fff" : "#3a1c06"}">${n}</text>`; });
+  // fortnight: 26 blocks
+  h += lab(4, "TF", "Fortnight", CAL.tf); for (let i = 0; i < 27; i++) { const a = i * 14, b = Math.min(DAYS, a + 14); if (a >= DAYS) break; h += `<rect x="${dx(a) + 0.4}" y="${rowY(4)}" width="${f1((b - a) * dw - 0.8)}" height="${rh}" fill="${CAL.tf[0]}" fill-opacity="${i % 2 ? 0.7 : 1}"/>`; }
+  // day: 365, weekends (2025 starts on a Wednesday) in the weekend colour
+  h += lab(5, "TD", "Day", CAL.td); for (let d = 0; d < DAYS; d++) { const wd = (d + 2) % 7, we = wd >= 5; h += `<rect x="${dx(d)}" y="${rowY(5)}" width="${f1(Math.max(0.6, dw - 0.35))}" height="${rh}" fill="${we ? WEEKEND_C : CAL.td[0]}"/>`; }
+  h += `<text x="${X1}" y="${rowY(5) + rh + 11}" text-anchor="end" font-size="9.5" fill="var(--muted)">days: weekends in teal (T2)</text>`;
+  // the record (T0)
+  h += lab(6, "T0", "Record", TP.t0) + `<rect x="${X0}" y="${rowY(6)}" width="${X1 - X0}" height="${rh}" rx="3" fill="${TP.t0[0]}"/><text x="${X0 + 6}" y="${rowY(6) + 12.5}" font-size="10.5" fill="#fff">the full span of the record (any number of years)</text>`;
   // the flow: record -> seasons -> day groups -> weekdays -> time-of-day slots
-  const top = 160, FH = 400, cx = [540, 690, 840, 975, 1085], nw = 14, rib = (xa, a0, a1, xb, b0, b1, col, op) => { const m = (xa + xb) / 2;
+  const top = 240, FH = 420, cx = [540, 690, 840, 975, 1085], nw = 14, rib = (xa, a0, a1, xb, b0, b1, col, op) => { const m = (xa + xb) / 2;
     return `<path d="M${xa},${f1(a0)}C${m},${f1(a0)} ${m},${f1(b0)} ${xb},${f1(b0)}L${xb},${f1(b1)}C${m},${f1(b1)} ${m},${f1(a1)} ${xa},${f1(a1)}Z" fill="${col}" fill-opacity="${op}"/>`; };
   const gap = 8, sh = (FH - 3 * gap) / 4, sy = SEASONS.map((_, i) => top + i * (sh + gap));
   const dh = [(FH - gap) * 5 / 7, (FH - gap) * 2 / 7], dy = [top, top + dh[0] + gap];
@@ -155,20 +167,32 @@ function temporalSVG() {
 }
 
 const SEG_ROWS = { S: [["S0", "national", "the whole fleet", "national"], ["SR", "region (North / South Island)", "one island: its providers' outcomes rolled up, between provider and fleet", "region"], ["S1", "provider", "one provider (its water service area)", "prov"],
-    ["S2", "suburb", "one suburb (district metered area)", "sub"], ["SU", "use band", "one use band (Q1–Q4)", "band"], ["S3", "meter (household)", "one meter (household)", "hh"], ["SE", "end use", "one end use: a CNZ event within a meter", "end use"]],
-  T: [["T0", "full span", "the full span of the record", "full-span"], ["T1", "season", "each season, or none", "allseason · anyseason"], ["T2", "day group", "weekday and weekend, or none", "alldaytype · anyday"],
+    ["S2", "suburb", "one suburb (district metered area)", "sub"], ["S3", "meter (household)", "one meter (household)", "hh"], ["SE", "end use", "one end use: a CNZ event within a meter", "end use"]],
+  T: [["T0", "full span", "the full span of the record", "full-span"], ["TY", "year", "one calendar year (dated)", "year"], ["TQ", "quarter", "one quarter of a year (dated)", "quarter"], ["TM", "month", "one month (dated)", "month"],
+    ["TF", "fortnight", "one fortnight (dated)", "fortnight"], ["TD", "day", "one day (dated); its slots are TS.D", "day"], ["T1", "season", "each season, or none", "allseason · anyseason"], ["T2", "day group", "weekday and weekend, or none", "alldaytype · anyday"],
     ["T3", "weekday", "each weekday Mon–Sun, or none", "allday · anyday"], ["T4", "time-of-day slot", "each slot at the provider's resolution (60, 30, 15, 5, 1 min …), or none; dated with TS.D, or a temporal-group slot with T1 / T2 / T3", "allslot · anyslot"]] };
 const segTable = (rows, col) => `<table class="small" style="margin-top:6px"><thead><tr><th class="l">Code</th><th class="l">Level</th><th class="l">Unit</th><th class="l">Tokens</th></tr></thead><tbody>${rows.map(([c, l, u, t]) => `<tr><td class="l"><b style="color:${col}">${c}</b></td><td class="l">${esc(l)}</td><td class="l">${esc(u)}</td><td class="l"><code>${esc(t)}</code></td></tr>`).join("")}</tbody></table>`;
 
+const svgBtns = (id, name) => `<div class="row" style="gap:6px;justify-content:flex-end;margin:0 0 4px"><button class="btn" type="button" data-svgcopy="${id}" style="padding:1px 8px;font-size:12px">Copy SVG</button><button class="btn" type="button" data-svgsave="${id}|${name}" style="padding:1px 8px;font-size:12px">Download SVG</button></div>`;
+// a diagram as a standalone SVG file: namespaced, the page's colour variables resolved, a white background
+function diagramSVG(id) { const el = document.querySelector("#" + id + " svg"); if (!el) return null; const c = el.cloneNode(true), vb = (c.getAttribute("viewBox") || "0 0 1200 600").split(/\s+/).map(Number);
+  c.setAttribute("xmlns", "http://www.w3.org/2000/svg"); c.setAttribute("width", vb[2]); c.setAttribute("height", vb[3]); c.removeAttribute("style"); c.setAttribute("font-family", "system-ui, sans-serif");
+  let out = c.outerHTML.replace(/^<svg([^>]*)>/, `<svg$1><rect x="${vb[0]}" y="${vb[1]}" width="${vb[2]}" height="${vb[3]}" fill="#ffffff"/>`);
+  const cs = getComputedStyle(document.documentElement); out = out.replace(/var\((--[a-z0-9-]+)\)/gi, (m, v) => (v === "--ink" ? "#1a1a1a" : v === "--muted" ? "#666666" : cs.getPropertyValue(v).trim()) || "#888888");
+  return '<?xml version="1.0" encoding="UTF-8"?>\n' + out; }
+document.addEventListener("click", async (e) => { const t = e.target; if (!t || !t.closest) return; let b;
+  if ((b = t.closest("[data-svgcopy]"))) { const svg = diagramSVG(b.dataset.svgcopy); if (!svg) return; let ok = false; try { await navigator.clipboard.writeText(svg); ok = true; } catch (_) {} toastMsg(ok ? "SVG copied" : "Copy failed: the browser blocked clipboard access"); return; }
+  if ((b = t.closest("[data-svgsave]"))) { const [id, name] = b.dataset.svgsave.split("|"), svg = diagramSVG(id); if (!svg) return; const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" })); a.download = name + ".svg"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); } });
 V.about = () => `<h1>About</h1>
   <p class="lead">LINZ, Stats NZ and climate data from OpenMeteo compiled in a database for research. The following were also compiled and integrated: residential water charges 2026/27 for each council or water provider; and smart water meter deployment documents.</p>
   <div class="card small" style="border-left:4px solid var(--warn,#c99700)"><b>Vibecoded using Claude Opus 5.5.</b> This tool has been developed with minimal validation and is more a form of guidance than a source of truth. Reference with caution.</div>
   <h2>Spatial segmentation</h2>
   <p class="small muted">Each level sits inside the one above. Right: a New Zealand territory, chosen at random on each visit, zoomed from the island to one suburb, one household and its end uses.</p>
-  <div class="card" id="about-spatial" style="padding:8px">${spatialSVG()}</div>${segTable(SEG_ROWS.S, SP.s1[0])}
+  ${svgBtns("about-spatial", "nz-spatial-segmentation")}<div class="card" id="about-spatial" style="padding:8px">${spatialSVG()}</div>${segTable(SEG_ROWS.S, SP.s1[0])}
   <h2>Temporal segmentation</h2>
-  <p class="small muted">The record (T0) splits into New Zealand's seasons, day groups and weekdays, down to time-of-day slots. A slot is either dated (TS.D) or grouped with a season, day group or weekday.</p>
-  <div class="card" id="about-temporal" style="padding:8px">${temporalSVG()}</div>${segTable(SEG_ROWS.T, TP.t2[0])}
+  <p class="small muted">Dated periods (top): the record (T0) divides into years, quarters, months, fortnights and days. Cyclic groupings (Euler and flow): New Zealand's seasons, day groups and weekdays, down to time-of-day slots. A slot is either dated (TS.D: on one day) or grouped with a season, day group or weekday.</p>
+  ${svgBtns("about-temporal", "nz-temporal-segmentation")}<div class="card" id="about-temporal" style="padding:8px">${temporalSVG()}</div>${segTable(SEG_ROWS.T, TP.t2[0])}
   <h2>How to cite</h2>
   <p class="small">Hammond, R. (2026). <i>Explore NZ Suburb Water: source bibliography for New Zealand suburb-level water-demand variables</i> [Data set]. Zenodo. <a href="https://doi.org/10.5281/zenodo.24856529" target="_blank" rel="noopener">https://doi.org/10.5281/zenodo.24856529</a>. Every source used: <a href="https://water-rha-nz.github.io/explore-nz-suburb-water/citations.bib" target="_blank" rel="noopener">citations.bib</a>.</p>
   <p class="small muted">Code: Apache-2.0. Data, exports and labels: CC BY 4.0. LINZ, Stats NZ and Open-Meteo data under CC BY 4.0.</p>

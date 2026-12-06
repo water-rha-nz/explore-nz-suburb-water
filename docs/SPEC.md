@@ -1424,3 +1424,9 @@ Configure → 2.2 → *Provider codes in your files*:
   - **Euler:** T0 full span ⊃ T1 season ⊃ T2 day group ⊃ T3 weekday ⊃ T4 time-of-day slot, with the all/any tokens and TS.D.
   - **Calendar:** New Zealand seasons under the months, and the record (T0) across.
   - **Flow:** the record to seasons to weekday or weekend to Mon–Sun to one weekday's slots (an illustrative daily profile).
+
+## 96. About diagrams: SVG copy, calendar levels
+
+- **SVG copy:** each About diagram has *Copy SVG* (to the clipboard) and *Download SVG*. The SVG is standalone: namespaced, with the page's colours resolved and a white background.
+- **Spatial:** the outer level is named *Fleet / National* again. The use band (SU) is removed from the diagram, the parcels and the code table.
+- **Temporal, the dated calendar:** across the top are TY year, TQ quarter, TM month, the NZ season (T1, cyclic), TF fortnight, TD day (365 days, with weekends in the weekend colour) and the record (T0). A dated slot (TS.D) is a T4 slot on one day (TD). The code table lists TY, TQ, TM, TF and TD.
