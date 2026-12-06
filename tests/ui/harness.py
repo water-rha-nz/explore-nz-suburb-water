@@ -60,6 +60,8 @@ with sync_playwright() as p:
             pg.evaluate("(() => { const el = document.querySelector('#about-spatial-b'); if (el) el.innerHTML = spatialB(); })()"); pg.wait_for_timeout(300)
             for pid in ("about-spatial-a", "about-spatial-b", "about-temporal-a", "about-temporal-b", "about-spatial-c", "about-temporal-c"): open(os.path.join(OUT, pid + ".svg"), "w").write(pg.evaluate(f"diagramSVG('{pid}')"))
             for pid, comp in (("about-spatial-b", "household"), ("about-temporal-b", "calendar")): open(os.path.join(OUT, f"{pid}-{comp}.svg"), "w").write(pg.evaluate(f"diagramSVG('{pid}', '{comp}')"))
+            for cid in ("about-spatial-c", "about-temporal-c"): open(os.path.join(OUT, cid + "-codes.svg"), "w").write(pg.evaluate(f"CODE_CHEVRONS['{cid}']()"))
+            errors.append("codes-only: " + str(pg.evaluate("Object.keys(CODE_CHEVRONS).map(k => { const s = CODE_CHEVRONS[k](); return k + ' ' + s.length + ' bytes, ' + s.match(/width=\"(\\d+)\"/)[1] + ' px wide, background ' + /<rect/.test(s) + ', words ' + /Season|Island|Record/.test(s); }).join('; ')")))
             errors.append("about components: " + str(pg.evaluate("document.querySelectorAll('[data-svgcopy*=\"|\"]').length")))
             # text outside its figure, or text inside a box that overruns it (the nested boxes)
             errors.append("about text check: " + json.dumps(pg.evaluate("""(() => { const out = [];
