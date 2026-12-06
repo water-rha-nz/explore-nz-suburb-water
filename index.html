@@ -5589,7 +5589,7 @@ function dtHTML(k, specFn) {
   return `<div data-dt="${esc(k)}"><div class="row small" style="gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 6px">${spec.opts.toolbar || ""}<span class="muted">${counts}</span>${chips}
       ${chips || st.sort.length || st.order ? `<button type="button" class="btn" style="padding:0 6px" data-dt-clear="${esc(k)}" title="Clear filters, grouping, sort and column order">Clear all</button>` : ""}${nav}
       ${spec.opts.onChart ? `<button type="button" class="btn ${sel.size || dtRowSel(k).size ? "primary" : ""}" data-dt-chart="${esc(k)}" title="Ctrl+click column headings (x, then y) and rows or group rows, then add them to the Compare suburbs chart">Add to chart${sel.size || dtRowSel(k).size ? ` (${sel.size} col, ${dtRowSel(k).size} row${dtRowSel(k).size === 1 ? "" : "s"})` : ""}</button>` : ""}
-      ${spec.opts.copy ? `<button type="button" class="btn" data-dt-copy="${esc(k)}" title="Copy the rows shown (all pages) like Excel: naming columns plus selected columns, or every column">Copy table</button>` : ""}${spec.opts.copy ? `<button type="button" class="btn" data-dt-latex="${esc(k)}" title="Copy the rows shown as a LaTeX table description: caption, label, placement, column layout, a tab-separated header and rows, then notes">Copy LaTeX table</button>` : ""}</div>
+      ${spec.opts.copy ? `<button type="button" class="btn" data-dt-copy="${esc(k)}" title="Copy the rows shown (all pages) like Excel: naming columns plus selected columns, or every column">Copy table</button>` : ""}${spec.opts.copy ? `<button type="button" class="btn" data-dt-svg="${esc(k)}" title="Download the rows shown as an SVG table with databars (the LaTeX table, drawn)">SVG table</button>` : ""}${spec.opts.copy ? `<button type="button" class="btn" data-dt-latex="${esc(k)}" title="Copy the rows shown as a LaTeX table description: caption, label, placement, column layout, a tab-separated header and rows, then notes">Copy LaTeX table</button>` : ""}</div>
     <div class="card scroll" style="padding:0;${spec.opts.maxHeight ? `max-height:${spec.opts.maxHeight}px;` : ""}"><table><thead><tr>${th}</tr></thead><tbody>${body || `<tr><td colspan="${v.cols.length}" class="muted">${esc(spec.opts.empty || "No rows.")}</td></tr>`}</tbody></table></div>${spec.opts.footer || ""}</div>`;
 }
 function dtRedraw(k) { const el = document.querySelector(`[data-dt="${CSS.escape(k)}"]`), fn = DT.specs[k]; if (el && fn) el.outerHTML = dtHTML(k, fn); dtSave();
@@ -5676,7 +5676,9 @@ function dtLatex(k, v, cc) {
   return texTable(cap, head, rows, cc.map((c) => !!c.num), notes); }
 // LaTeX table description from a caption, a header, rows (cell text), which columns are numbers, and notes (units of the
 // columns are added from "(unit)" in their headings; the date and source note last)
+let TEX_CAPTURE = null;   // set to receive a table's parts instead of its LaTeX text (the SVG table)
 function texTable(cap, head, rows, nums, notes) {
+  if (TEX_CAPTURE) { TEX_CAPTURE({ cap, head, rows, nums, notes: (notes || []).slice() }); }
   cap = String(cap || "Table").replace(/\s+/g, " ").trim(); notes = (notes || []).slice();
   const slug = cap.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "table";
   const cell = (x) => String(x ?? "").replace(/[\t\r\n]+/g, " ").trim(); rows = rows.map((r) => r.map(cell)); head = head.map(cell);
@@ -5688,6 +5690,57 @@ function texTable(cap, head, rows, nums, notes) {
   notes.push(`Source: compiled from the sources listed in \\citet{hammond2026sources}; data as displayed in NZ Suburb Water Profiles on ${new Date().toISOString().slice(0, 10)}.`);
   return [`caption: ${cap}`, `label: tab:${slug}`, `placement: htbp | landscape: ${head.length > 6 ? "yes" : "no"} | size: small`, `long: ${rows.length > 25 ? "yes" : "no"}`,
     `layout: ${grouped ? "group=multirow | " : ""}${layout.join(" | ")}`, head.join("\t"), ...rows.map((r) => r.join("\t")), "", "Notes", ...notes.map((n) => "Note:\t" + n)].join("\n"); }
+
+// ---- the table as an SVG legend: the LaTeX table's caption, header, rows and notes, with visual aids: databars on number columns
+// (scaled per column; per row when opts.byRow, as in the pivoted water service area table), the bar in the statistic's legend
+// colour where it has one (opts.colour(r, c, v)), a min–max scale under each bar column, zebra rows, separators where the first
+// column's value changes (groups), dimmed "–" for missing values
+function tableSVG(T, opts) { opts = opts || {}; const FONTF = "Arial, Helvetica, sans-serif", fs = 12, hfs = 12, lh = 22, pad = 8, cw = 6.4;
+  const head = T.head.map((h) => String(h)), rows = T.rows.map((r) => r.map((x) => String(x ?? ""))), nums = T.nums || [], n = head.length;
+  const num = (x) => { const v = parseFloat(String(x).replace(/[,$%]/g, "")); return isFinite(v) ? v : null; };
+  const isBar = head.map((_, j) => !!nums[j] && rows.some((r) => num(r[j]) != null));
+  // scales: per column, or per row for the pivoted table
+  const colMax = head.map((_, j) => Math.max(0, ...rows.map((r) => Math.abs(num(r[j]) ?? 0)))), colMin = head.map((_, j) => { const v = rows.map((r) => num(r[j])).filter((x) => x != null); return v.length ? Math.min(...v) : 0; });
+  const rowMax = rows.map((r) => Math.max(0, ...r.map((x, j) => isBar[j] ? Math.abs(num(x) ?? 0) : 0)));
+  const wrap = (t, w) => { const out = []; let ln = ""; for (const wd of t.split(/\s+/)) { if ((ln + " " + wd).trim().length * cw > w && ln) { out.push(ln); ln = wd; } else ln = (ln + " " + wd).trim(); } if (ln) out.push(ln); return out.slice(0, 3); };
+  const textW = head.map((h, j) => Math.max(...rows.map((r) => r[j].length), 1) * cw);
+  const colW = head.map((h, j) => Math.min(isBar[j] ? 160 : 240, Math.max(isBar[j] ? 110 : 40, textW[j] + (isBar[j] ? 70 : 0), Math.min(h.length * cw, isBar[j] ? 140 : 200)) + 2 * pad));
+  const hw = head.map((h, j) => wrap(h, colW[j] - 2 * pad)), hh = Math.max(...hw.map((l) => l.length)) * 15 + 12;
+  const W = colW.reduce((a, b) => a + b, 0) + 2, capL = wrap(T.cap || "", (W - 20) / 1.5), top = 10 + capL.length * 18 + 6;
+  const noteL = (T.notes || []).flatMap((nt) => wrap(nt, W - 20)), scaleH = !opts.byRow && isBar.some(Boolean) ? 18 : 0;
+  const H = top + hh + rows.length * lh + scaleH + 10 + noteL.length * 15 + 10;
+  const e = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  let h = "", y = 10; capL.forEach((l) => { y += 17; h += `<text x="10" y="${y}" font-size="14" font-weight="700" fill="#1a1a1a">${e(l)}</text>`; });
+  // header band
+  h += `<rect x="1" y="${top}" width="${W - 2}" height="${hh}" fill="#1f2a3a"/>`; let x = 1;
+  head.forEach((_, j) => { hw[j].forEach((l, k) => { h += `<text x="${isBar[j] ? x + colW[j] - pad : x + pad}" y="${top + 16 + k * 15}" ${isBar[j] ? 'text-anchor="end"' : ""} font-size="${hfs}" font-weight="700" fill="#ffffff">${e(l)}</text>`; }); x += colW[j]; });
+  // rows
+  let ry = top + hh, band = 0;
+  rows.forEach((r, i) => { if (i && r[0] !== rows[i - 1][0] && rows.some((q, k) => k && q[0] === rows[k - 1][0])) band++;
+    h += `<rect x="1" y="${ry}" width="${W - 2}" height="${lh}" fill="${i % 2 ? "#f4f6f9" : "#ffffff"}"/>`;
+    if (i && r[0] !== rows[i - 1][0] && rows.some((q, k) => k && q[0] === rows[k - 1][0])) h += `<line x1="1" y1="${ry}" x2="${W - 1}" y2="${ry}" stroke="#1f2a3a" stroke-width="1.2"/>`;
+    let cx = 1;
+    r.forEach((v, j) => { const vv = num(v), cwj = colW[j], first = j === 0 && i && v === rows[i - 1][0];
+      if (isBar[j]) { const mx = opts.byRow ? rowMax[i] : colMax[j], bw = cwj - 2 * pad - 56, frac = vv == null || !mx ? 0 : Math.abs(vv) / mx;
+        if (v === "" || v === "–") h += `<text x="${cx + cwj - pad}" y="${ry + 15}" text-anchor="end" font-size="${fs}" fill="#9aa3ad">–</text>`;
+        else if (vv == null) h += `<text x="${cx + cwj - pad}" y="${ry + 15}" text-anchor="end" font-size="${fs}" fill="#1a1a1a">${e(v)}</text>`;   // text in a number column (e.g. Island)
+        else { const col = (opts.colour && opts.colour(i, j, vv)) || "#7fa7d6";
+          h += `<rect x="${cx + pad}" y="${ry + 5}" width="${bw}" height="${lh - 10}" fill="#e6ebf1"/><rect x="${cx + pad}" y="${ry + 5}" width="${(bw * frac).toFixed(1)}" height="${lh - 10}" fill="${col}"/>`
+            + `<text x="${cx + cwj - pad}" y="${ry + 15}" text-anchor="end" font-size="${fs}" fill="#1a1a1a">${e(v)}</text>`; } }
+      else h += `<text x="${cx + pad}" y="${ry + 15}" font-size="${fs}" ${j === 0 ? 'font-weight="700"' : ""} fill="${first ? "#9aa3ad" : "#1a1a1a"}">${e(first ? "" : v.length * cw > cwj - 2 * pad ? v.slice(0, Math.floor((cwj - 2 * pad) / cw) - 1) + "…" : v)}</text>`;
+      cx += cwj; });
+    ry += lh; });
+  h += `<rect x="1" y="${top}" width="${W - 2}" height="${ry - top}" fill="none" stroke="#1f2a3a" stroke-width="1.2"/>`;
+  // a scale under each bar column: 0 to its maximum
+  if (scaleH) { let sx = 1; head.forEach((_, j) => { if (isBar[j]) { const bw = colW[j] - 2 * pad - 56; h += `<line x1="${sx + pad}" y1="${ry + 6}" x2="${sx + pad + bw}" y2="${ry + 6}" stroke="#9aa3ad"/><text x="${sx + pad}" y="${ry + 17}" font-size="10" fill="#555">0</text><text x="${sx + pad + bw}" y="${ry + 17}" text-anchor="end" font-size="10" fill="#555">${e(+colMax[j].toPrecision(3))}</text>`; } sx += colW[j]; }); }
+  let ny = ry + scaleH + 10; noteL.forEach((l) => { ny += 14; h += `<text x="10" y="${ny}" font-size="11" fill="#444">${e(l)}</text>`; });
+  if (opts.byRow) { ny += 14; h += `<text x="10" y="${ny}" font-size="11" fill="#444">Bars: each value relative to the largest in its row.</text>`; }
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${ny + 10}" width="${W}" height="${ny + 10}" font-family="${FONTF}"><rect width="${W}" height="${ny + 10}" fill="#ffffff"/>${h}</svg>`; }
+function saveSVGText(svg, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
+// data tables: the same parts as Copy LaTeX table
+document.addEventListener("click", (e) => { const b = e.target && e.target.closest && e.target.closest("[data-dt-svg]"); if (!b) return; const k = b.dataset.dtSvg, { v, cc } = dtCopyCols(k); let parts = null;
+  TEX_CAPTURE = (p) => { parts = p; }; try { dtLatex(k, v, cc); } finally { TEX_CAPTURE = null; }
+  if (parts) { saveSVGText(tableSVG(parts), (parts.cap || "table").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40) + ".svg"); toastMsg("SVG table saved"); } });
 
 // ---------------------------------------------------------------- every table on DTable (docs/SPEC.md section 50)
 "use strict";
@@ -6950,12 +7003,19 @@ async function copyText(txt, what) { let ok = false; try { await navigator.clipb
 function exportMenu(where) { const it = (inner) => `<div style="padding:2px 0">${inner}</div>`, hd = (t) => `<div class="muted small" style="margin:6px 0 2px">${t}</div>`;
   return `<details class="mv-export" style="display:inline-block;position:relative"><summary class="btn" style="list-style:none;cursor:pointer">Export ▾</summary><div class="card" style="position:absolute;z-index:20;right:0;min-width:260px;margin-top:4px;padding:6px 10px;box-shadow:0 4px 16px rgba(0,0,0,.15);text-align:left">
     ${where === "map" ? hd("Image") + it(`<button class="btn" type="button" data-msopen style="width:100%" title="Export this view as an SVG file, with fonts, colours and layout settings">SVG image…</button>`) + it(`<button class="btn" type="button" data-tgopen style="width:100%" title="A target chart of the water service areas: a wedge per statistic, with its own settings and preview">Target chart…</button>`) : ""}
-    ${hd("Data")}${it(`<button class="btn" type="button" data-texcopy="${where}" style="width:100%" title="Copy the data shown as a LaTeX table description (caption, layout, tab-separated rows, notes)">Copy LaTeX table</button>`)}
+    ${hd("Data")}${it(`<button class="btn" type="button" data-texsvg="${where}" style="width:100%" title="Download the data shown as an SVG table with databars in the legend colours">Download SVG table</button>`)}${it(`<button class="btn" type="button" data-texcopy="${where}" style="width:100%" title="Copy the data shown as a LaTeX table description (caption, layout, tab-separated rows, notes)">Copy LaTeX table</button>`)}
     ${hd("Sources (BibTeX)")}${it(`<button class="btn" type="button" data-bibcopy="${where}|shown" style="width:100%">Copy sources of the data shown</button>`)}${it(`<button class="btn" type="button" data-bibcopy="${where}|all" style="width:100%">Copy all sources in the database</button>`)}</div></details>`; }
 { const f = rgButtonsHTML; rgButtonsHTML = function () { const h = f(), p = typeof ptProgHTML === "function" ? ptProgHTML() : "", m = " " + exportMenu("region");
     return p && h.endsWith(p) ? h.slice(0, h.length - p.length) + m + p : h + m; }; }
 document.addEventListener("click", (e) => { const t = e.target; if (!t || !t.closest) return; const b = t.closest(".mv-export button"); if (b) { const d = b.closest("details"); if (d) d.open = false; } });
 document.addEventListener("click", async (e) => { const t = e.target; if (!t || !t.closest) return; let b;
+  if ((b = t.closest("[data-texsvg]"))) { e.preventDefault(); try { const T = b.dataset.texsvg === "region" ? regionTable() : mapTable(), pivot = T.head[0] === "Statistic";
+      // a bar's colour: the statistic's legend colour for the value where it is on a map colour level
+      const statFor = (i, j) => pivot ? T.stats[i - 2] : T.stats[j - (T.head.length - T.stats.length)];
+      const legendColour = (f, v) => { if (!f) return null; if (lvOn("fill") && LV("fill").get() === f[0]) return colourOf(v, scaleFor(f)); if (lvOn("edge") && LV("edge").get() === f[0]) return col2(v); if (lvOn("wsa") && LV("wsa").get() === f[0]) return col3(v); return null; };
+      const notes = T.notes.concat([`Source: compiled from the sources listed in Hammond (2026), https://doi.org/10.5281/zenodo.24856529; data as displayed on ${new Date().toISOString().slice(0, 10)}.`]);
+      saveSVGText(tableSVG({ cap: T.caption, head: T.head, rows: T.rows, nums: T.nums, notes }, { byRow: pivot, colour: (i, j, v) => legendColour(statFor(i, j), v) }), (b.dataset.texsvg === "region" ? "region" : "map") + "-table.svg"); toastMsg("SVG table saved"); }
+    catch (err) { toastMsg("Export failed: " + err.message); } return; }
   if ((b = t.closest("[data-texcopy]"))) { e.preventDefault(); try { const T = b.dataset.texcopy === "region" ? regionTable() : mapTable();
       await copyText(texTable(T.caption, T.head, T.rows, T.nums, T.notes), `Copied a LaTeX table: ${T.rows.length} rows × ${T.head.length} columns`); } catch (err) { toastMsg("Copy failed: " + err.message); } return; }
   if ((b = t.closest("[data-bibcopy]"))) { e.preventDefault(); const [where, scope] = b.dataset.bibcopy.split("|"); const d = b.closest("details"); if (d) d.open = false;
