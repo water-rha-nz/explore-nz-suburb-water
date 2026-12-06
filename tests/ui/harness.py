@@ -70,6 +70,10 @@ with sync_playwright() as p:
         if st == "explore" and pg.query_selector("#datamap"):   # anonymous territory tiles
             pg.evaluate("document.querySelector('#datamap').scrollIntoView()"); pg.wait_for_timeout(300)
             js2 = lambda q: pg.evaluate(q)
+            errors.append("provider export: " + json.dumps(js2("""(() => { const keepF = BATCH.files.provider, keepT = TAC.rows;
+              BATCH.files.provider = readCSV('M_SUBURB,OTHER SPELLINGS,PRVDR,M_TERRITORY\\nAcacia Bay,,TDC,Taupo District\\nWairakei,,TDC,Taupo District\\n');
+              TAC.rows = [{ ta_code: (BATCH.tas || []).find((t) => /Taup/.test(t.name || '')) ? BATCH.tas.find((t) => /Taup/.test(t.name)).code : '022', year: 2023, households: 20000, hh_size_mean: 2.5 }, { ta_code: '022', year: 2018, households: 1, hh_size_mean: 1 }];
+              const r = refinedFiles().out.provider.rows; BATCH.files.provider = keepF; TAC.rows = keepT; return r.slice(0, 3).map((x) => x.join(',')).join(' | '); })()""")))
             errors.append("map view background territories (map view, study scope): " + str(js2("document.querySelectorAll('#mv-map svg > path').length")))
             for k in ("map", "territories"): js2(f"document.querySelector('#mv-legend [data-mvlayer={k}]').click()"); pg.wait_for_timeout(1200)
             el = pg.query_selector("#datamap"); el and el.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_carto_ta_suburbs.png"))

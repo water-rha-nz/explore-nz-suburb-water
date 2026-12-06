@@ -1387,3 +1387,10 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
 
 - **From 0:** the target's linear and log scales start at 0 (*Scales start at 0*, on by default), so wedge length is in proportion to the value. Statistics with negative values keep their lowest value as the start. Rank is unchanged.
 - **Statistics not on the map:** each of the target's statistics not on a map colour level has a scale (as set, rank, linear or log) next to its colour scheme. Statistics on map levels follow the scale set in the Display panel, unless the panel's overall *Scale* overrides it.
+
+## 92. PROVIDER and SERVICE AREA POP in the refined provider file
+
+- **New columns:** the refined `nz_suburb_provider` download (Configure → refined files) adds `PROVIDER` and `SERVICE AREA POP`, after your file's columns.
+  - `PROVIDER`: the row's PRVDR.
+  - `SERVICE AREA POP`: the population living in households in the provider's service area. It is the latest census territory figures (Stats NZ households × mean household size, `ta_census`), summed over the territories the provider serves (its rows' territories and the selected territories assigned to it). Each of the provider's rows carries the same value. It is empty where a territory lacks census figures.
+- **Your file is unchanged:** the loaded file isn't modified; the columns are added to the download only.
