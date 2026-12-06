@@ -586,7 +586,15 @@ function allocateHTML() {
   }
   return `<div class="card"><h3>Provider codes in your files</h3>
     ${codes.length ? `<table><thead><tr><th class="l">PRVDR / PROVIDER</th><th>Rows</th><th class="l">File</th><th class="l">Saved provider</th><th class="l"></th></tr></thead><tbody>${codeRows}</tbody></table>
-      <p class="small muted">Codes resolve through your match, else a saved provider's PRVDR, legacy code, alias or name. Matches feed each TA's PRVDR in 2.1.</p>` : '<p class="small muted">No provider codes: add nz_suburb_provider.csv or nz_suburb_map.csv in 2.1.</p>'}</div>
+      <p class="small muted">Codes resolve through your match, else a saved provider's PRVDR, legacy code, alias or name. Matches feed each TA's PRVDR in 2.1.</p>` : '<p class="small muted">No provider codes in your files yet: add nz_suburb_provider.csv or nz_suburb_map.csv in 2.1, or add codes below.</p>'}
+    <div class="row small" style="gap:6px;align-items:center;margin-top:8px;flex-wrap:wrap"><b>Add a code</b> <input type="text" id="pcode-new" placeholder="code, e.g. WWL" style="width:110px" aria-label="New provider code"> stands for
+      <select id="pcode-prov" aria-label="Saved provider">${opts("")}</select> <button class="btn" type="button" id="pcode-add" style="padding:1px 8px">Add</button></div>
+    ${(() => { // territories whose files give no code: a code set here is the study's own (kept with the study as its acronym)
+      const fileA = (x) => ((filePrvdr(x) || {}).acronyms || [])[0] || "";
+      const rows = sel.filter((x) => !fileA(x)).map((x) => ({ x, a: configuredAcronym(x), own: !!(BATCH.acr || {})[x] }));
+      return rows.length ? `<p class="small" style="margin:10px 0 4px"><b>Territories without a code in your files</b> <span class="muted">· set the code (PRVDR) the study uses for each; exports leave it blank otherwise</span></p>
+        <table><tbody>${rows.map(({ x, a, own }) => `<tr><td class="l">${esc(taOf(x).name)}</td><td class="l small muted">${esc(prvdrFor(x) || "")}</td>
+          <td class="l"><input type="text" data-acrset="${x}" value="${esc(own ? a : "")}" placeholder="code" style="width:100px" aria-label="Provider code for ${esc(taOf(x).name)}">${own ? ` <button class="btn" type="button" data-acrclear="${x}" style="padding:0 6px">clear</button>` : ""}</td></tr>`).join("")}</tbody></table>` : ""; })()}</div>
   <div class="row" style="margin:14px 0 8px;justify-content:space-between"><h2 style="margin:0">${esc(t.name)} <span class="small muted">· ${esc(prvdrFor(c))}</span></h2>${taNav(c, "data-ata")}</div>
   <div class="row" style="margin:0 0 8px">${sel.map((x) => `<button class="btn ${x === c ? "primary" : ""}" type="button" data-ata="${x}">${esc(taOf(x).name)}${BATCH.linz[x] ? (unassigned(x).length ? ` <span class="tag warn">${unassigned(x).length}</span>` : " ✓") : " …"}</button>`).join("")}</div>
   ${detail}
@@ -1253,3 +1261,12 @@ document.addEventListener("change", async (e) => {
   if (STUDY.id) { try { await loadBatchData(); loadConfig(STUDY.id); } catch (err) { toastMsg(err.message); } }
   render();
 });
+
+// provider codes not in your files: a code for a saved provider (a match, like a file's), and a territory's own code (PRVDR)
+document.addEventListener("click", (e) => { const t = e.target; if (!t || !t.closest) return;
+  if (t.closest("#pcode-add")) { const code = ($("#pcode-new") || {}).value || "", prov = ($("#pcode-prov") || {}).value || "";
+    if (!code.trim()) return toastMsg("Type a code first"); if (!prov) return toastMsg("Choose the saved provider it stands for");
+    BATCH.matches[norm(code)] = prov; BATCH.valid = {}; saveSel(); toastMsg(`${code.trim().toUpperCase()} → ${prov}`); return drawBatch(); }
+  const b = t.closest("[data-acrclear]"); if (b) { BATCH.acr = BATCH.acr || {}; delete BATCH.acr[b.dataset.acrclear]; saveSel(); return drawBatch(); } });
+document.addEventListener("change", (e) => { const t = e.target; if (!t || !t.dataset || !t.dataset.acrset) return; const c = t.dataset.acrset, v = t.value.trim().toUpperCase();
+  BATCH.acr = BATCH.acr || {}; v ? BATCH.acr[c] = v : delete BATCH.acr[c]; saveSel(); drawBatch(); });

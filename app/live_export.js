@@ -252,7 +252,7 @@ function exportSubs() {
 function prvdrInfo(tc) {
   if (!tc || typeof configuredAcronym !== "function") return { prvdr: "", src: "", code: explorerCode(tc) };
   const a = configuredAcronym(tc), f = typeof filePrvdr === "function" ? filePrvdr(tc) : null;
-  const src = !a ? "" : BATCH.acr && BATCH.acr[tc] ? "study" : f && (f.acronyms || []).includes(a) ? "provider file" : "provider match";
+  const src = !a ? "" : f && (f.acronyms || []).includes(a) ? "provider file" : BATCH.acr && BATCH.acr[tc] ? "study" : "provider match";
   return { prvdr: a || "", src, code: explorerCode(tc) };
 }
 function explorerCode(tc) { const t = (BATCH.tas || []).find((x) => x.code === tc) || {}; const r = (D.index || []).find((x) => x.ta_code === tc) || {};
