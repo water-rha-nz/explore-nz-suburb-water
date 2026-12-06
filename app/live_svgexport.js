@@ -61,7 +61,7 @@ let exportDialogHTML = function () {
     <div class="row" style="gap:6px;margin-top:10px;position:sticky;bottom:0;background:var(--panel);padding:6px 0"><button class="btn primary" type="button" data-msdownload>Download SVG</button><button class="btn" type="button" data-msreset>Reset settings</button></div></div>`;
 };
 const MSP = { open: false };
-function openExport() { if (typeof TGP === "object") TGP.open = false; MSP.open = true; msPanel(true); setTimeout(() => { try { drawDecor(); } catch (_) {} }, 0); const m = $("#datamap"); if (m && m.scrollIntoView) m.scrollIntoView({ block: "start", behavior: "smooth" }); }
+function openExport() { if (typeof TGP === "object") TGP.open = false; if (typeof TBP === "object") TBP.open = false; MSP.open = true; msPanel(true); setTimeout(() => { try { drawDecor(); } catch (_) {} }, 0); const m = $("#datamap"); if (m && m.scrollIntoView) m.scrollIntoView({ block: "start", behavior: "smooth" }); }
 function msPanel(force) { const el = $("#mv-legend"); if (!el) return; if (!force && el.querySelector("#ms-panel")) return; el.innerHTML = exportDialogHTML(); }
 // while the panel is open the legend column shows it (and isn't re-rendered under the cursor while settings change)
 { const f = legendHTML; legendHTML = function () { if (MSP.open) return msPanel(false); return f(); }; }
@@ -435,19 +435,12 @@ async function copyText(txt, what) { let ok = false; try { await navigator.clipb
 function exportMenu(where) { const it = (inner) => `<div style="padding:2px 0">${inner}</div>`, hd = (t) => `<div class="muted small" style="margin:6px 0 2px">${t}</div>`;
   return `<details class="mv-export" style="display:inline-block;position:relative"><summary class="btn" style="list-style:none;cursor:pointer">Export ▾</summary><div class="card" style="position:absolute;z-index:20;right:0;min-width:260px;margin-top:4px;padding:6px 10px;box-shadow:0 4px 16px rgba(0,0,0,.15);text-align:left">
     ${where === "map" ? hd("Image") + it(`<button class="btn" type="button" data-msopen style="width:100%" title="Export this view as an SVG file, with fonts, colours and layout settings">SVG image…</button>`) + it(`<button class="btn" type="button" data-tgopen style="width:100%" title="A target chart of the water service areas: a wedge per statistic, with its own settings and preview">Target chart…</button>`) : ""}
-    ${hd("Data")}${it(`<button class="btn" type="button" data-texsvg="${where}" style="width:100%" title="Download the data shown as an SVG table with databars in the legend colours">Download SVG table</button>`)}${it(`<button class="btn" type="button" data-texcopy="${where}" style="width:100%" title="Copy the data shown as a LaTeX table description (caption, layout, tab-separated rows, notes)">Copy LaTeX table</button>`)}
+    ${hd("Data")}${it(`<button class="btn" type="button" data-tbopen="${where}" style="width:100%" title="The data shown as an SVG table with databars: settings, preview and download">SVG table…</button>`)}${it(`<button class="btn" type="button" data-texcopy="${where}" style="width:100%" title="Copy the data shown as a LaTeX table description (caption, layout, tab-separated rows, notes)">Copy LaTeX table</button>`)}
     ${hd("Sources (BibTeX)")}${it(`<button class="btn" type="button" data-bibcopy="${where}|shown" style="width:100%">Copy sources of the data shown</button>`)}${it(`<button class="btn" type="button" data-bibcopy="${where}|all" style="width:100%">Copy all sources in the database</button>`)}</div></details>`; }
 { const f = rgButtonsHTML; rgButtonsHTML = function () { const h = f(), p = typeof ptProgHTML === "function" ? ptProgHTML() : "", m = " " + exportMenu("region");
     return p && h.endsWith(p) ? h.slice(0, h.length - p.length) + m + p : h + m; }; }
 document.addEventListener("click", (e) => { const t = e.target; if (!t || !t.closest) return; const b = t.closest(".mv-export button"); if (b) { const d = b.closest("details"); if (d) d.open = false; } });
 document.addEventListener("click", async (e) => { const t = e.target; if (!t || !t.closest) return; let b;
-  if ((b = t.closest("[data-texsvg]"))) { e.preventDefault(); try { const T = b.dataset.texsvg === "region" ? regionTable() : mapTable(), pivot = T.head[0] === "Statistic";
-      // a bar's colour: the statistic's legend colour for the value where it is on a map colour level
-      const statFor = (i, j) => pivot ? T.stats[i - 2] : T.stats[j - (T.head.length - T.stats.length)];
-      const legendColour = (f, v) => { if (!f) return null; if (lvOn("fill") && LV("fill").get() === f[0]) return colourOf(v, scaleFor(f)); if (lvOn("edge") && LV("edge").get() === f[0]) return col2(v); if (lvOn("wsa") && LV("wsa").get() === f[0]) return col3(v); return null; };
-      const notes = T.notes.concat([`Source: compiled from the sources listed in Hammond (2026), https://doi.org/10.5281/zenodo.24856529; data as displayed on ${new Date().toISOString().slice(0, 10)}.`]);
-      saveSVGText(tableSVG({ cap: T.caption, head: T.head, rows: T.rows, nums: T.nums, notes }, { byRow: pivot, colour: (i, j, v) => legendColour(statFor(i, j), v) }), (b.dataset.texsvg === "region" ? "region" : "map") + "-table.svg"); toastMsg("SVG table saved"); }
-    catch (err) { toastMsg("Export failed: " + err.message); } return; }
   if ((b = t.closest("[data-texcopy]"))) { e.preventDefault(); try { const T = b.dataset.texcopy === "region" ? regionTable() : mapTable();
       await copyText(texTable(T.caption, T.head, T.rows, T.nums, T.notes), `Copied a LaTeX table: ${T.rows.length} rows × ${T.head.length} columns`); } catch (err) { toastMsg("Copy failed: " + err.message); } return; }
   if ((b = t.closest("[data-bibcopy]"))) { e.preventDefault(); const [where, scope] = b.dataset.bibcopy.split("|"); const d = b.closest("details"); if (d) d.open = false;
@@ -562,3 +555,39 @@ function tgOnMap(svg) { if (!svg || !svg.isConnected) return; let g = svg.queryS
     return `<g data-mvdrag="tg|${esc(c.code)}" style="cursor:move"><title>${esc(taName(c.rank))}</title><circle cx="${cx}" cy="${cy}" r="${R * 1.05}" fill="${MSTYLE.bg}" fill-opacity=".85"/>${miniTarget(cx, cy, R, T.ts[i], T.col(i), { wedgeCols: T.wcols[i], wedgeRamps: T.wramps, ink: MSTYLE.labelColour, bg: MSTYLE.bg, bands: T.TG.bands, sw: R * 0.012, wedgeLabels: tgVal("mapWedges", true) !== false ? wedgeLabels(T.axes) : null, numSize: R * (+tgVal("mapWedgeSize", 0.18)),
       text: (x, y, size, t, anchor) => svgText(x, y, size, t, `text-anchor="${anchor}" dominant-baseline="middle" paint-order="stroke" stroke="${MSTYLE.bg}" stroke-width="3"`, `fill:${MSTYLE.labelColour};font-family:${MSTYLE.labelFont}`) })}</g>`; }).join(""); }
 document.addEventListener("change", (e) => { const t = e.target; if (!t || !t.dataset || t.dataset.msonmap === undefined) return; tgOpt().onMap = t.checked; store.set("map-style", JSON.stringify(MSTYLE)); tgMapRedraw(); });
+
+// ---- SVG table panel (Export → SVG table…): the table of the data shown, formatted with settings and a live preview
+const TBP = { open: false, where: "map", t: 0 };
+function tableParts(where) { const T = where === "region" ? regionTable() : mapTable(), pivot = T.head[0] === "Statistic";
+  const statFor = (i, j) => pivot ? T.stats[i - 2] : T.stats[j - (T.head.length - T.stats.length)];
+  const legendColour = (f, v) => { if (!f || v == null) return null; if (lvOn("fill") && LV("fill").get() === f[0]) return colourOf(v, scaleFor(f)); if (lvOn("edge") && LV("edge").get() === f[0]) return col2(v); if (lvOn("wsa") && LV("wsa").get() === f[0]) return col3(v); return null; };
+  const notes = T.notes.concat([`Source: compiled from the sources listed in Hammond (2026), https://doi.org/10.5281/zenodo.24856529; data as displayed on ${new Date().toISOString().slice(0, 10)}.`]);
+  return { parts: { cap: T.caption, head: T.head, rows: T.rows, nums: T.nums, notes }, opts: { byRow: pivot, colour: (i, j, v) => legendColour(statFor(i, j), v) } }; }
+function tbPanelHTML() { const S = TSTYLE, sel = (k, label, opts) => `<label class="small" style="display:block;margin:3px 0">${label} <select data-tb="${k}">${opts.map(([v, l]) => `<option value="${v}" ${String(S[k]) === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>`;
+  const chk = (k, label) => `<label class="small" style="display:block"><input type="checkbox" data-tb="${k}" ${S[k] ? "checked" : ""}> ${label}</label>`, num = (k, label, extra) => `<label class="small" style="display:inline-flex;gap:4px;align-items:center;margin:2px 10px 2px 0">${label} <input type="number" data-tb="${k}" value="${esc(S[k])}" ${extra} style="width:64px"></label>`;
+  const col = (k, label) => `<label class="small" style="display:inline-flex;gap:4px;align-items:center;margin-right:10px">${label} <input type="color" data-tb="${k}" value="${esc(S[k])}"></label>`;
+  return `<div id="tb-panel"><div class="row" style="justify-content:space-between;align-items:center;gap:6px"><b>SVG table</b><button class="btn" type="button" data-tbclose style="padding:0 8px">← Back to legend</button></div>
+    <p class="small muted" style="margin:2px 0 6px">${TBP.where === "region" ? "The region's suburbs" : "The data map's table"}: the same rows as Copy LaTeX table. Changes show in the preview.</p>
+    <div id="tb-prev" style="border:1px solid var(--line);border-radius:6px;background:#fff;max-height:300px;overflow:auto;padding:4px"><p class="small muted">Drawing…</p></div>
+    <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
+      <div><b class="small">Layout</b>${chk("transpose", "Transpose (rows ↔ columns)")}${sel("label", "Data labels", [["right", "Beside the bar"], ["above", "Above the bar"], ["inside", "Inside the bar"], ["none", "None"]])}</div>
+      <div><b class="small">Bars</b>${chk("bars", "Databars on number columns")}${sel("scale", "Bar scale", [["auto", "Automatic"], ["column", "Per column"], ["row", "Per row"], ["table", "Whole table"]])}${sel("barColour", "Bar colour", [["legend", "Legend colours (else one colour)"], ["neutral", "One colour"]])}<div>${num("barW", "Bar width (beside)", 'min="20" max="300" step="5"')}${col("neutral", "One colour")}</div></div>
+      <div><b class="small">Text</b>${sel("font", "Font", [["Arial, Helvetica, sans-serif", "Arial / Helvetica"], ["'Times New Roman', Times, serif", "Times"], ["Georgia, serif", "Georgia"], ["'Courier New', monospace", "Courier"], ["system-ui, sans-serif", "System (varies)"]])}${num("fs", "Size (px)", 'min="7" max="28" step="0.5"')}${chk("thousands", "Thousands separators")}</div>
+      <div><b class="small">Style</b>${col("header", "Header")}${chk("zebra", "Zebra rows")}${chk("groups", "Group lines (repeated first column)")}</div></div>
+    <div class="row" style="gap:6px;margin-top:10px;position:sticky;bottom:0;background:var(--panel);padding:6px 0"><button class="btn primary" type="button" data-tbsave>Download SVG table</button><button class="btn" type="button" data-tbcopy>Copy SVG</button><button class="btn" type="button" data-tbreset>Reset</button></div></div>`; }
+function tbSVG() { const { parts, opts } = tableParts(TBP.where); return tableSVG(parts, opts); }
+function tbPreview() { const el = $("#tb-prev"); if (!el) return; try { el.innerHTML = tbSVG().replace(/^<\?xml[^>]*>\s*/, "").replace("<svg ", '<svg style="max-width:100%;height:auto;display:block" '); } catch (err) { el.innerHTML = `<p class="small muted">${esc(err.message)}</p>`; } }
+// in the legend column (data map), or a floating side panel where there is none (region view)
+function tbPanel() { let el = TBP.where === "map" ? $("#mv-legend") : null;
+  if (!el) { el = $("#tb-float"); if (!el) { el = document.createElement("div"); el.id = "tb-float"; el.className = "card"; el.style.cssText = "position:fixed;right:12px;top:70px;bottom:12px;width:min(440px,92vw);overflow:auto;z-index:50;box-shadow:0 6px 24px rgba(0,0,0,.2)"; document.body.appendChild(el); } }
+  el.innerHTML = tbPanelHTML(); tbPreview(); }
+{ const f = legendHTML; legendHTML = function () { if (TBP.open && TBP.where === "map") { if (!$("#tb-panel")) tbPanel(); return; } return f(); }; }
+for (const ev of ["input", "change"]) document.addEventListener(ev, (e) => { const t = e.target; if (!t || !t.closest || !t.closest("#tb-panel") || !t.dataset || !t.dataset.tb) return; const k = t.dataset.tb;
+  TSTYLE[k] = t.type === "checkbox" ? t.checked : t.type === "number" ? (t.value === "" ? TSTYLE_DEFAULT[k] : +t.value) : t.value; store.set("table-style", JSON.stringify(TSTYLE)); clearTimeout(TBP.t); TBP.t = setTimeout(tbPreview, 120); });
+document.addEventListener("click", async (e) => { const t = e.target; if (!t || !t.closest) return; let b;
+  if ((b = t.closest("[data-tbopen]"))) { e.preventDefault(); MSP.open = false; if (typeof TGP === "object") TGP.open = false; TBP.open = true; TBP.where = b.dataset.tbopen;
+    tbPanel(); const m = $("#datamap"); if (m && m.scrollIntoView) m.scrollIntoView({ block: "start", behavior: "smooth" }); return; }
+  if (t.closest("[data-tbclose]")) { TBP.open = false; const fl = $("#tb-float"); if (fl) fl.remove(); else legendHTML(); return; }
+  if (t.closest("[data-tbsave]")) { try { saveSVGText(tbSVG(), (TBP.where === "region" ? "region" : "map") + "-table.svg"); toastMsg("SVG table saved"); } catch (err) { toastMsg("Export failed: " + err.message); } return; }
+  if (t.closest("[data-tbcopy]")) { let ok = false; try { await navigator.clipboard.writeText(tbSVG()); ok = true; } catch (_) {} toastMsg(ok ? "SVG copied" : "Copy failed: the browser blocked clipboard access"); return; }
+  if (t.closest("[data-tbreset]")) { for (const k of Object.keys(TSTYLE)) delete TSTYLE[k]; Object.assign(TSTYLE, TSTYLE_DEFAULT); store.set("table-style", "{}"); tbPanel(); } });
