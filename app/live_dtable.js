@@ -187,7 +187,7 @@ function texTable(cap, head, rows, nums, notes) {
 // table style (the SVG table panel; also used by data tables' SVG table)
 const TSTYLE_DEFAULT = { label: "right", transpose: false, font: "Arial, Helvetica, sans-serif", hfont: "", capFont: "", hbold: true, fs: 12, hfs: 0, scale: "auto", barColour: "legend", neutral: "#7fa7d6", header: "#1f2a3a",
   zebra: true, groups: true, thousands: true, barW: 60, bars: true, alignText: "left", alignNum: "right", alignHead: "auto", alignCap: "left", maxColW: 0, rowH: 1, headRot: "0", wrap: true,
-  onMap: false, mapPos: "below", mapAlign: "start", mapScale: 0, mapGap: 24 };
+  onMap: false, mapPos: "below", mapAlign: "start", mapScale: 0, mapGap: 24, showSource: true, showNotes: true };
 const TSTYLE = Object.assign({}, TSTYLE_DEFAULT, jget("table-style", {}));
 function tableSVG(T0, opts) { opts = opts || {}; const st = Object.assign({}, TSTYLE_DEFAULT, TSTYLE, opts.style || {});
   // transpose: rows become columns (the first column's values become the header); colours follow their cells
@@ -226,7 +226,7 @@ function tableSVG(T0, opts) { opts = opts || {}; const st = Object.assign({}, TS
   // body cells: text wraps within its column (row heights grow), or is cut short
   const cells = rows.map((r, i) => r.map((v, j) => isBar[j] && num(rawRows[i][j]) != null ? [v] : st.wrap ? wrap(v, colW[j] - 2 * pad, cw, 4) : wrap(v, colW[j] - 2 * pad, cw, 1)));
   const rh = cells.map((r) => Math.max(lh, Math.max(...r.map((l) => l.length)) * lineH + fs * 0.9));
-  const noteL = (T.notes || []).concat(scale === "row" ? ["Bars: each value relative to the largest in its row."] : scale === "table" ? ["Bars: all on one scale (the largest value in the table)."] : []).flatMap((nt) => wrap(nt, W - 20, cw * 0.95, 20));
+  const noteL = (st.showNotes === false ? [] : (T.notes || []).concat(scale === "row" ? ["Bars: each value relative to the largest in its row."] : scale === "table" ? ["Bars: all on one scale (the largest value in the table)."] : [])).concat(T.source && st.showSource !== false ? [T.source] : []).flatMap((nt) => wrap(nt, W - 20, cw * 0.95, 20));
   const scaleH = scale === "column" && isBar.some(Boolean) ? 18 : 0;
   const hdrTxt = (typeof onCol === "function" ? onCol(st.header) : "#ffffff"), hw8 = st.hbold ? 'font-weight="700"' : "";
   let h = "", y = 10; const cx0 = st.alignCap === "center" ? W / 2 : 10;
