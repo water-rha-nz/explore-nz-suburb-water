@@ -7277,7 +7277,7 @@ function nestedBoxes(levels, x0, y0, w0, bottom, step, dx) { let h = "";
   return h; }
 
 // ---- spatial (a): the levels
-const S_LEVELS = [["S0", "National (database)", "all providers in the database", SP.s0], ["S1", "Island", "North or South Island (an added level)", SP.s1],
+const S_LEVELS = [["S0", "National (database)", "all providers in the database: the whole of NZ", SP.s0], ["S1", "Island", "North or South Island (an added level)", SP.s1],
   ["S2", "City / Water service area", "one provider's service area", SP.s2], ["S3", "District / Suburb", "a statistical area; may coincide with a DMA", SP.s3],
   ["S4", "Household / Water meter", "one meter", SP.s4], ["S5", "End use / Fixture", "one fixture's water use", SP.s5]];
 const spatialA = () => svgWrap(620, 540, "Spatial levels, each inside the one above: national, island, city or water service area, district or suburb, household, end use",
@@ -7343,7 +7343,11 @@ function spatialB() {
   { const isl = units.filter((u) => u.north === north).flatMap((u) => u.rings).flat(), xs = isl.map((p) => p[0]), ys = isl.map((p) => p[1]);
     if (xs.length) { const bx = [Math.min(...xs) - 5, Math.min(...ys) - 5, Math.max(...xs) + 5, Math.max(...ys) + 5];
       h += `<rect x="${bx[0]}" y="${bx[1]}" width="${f1(bx[2] - bx[0])}" height="${f1(bx[3] - bx[1])}" rx="10" fill="none" stroke="${SP.s1[1]}" stroke-width="2" stroke-dasharray="6 4"/>` + chip(bx[2] - 26, bx[1] + 18, "S1", SP.s1); } }
-  h += chip(mx, my + mh + 24, "S0", SP.s0) + `<text x="${mx + 32}" y="${my + mh + 23}" font-size="${FS.s}" fill="var(--ink)">all providers in the database</text>`
+  // S0: every provider in the database, i.e. the whole of New Zealand, framed around both islands
+  { const all = units.flatMap((u) => u.rings).flat(), xs = all.map((p) => p[0]), ys = all.map((p) => p[1]);
+    if (xs.length) { const b = [Math.max(2, Math.min(...xs) - 12), Math.max(28, Math.min(...ys) - 12), Math.max(...xs) + 12, Math.min(my + mh + 10, Math.max(...ys) + 12)];
+      h += `<rect x="${f1(b[0])}" y="${f1(b[1])}" width="${f1(b[2] - b[0])}" height="${f1(b[3] - b[1])}" rx="14" fill="none" stroke="${SP.s0[1]}" stroke-width="2.5"/>` + chip(b[0] + 8, b[1] + 20, "S0", SP.s0); } }
+  h += chip(mx, my + mh + 24, "S0", SP.s0) + `<text x="${mx + 32}" y="${my + mh + 23}" font-size="${FS.s}" fill="var(--ink)">all providers in the database: the whole of New Zealand</text>`
     + `<text x="${mx}" y="${H - 8}" font-size="${FS.s}" fill="var(--muted)">${credit}. Suburbs, parcels and fixtures illustrative.</text>`;
   // (A) the provider's service area, with illustrative suburbs; one highlighted (S3)
   const A = [270, 46, 220, 220], Bx = [530, 46, 216, 216], Cx = [530, 296, 216, 196];
@@ -7453,7 +7457,7 @@ function temporalB() { const W = 760, H = 600; let h = "";
   h += `<text x="${W - 10}" y="${top + FH + 22}" text-anchor="end" font-size="${FS.s}" fill="var(--muted)">one weekday's 24 hourly slots</text>`;
   return svgWrap(W, H, "Calendar periods (year, quarter, month, fortnight, day) and recurring categories as a flow from the record to season, day group, weekday and time-of-day slots", h); }
 
-const SEG_ROWS = { S: [["S0", "S0", "national (database)", "all providers in the database"], ["S1", "SR", "island", "North or South Island: an added level, not one of Di Mauro et al.'s (2021) scales"],
+const SEG_ROWS = { S: [["S0", "S0", "national (database)", "all providers in the database, covering the whole of New Zealand"], ["S1", "SR", "island", "North or South Island: an added level, not one of Di Mauro et al.'s (2021) scales"],
     ["S2", "S1", "city / water service area", "one provider's service area (it can span several councils)"], ["S3", "S2", "district / suburb", "a statistical area; may coincide with a district metered area (a hydraulic unit)"],
     ["S4", "S3", "household / water meter", "one meter (household)"], ["S5", "SE", "end use / fixture", "one fixture: shower, bath, faucet, toilet, washing machine, dishwasher, leakage, other (Mazzoni et al. 2023)"]],
   T: [["T0", "T0", "record (full span)", "the full span of the record"], ["T1", "T1", "season (recurring)", "each season, or none; meteorological, Southern Hemisphere"], ["T2", "T2", "day group (recurring)", "weekday and weekend, or none"],
