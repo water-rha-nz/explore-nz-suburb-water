@@ -1,0 +1,319 @@
+{
+  "schema": "nz-suburb-water-export",
+  "schema_version": "2.0",
+  "generated_at": "2026-12-06T02:12:36.574Z",
+  "study": "Pilot study",
+  "files": [
+    {
+      "name": "nz_suburb_ref.csv",
+      "separator": "comma",
+      "encoding": "UTF-8",
+      "columns": [
+        "M_SUBURB",
+        "SUBURB_LINZ_ID",
+        "TYPE",
+        "M_TERRITORY",
+        "M_SUBURB_HH_COUNT"
+      ],
+      "rows": 9
+    },
+    {
+      "name": "nz_household_ref.csv",
+      "separator": "comma",
+      "encoding": "UTF-8",
+      "columns": [
+        "M_SUBURB",
+        "M_DWELLING_ID",
+        "SECTION_TYPE",
+        "SECTION_SIZE_M2",
+        "NUM_SECTIONS",
+        "SECTION_AVG_M2",
+        "SUBURB_LINZ_ID",
+        "SA2_CODE",
+        "PARCEL_INTENT",
+        "NZTM_X",
+        "NZTM_Y",
+        "LON",
+        "LAT",
+        "PERIMETER_M",
+        "COMPACTNESS",
+        "ROOF_M2",
+        "UNBUILT_M2",
+        "GARDEN_M2",
+        "POOLS",
+        "POOL_M2",
+        "IMAGERY_CAPTURE"
+      ],
+      "rows": 0
+    },
+    {
+      "name": "nz_urban_rural.csv",
+      "separator": "tab",
+      "encoding": "UTF-8",
+      "columns": [
+        "SUBURB",
+        "SUBURB_LINZ_ID",
+        "TYPE",
+        "PRVDR",
+        "PRVDR_SOURCE",
+        "PROVIDER_CODE",
+        "NOTE"
+      ],
+      "rows": 9
+    },
+    {
+      "name": "nz_water_rates.csv",
+      "separator": "comma",
+      "encoding": "UTF-8",
+      "columns": [
+        "PRVDR",
+        "PRVDR_SOURCE",
+        "PROVIDER_CODE",
+        "TA_CODE",
+        "TERRITORY",
+        "CHARGING_CLASS",
+        "CHARGING_TYPE",
+        "FIXED_NZD_PA",
+        "VOLUMETRIC_NZD_PER_M3",
+        "THRESHOLD_L_PER_DAY",
+        "THRESHOLD_RULE",
+        "THRESHOLD_MEANING",
+        "VALUE_RATE_PER_DOLLAR",
+        "VALUE_BASIS",
+        "DATE_EST",
+        "WEBSITE_URL",
+        "POLICY_URL",
+        "NOTE"
+      ],
+      "rows": 2
+    },
+    {
+      "name": "nz_suburb_demographics.csv",
+      "separator": "comma",
+      "encoding": "UTF-8",
+      "columns": [
+        "M_SUBURB",
+        "SUBURB_LINZ_ID",
+        "M_TERRITORY",
+        "PRVDR",
+        "PRVDR_SOURCE",
+        "PROVIDER_CODE",
+        "PercPool",
+        "GardSize",
+        "GardPct",
+        "LotSize",
+        "Footprint",
+        "ImperviousProxy",
+        "SharedPct",
+        "HhSize",
+        "Income",
+        "BRooms",
+        "Owner",
+        "PctDetached",
+        "PctJoined",
+        "Rain",
+        "ET0",
+        "Temp",
+        "Density"
+      ],
+      "rows": 9
+    },
+    {
+      "name": "sa2_census_wide.csv",
+      "separator": "comma",
+      "encoding": "UTF-8",
+      "columns": [
+        "SA2_CODE",
+        "SA2_NAME",
+        "YEAR",
+        "households",
+        "hh_size_mean",
+        "income_median",
+        "pct_owner_all",
+        "bedrooms_mean_all",
+        "pct_separate",
+        "pct_joined",
+        "bedrooms_mean_separate",
+        "bedrooms_mean_joined",
+        "pct_owner_separate",
+        "pct_owner_joined"
+      ],
+      "rows": 84
+    },
+    {
+      "name": "suburb_metadata_panel.csv",
+      "separator": "comma",
+      "encoding": "UTF-8",
+      "columns": [
+        "REGION",
+        "M_SUBURB",
+        "SUBURB_LINZ_ID",
+        "PRVDR",
+        "PRVDR_SOURCE",
+        "PROVIDER_CODE",
+        "YEAR",
+        "SEASON",
+        "Temp",
+        "Rain",
+        "ET0",
+        "Deficit",
+        "CENSUS_YEAR",
+        "HhSize",
+        "Income",
+        "BRooms",
+        "Owner",
+        "PctDetached",
+        "PctJoined",
+        "PercPool",
+        "GardSize",
+        "LotSize",
+        "Footprint",
+        "ImperviousProxy",
+        "Price",
+        "IMAGERY_CAPTURE"
+      ],
+      "rows": 324
+    },
+    {
+      "name": "DATA_DICTIONARY.csv",
+      "separator": "comma",
+      "encoding": "UTF-8",
+      "columns": [
+        "column",
+        "definition",
+        "unit",
+        "source"
+      ],
+      "rows": 18
+    },
+    {
+      "name": "nz_suburb_hh_area_stats.csv",
+      "separator": "comma",
+      "encoding": "UTF-8",
+      "columns": [
+        "M_SUBURB",
+        "M_TERRITORY",
+        "SUBURB_LINZ_ID",
+        "MEASURE",
+        "SOURCE",
+        "N",
+        "MEAN",
+        "MEDIAN",
+        "SD",
+        "P10",
+        "P25",
+        "P75",
+        "P90",
+        "IQR"
+      ],
+      "rows": 0
+    },
+    {
+      "name": "nz_provider_population.csv",
+      "separator": "comma",
+      "encoding": "UTF-8",
+      "columns": [
+        "PRVDR",
+        "PRVDR_SOURCE",
+        "PROVIDER_CODE",
+        "TA_CODES",
+        "TERRITORIES",
+        "REGION",
+        "SERVICE AREA POP",
+        "SERVICE AREA HH",
+        "REGION POP",
+        "REGION HH",
+        "CENSUS_YEAR"
+      ],
+      "rows": 2
+    },
+    {
+      "name": "water_charges_by_period.csv",
+      "separator": "comma",
+      "encoding": "UTF-8",
+      "columns": [
+        "REGION",
+        "TA_CODE",
+        "TERRITORY",
+        "PERIOD_NOTE",
+        "PRVDR",
+        "PRVDR_SOURCE",
+        "PROVIDER_CODE",
+        "NAME",
+        "STUDY_LINKED_PROVIDER",
+        "COMPONENT",
+        "VALUE",
+        "UNIT",
+        "START",
+        "END",
+        "CHARGING_CLASS",
+        "CHARGING_TYPE",
+        "WATER_ONLY",
+        "THRESHOLD_MEANING",
+        "VERIFIED",
+        "WEBSITE_URL",
+        "POLICY_URL"
+      ],
+      "rows": 17
+    },
+    {
+      "name": "climate_timeseries.csv",
+      "separator": "comma",
+      "encoding": "UTF-8",
+      "columns": [
+        "CLIMATE_CELL",
+        "SUBURBS",
+        "REGIONS",
+        "PERIOD",
+        "DAYS",
+        "COMPLETE",
+        "RAIN_MM",
+        "ET0_MM",
+        "TMEAN_C",
+        "TMAX_C"
+      ],
+      "rows": 0
+    },
+    {
+      "name": "MANIFEST.txt",
+      "kind": "text"
+    }
+  ],
+  "vocabularies": {
+    "nz_urban_rural.csv TYPE": [
+      "Urban",
+      "Rural",
+      "Non-residential",
+      ""
+    ],
+    "CHARGING_CLASS": [
+      "fixed",
+      "volumetric",
+      "value-based",
+      "fixed + volumetric",
+      "fixed + value-based",
+      "volumetric + value-based",
+      "fixed + volumetric + value-based",
+      "unknown"
+    ],
+    "PRVDR_SOURCE": [
+      "study",
+      "provider file",
+      "provider match",
+      ""
+    ],
+    "COMPONENT": [
+      "FIXED",
+      "VOLUMETRIC",
+      "THRESHOLD",
+      "VALUE_BASED",
+      "NONE"
+    ]
+  },
+  "conventions": {
+    "PRVDR": "the study's acronym for the territory; blank where the study has none (no fallback)",
+    "PROVIDER_CODE": "the explorer's own provider code",
+    "SUBURB_LINZ_ID": "LINZ suburb id (stable; M_SUBURB can carry a (Type) suffix)"
+  },
+  "sources": "https://water-rha-nz.github.io/explore-nz-suburb-water/citations.bib"
+}

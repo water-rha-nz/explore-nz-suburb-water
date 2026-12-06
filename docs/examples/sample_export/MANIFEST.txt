@@ -1,0 +1,9 @@
+NZ Suburb Water Profiles export (6/12/2026, 2:12:36 am)
+Study: Pilot study
+Regions (2): Taupō, Tauranga (Bethlehem, Matua)
+  Taupō: climate start to latest (all stored)
+  Tauranga (Bethlehem, Matua): climate start to latest (all stored)
+Statistics (17): PercPool, GardSize, GardPct, LotSize, Footprint, ImperviousProxy, SharedPct, HhSize, Income, BRooms, Owner, PctDetached, PctJoined, Rain, ET0, Temp, Density
+Files: nz_suburb_ref.csv, nz_household_ref.csv, nz_urban_rural.csv, nz_water_rates.csv, nz_suburb_demographics.csv, sa2_census_wide.csv, suburb_metadata_panel.csv, DATA_DICTIONARY.csv, nz_suburb_hh_area_stats.csv, nz_provider_population.csv, water_charges_by_period.csv, climate_timeseries.csv
+Fetched from the database at export time.
+Sources: LINZ (CC BY 4.0), Stats NZ (CC BY 4.0), Open-Meteo (CC BY 4.0), water providers' published charges.

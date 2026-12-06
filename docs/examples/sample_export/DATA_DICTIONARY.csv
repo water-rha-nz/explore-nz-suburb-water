@@ -1,0 +1,19 @@
+column,definition,unit,source
+Temp,Mean daily air temperature for the month,°C,Open-Meteo archive (CC BY 4.0)
+Rain,Total rainfall for the month,mm/month,Open-Meteo
+ET0,FAO-56 reference evapotranspiration,mm/month,Open-Meteo
+Deficit,ET0 − Rain,mm/month,derived
+HhSize,Mean usual residents per household,people,Stats NZ CEN23_FHH_038
+Income,Median total household income,NZD/yr,Stats NZ CEN23_HOU_001
+BRooms,Mean bedrooms,bedrooms,Stats NZ CEN23_HOU_020
+Owner,"Owned/partly owned or family trust, of stated",%,Stats NZ CEN23_HOU_020
+PctDetached,Households in separate houses,%,Stats NZ CEN23_HOU_020
+PctJoined,Households in joined dwellings,%,Stats NZ CEN23_HOU_020
+PercPool,Residential sections with a detected pool,%,"LINZ aerial imagery (CC BY 4.0), validated"
+GardSize,"Median vegetated area per section (NDVI>0.2, NIR≥40, excluding roofs)",m²,LINZ aerial imagery
+LotSize,Median residential section polygon area,m²,LINZ NZ Primary Parcels
+Footprint,Median building outline area per section,m²,LINZ NZ Building Outlines
+ImperviousProxy,Median unbuilt minus median vegetated area,m²,derived
+Price,Current volumetric water $/m³ (history to be added),NZD/m³,Provider published rates
+CENSUS_YEAR,"Census used for the year (2013 for 2008–15, 2018 for 2016–20, 2023 after)",,derived
+DWU,Not included: join your own water consumption,L/dwelling/day,provider data (outside this app)

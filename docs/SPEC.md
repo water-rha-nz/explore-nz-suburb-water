@@ -1394,3 +1394,15 @@ Every data table (Explore's suburb metadata, summary tables per provider and per
   - `PROVIDER`: the row's PRVDR.
   - `SERVICE AREA POP`: the population living in households in the provider's service area. It is the latest census territory figures (Stats NZ households × mean household size, `ta_census`), summed over the territories the provider serves (its rows' territories and the selected territories assigned to it). Each of the provider's rows carries the same value. It is empty where a territory lacks census figures.
 - **Your file is unchanged:** the loaded file isn't modified; the columns are added to the download only.
+
+## 93. Export format 2.0
+
+See [EXPORT_FORMAT.md](EXPORT_FORMAT.md). In summary:
+
+- **Population file:** `nz_provider_population.csv` has one row per provider, with SERVICE AREA POP and HH and REGION POP and HH from the latest census territory figures. The refined `nz_suburb_provider` download keeps the user's own columns again.
+- **One provider convention:** `PRVDR` is the study's acronym, blank with no fallback; `PRVDR_SOURCE` records its source; `PROVIDER_CODE` is the explorer's code. This applies in every file, including the panel and charges by period. No file has a `PROVIDER` column.
+- **Water rates:** `nz_water_rates.csv` has one row per territory, with `TA_CODE` and `TERRITORY`.
+- **Charging class:** `CHARGING_CLASS` is a fixed vocabulary, beside the provider's own `CHARGING_TYPE`.
+- **Suburb id:** `SUBURB_LINZ_ID` is added to the suburb, urban/rural, demographics and panel files.
+- **Manifest:** `manifest.json` in the CSV zip gives the schema version (2.0), each file's separator, columns and rows, the vocabularies and the conventions.
+- **Sample:** a sample export from the demo data is in `docs/examples/sample_export/` (replacing `simulated_export`).

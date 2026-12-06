@@ -1,2 +1,0 @@
-PROVIDER,CHARGING_TYPE,FIXED_PA,VOLUMETRIC_PA,THRESHOLD_Lpd,DATE_EST,NOTE
-EXMPL,Fixed + volumetric,285.0,2.35,,2025-07-01,Simulated example: real rates come from each provider's published charges

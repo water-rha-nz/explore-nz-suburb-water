@@ -70,10 +70,17 @@ with sync_playwright() as p:
         if st == "explore" and pg.query_selector("#datamap"):   # anonymous territory tiles
             pg.evaluate("document.querySelector('#datamap').scrollIntoView()"); pg.wait_for_timeout(300)
             js2 = lambda q: pg.evaluate(q)
-            errors.append("provider export: " + json.dumps(js2("""(() => { const keepF = BATCH.files.provider, keepT = TAC.rows;
-              BATCH.files.provider = readCSV('M_SUBURB,OTHER SPELLINGS,PRVDR,M_TERRITORY\\nAcacia Bay,,TDC,Taupo District\\nWairakei,,TDC,Taupo District\\n');
-              TAC.rows = [{ ta_code: (BATCH.tas || []).find((t) => /Taup/.test(t.name || '')) ? BATCH.tas.find((t) => /Taup/.test(t.name)).code : '022', year: 2023, households: 20000, hh_size_mean: 2.5 }, { ta_code: '022', year: 2018, households: 1, hh_size_mean: 1 }];
-              const r = refinedFiles().out.provider.rows; BATCH.files.provider = keepF; TAC.rows = keepT; return r.slice(0, 3).map((x) => x.join(',')).join(' | '); })()""")))
+            xb = js2("""(async () => { XB.formats = new Set(XB_FORMATS().map((f) => f[0])); XB.regions = new Set((D.index || []).map((r) => r.id)); TAC.rows = null; await tacLoad();
+              const files = await xbBuild(() => {}); return files.concat([{ name: 'manifest.json', text: xbManifest(files) }]).map((f) => ({ name: f.name, text: f.text })); })()""")
+            exd = os.path.join(OUT, "sample_export"); os.makedirs(exd, exist_ok=True)
+            for f in xb: open(os.path.join(exd, f["name"]), "w", encoding="utf-8").write(f["text"])
+            errors.append("export files: " + "; ".join(f"{f['name']} [{f['text'].splitlines()[0][:140] if f['text'] else ''}] {len(f['text'].splitlines()) - 1} rows" for f in xb if f["name"] != "manifest.json"))
+            errors.append("provider population (known figures): " + str(js2("""(async () => { const keepT = TAC.rows, keepR = (BATCH.tas || []).map((t) => t.rc);
+              TAC.rows = [{ ta_code: '021', year: 2023, households: 15000, hh_size_mean: 2.5 }, { ta_code: '023', year: 2023, households: 60000, hh_size_mean: 2.6 }, { ta_code: '021', year: 2018, households: 1, hh_size_mean: 1 }];
+              for (const t of BATCH.tas || []) if (t.code === '021') t.rc = 'Waikato Region'; else if (t.code === '023') t.rc = 'Bay of Plenty Region';
+              const keepD = D.regions; const txt = await EXPORTS['nz_provider_population.csv'].make(); TAC.rows = keepT; (BATCH.tas || []).forEach((t, i) => { t.rc = keepR[i]; });
+              return txt.trim().split('\\n').slice(1).join(' | '); })()""")))
+            errors.append("manifest: " + json.dumps({k: v for k, v in json.loads([f for f in xb if f["name"] == "manifest.json"][0]["text"]).items() if k in ("schema_version", "vocabularies")})[:400])
             errors.append("map view background territories (map view, study scope): " + str(js2("document.querySelectorAll('#mv-map svg > path').length")))
             for k in ("map", "territories"): js2(f"document.querySelector('#mv-legend [data-mvlayer={k}]').click()"); pg.wait_for_timeout(1200)
             el = pg.query_selector("#datamap"); el and el.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_carto_ta_suburbs.png"))
