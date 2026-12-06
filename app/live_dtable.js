@@ -185,16 +185,23 @@ function texTable(cap, head, rows, nums, notes) {
 // colour where it has one (opts.colour(r, c, v)), a min–max scale under each bar column, zebra rows, separators where the first
 // column's value changes (groups), dimmed "–" for missing values
 // table style (the SVG table panel; also used by data tables' SVG table)
-const TSTYLE_DEFAULT = { label: "right", transpose: false, font: "Arial, Helvetica, sans-serif", fs: 12, scale: "auto", barColour: "legend", neutral: "#7fa7d6", header: "#1f2a3a",
-  zebra: true, groups: true, thousands: true, barW: 60, bars: true };
+const TSTYLE_DEFAULT = { label: "right", transpose: false, font: "Arial, Helvetica, sans-serif", hfont: "", capFont: "", hbold: true, fs: 12, hfs: 0, scale: "auto", barColour: "legend", neutral: "#7fa7d6", header: "#1f2a3a",
+  zebra: true, groups: true, thousands: true, barW: 60, bars: true, alignText: "left", alignNum: "right", alignHead: "auto", alignCap: "left", maxColW: 0, rowH: 1, headRot: "0", wrap: true,
+  onMap: false, mapPos: "below", mapAlign: "start", mapScale: 0, mapGap: 24 };
 const TSTYLE = Object.assign({}, TSTYLE_DEFAULT, jget("table-style", {}));
-function tableSVG(T0, opts) { opts = opts || {}; const st = Object.assign({}, TSTYLE, opts.style || {});
+function tableSVG(T0, opts) { opts = opts || {}; const st = Object.assign({}, TSTYLE_DEFAULT, TSTYLE, opts.style || {});
   // transpose: rows become columns (the first column's values become the header); colours follow their cells
   let T = T0, colourAt = opts.colour, byRow = !!opts.byRow;
   if (st.transpose) { const H = T0.head, R = T0.rows; T = { ...T0, head: [H[0], ...R.map((r) => String(r[0]))], rows: H.slice(1).map((h, j) => [h, ...R.map((r) => r[j + 1])]), nums: [false, ...R.map(() => true)] };
     colourAt = opts.colour ? (i, j, v) => opts.colour(j - 1, i + 1, v) : null; byRow = !byRow; }
   const scale = st.scale === "auto" ? (byRow ? "row" : "column") : st.scale;
-  const FONTF = st.font, fs = +st.fs || 12, hfs = fs, above = st.label === "above", lh = Math.round(fs * (above ? 2.6 : 1.85)), pad = 8, cw = fs * 0.54;
+  const e = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const BF = st.font, HF = st.hfont || BF, CF = st.capFont || HF, fs = +st.fs || 12, hfs = +st.hfs || fs, above = st.label === "above", pad = 8, rot = +st.headRot || 0;
+  const cwOf = (f, size) => size * (/mono|courier/i.test(f) ? 0.6 : /georgia|times|serif/i.test(f) && !/sans/i.test(f) ? 0.5 : 0.54), cw = cwOf(BF, fs), hcw = cwOf(HF, hfs) * (st.hbold ? 1.05 : 1);
+  const lh = Math.round(fs * (above ? 2.6 : 1.85) * (+st.rowH || 1)), lineH = fs + 3, maxC = +st.maxColW > 0 ? +st.maxColW - 2 * pad : 0;
+  // text in the given font: inline style, so a page's CSS can't override it
+  const tx = (x, y, size, t, font, attrs) => `<text x="${tbn(x)}" y="${tbn(y)}" font-size="${tbn(size)}" style="font-family:${e(font).replace(/"/g, "'")}" ${attrs || ""}>${e(t)}</text>`;
+  const AN = { left: "start", center: "middle", right: "end" }, ax = (x, w, a) => a === "center" ? x + w / 2 : a === "right" ? x + w - pad : x + pad;
   const head = T.head.map((h) => String(h)), rawRows = T.rows.map((r) => r.map((x) => String(x ?? ""))), nums = T.nums || [];
   const num = (x) => { const v = parseFloat(String(x).replace(/[,$%]/g, "")); return isFinite(v) && /^[-$\d.,%\s]+$/.test(String(x).trim()) ? v : null; };
   const fmtN = (x) => { const v = num(x); if (v == null || !st.thousands) return x; const d = (String(x).split(".")[1] || "").replace(/\D/g, "").length; return v.toLocaleString("en-NZ", { minimumFractionDigits: d, maximumFractionDigits: d }); };
@@ -202,42 +209,59 @@ function tableSVG(T0, opts) { opts = opts || {}; const st = Object.assign({}, TS
   const isBar = head.map((_, j) => st.bars !== false && !!nums[j] && rawRows.some((r) => num(r[j]) != null));
   const colMax = head.map((_, j) => Math.max(0, ...rawRows.map((r) => Math.abs(num(r[j]) ?? 0)))), rowMax = rawRows.map((r) => Math.max(0, ...r.map((x, j) => isBar[j] ? Math.abs(num(x) ?? 0) : 0))), allMax = Math.max(0, ...colMax.filter((_, j) => isBar[j]));
   const maxOf = (i, j) => scale === "row" ? rowMax[i] : scale === "table" ? allMax : colMax[j];
-  const wrap = (t, w, k) => { const out = []; let ln = ""; for (const wd of String(t).split(/\s+/)) { if ((ln + " " + wd).trim().length * cw * (k || 1) > w && ln) { out.push(ln); ln = wd; } else ln = (ln + " " + wd).trim(); } if (ln) out.push(ln); return out.slice(0, 3); };
-  const textW = head.map((h, j) => Math.max(...rows.map((r) => r[j].length), 1) * cw), barW = +st.barW || 60;
-  const colW = head.map((h, j) => { const t = textW[j], hw0 = Math.min(h.length * cw, isBar[j] ? 150 : 220);
-    return Math.max(isBar[j] ? (above ? Math.max(barW, t) : barW + 8 + t) : Math.min(t, 240), hw0, 36) + 2 * pad; });
-  const hw = head.map((h, j) => wrap(h, colW[j] - 2 * pad, 1.05)), hh = Math.max(...hw.map((l) => l.length)) * (hfs + 3) + 12;
-  const W = colW.reduce((a, b) => a + b, 0) + 2, capL = wrap(T.cap || "", (W - 20), 1.5), top = 10 + capL.length * (fs + 6) + 6;
-  const noteL = (T.notes || []).concat(scale === "row" ? ["Bars: each value relative to the largest in its row."] : scale === "table" ? ["Bars: all on one scale (the largest value in the table)."] : []).flatMap((nt) => wrap(nt, W - 20, 0.95));
+  const wrap = (t, w, c, n) => { const out = []; let ln = ""; for (const wd of String(t).split(/\s+/)) { if ((ln + " " + wd).trim().length * c > w && ln) { out.push(ln); ln = wd; } else ln = (ln + " " + wd).trim(); } if (ln) out.push(ln);
+    if (out.length > n) { const k = out.slice(0, n); k[n - 1] += "…"; return k; } return out.map((l) => l.length * c > w + c ? l.slice(0, Math.max(1, Math.floor(w / c) - 1)) + "…" : l); };
+  // column widths: content, capped by the maximum column width (text then wraps; bars beside their label shrink)
+  const textW = head.map((h, j) => Math.max(...rows.map((r) => r[j].length), 1) * cw), barW0 = +st.barW || 60;
+  const barW = head.map((_, j) => { if (!isBar[j]) return 0; if (!maxC) return barW0; return above ? Math.min(Math.max(barW0, textW[j]), maxC) : st.label === "right" ? Math.max(16, Math.min(barW0, maxC - 8 - textW[j])) : Math.min(barW0, maxC); });
+  const colW = head.map((h, j) => { const t = textW[j], hw0 = rot ? 2 * hfs : Math.min(h.length * hcw, maxC || (isBar[j] ? 150 : 220));
+    const content = isBar[j] ? (above ? Math.max(barW[j], Math.min(t, maxC || t)) : st.label === "right" ? barW[j] + 8 + t : barW[j]) : Math.min(t, maxC || 240);
+    return Math.max(content, hw0, 30) + 2 * pad; });
+  const textAlign = (j) => nums[j] || isBar[j] ? st.alignNum : st.alignText;
+  // header: wrapped (up to 6 lines when columns are narrow), or rotated 45° / 90°
+  const hw = head.map((h, j) => rot ? [h] : wrap(h, colW[j] - 2 * pad, hcw, maxC ? 6 : 3)), hlen = head.map((h) => h.length * hcw);
+  const hh = rot ? Math.max(...hlen) * 1.12 * (rot === 90 ? 1 : 0.71) + hfs * 0.5 + 14 : Math.max(...hw.map((l) => l.length)) * (hfs + 3) + 12;
+  const over = rot === 45 ? Math.max(0, hlen[head.length - 1] * 0.71 - colW[head.length - 1] / 2) : 0;
+  const W = colW.reduce((a, b) => a + b, 0) + 2 + over, capL = wrap(T.cap || "", W - 20, cwOf(CF, fs * 1.15) * 1.05, 4), top = 10 + capL.length * (fs + 6) + 6;
+  // body cells: text wraps within its column (row heights grow), or is cut short
+  const cells = rows.map((r, i) => r.map((v, j) => isBar[j] && num(rawRows[i][j]) != null ? [v] : st.wrap ? wrap(v, colW[j] - 2 * pad, cw, 4) : wrap(v, colW[j] - 2 * pad, cw, 1)));
+  const rh = cells.map((r) => Math.max(lh, Math.max(...r.map((l) => l.length)) * lineH + fs * 0.9));
+  const noteL = (T.notes || []).concat(scale === "row" ? ["Bars: each value relative to the largest in its row."] : scale === "table" ? ["Bars: all on one scale (the largest value in the table)."] : []).flatMap((nt) => wrap(nt, W - 20, cw * 0.95, 20));
   const scaleH = scale === "column" && isBar.some(Boolean) ? 18 : 0;
-  const e = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  const hdrTxt = (typeof onCol === "function" ? onCol(st.header) : "#ffffff");
-  let h = "", y = 10; capL.forEach((l) => { y += fs + 5; h += `<text x="10" y="${y}" font-size="${tbn(fs * 1.15)}" font-weight="700" fill="#1a1a1a">${e(l)}</text>`; });
-  h += `<rect x="1" y="${top}" width="${W - 2}" height="${hh}" fill="${st.header}"/>`; let x = 1;
-  head.forEach((_, j) => { hw[j].forEach((l, k) => { h += `<text x="${isBar[j] ? x + colW[j] - pad : x + pad}" y="${top + hfs + 6 + k * (hfs + 3)}" ${isBar[j] ? 'text-anchor="end"' : ""} font-size="${hfs}" font-weight="700" fill="${hdrTxt}">${e(l)}</text>`; }); x += colW[j]; });
+  const hdrTxt = (typeof onCol === "function" ? onCol(st.header) : "#ffffff"), hw8 = st.hbold ? 'font-weight="700"' : "";
+  let h = "", y = 10; const cx0 = st.alignCap === "center" ? W / 2 : 10;
+  capL.forEach((l) => { y += fs + 5; h += tx(cx0, y, fs * 1.15, l, CF, `font-weight="700" fill="#1a1a1a" text-anchor="${st.alignCap === "center" ? "middle" : "start"}"`); });
+  h += `<rect x="1" y="${top}" width="${tbn(W - 2)}" height="${tbn(hh)}" fill="${st.header}"/>`; let x = 1;
+  head.forEach((_, j) => { const a = st.alignHead === "auto" ? (isBar[j] || nums[j] ? "right" : "left") : st.alignHead;
+    if (rot) { const px = x + colW[j] / 2 + (rot === 90 ? hfs * 0.35 : 0), py = top + hh - 6; h += tx(px, py, hfs, head[j], HF, `transform="rotate(-${rot} ${tbn(px)} ${tbn(py)})" ${hw8} fill="${hdrTxt}"`); }
+    else hw[j].forEach((l, k) => { h += tx(ax(x, colW[j], a), top + hfs + 6 + k * (hfs + 3), hfs, l, HF, `text-anchor="${AN[a]}" ${hw8} fill="${hdrTxt}"`); });
+    x += colW[j]; });
   const grouped = st.groups && rows.some((q, k) => k && q[0] === rows[k - 1][0]);
   let ry = top + hh;
-  rows.forEach((r, i) => { const newGroup = grouped && i && r[0] !== rows[i - 1][0];
-    h += `<rect x="1" y="${ry}" width="${W - 2}" height="${lh}" fill="${st.zebra && i % 2 ? "#f4f6f9" : "#ffffff"}"/>`;
-    if (newGroup) h += `<line x1="1" y1="${ry}" x2="${W - 1}" y2="${ry}" stroke="${st.header}" stroke-width="1.2"/>`;
+  rows.forEach((r, i) => { const newGroup = grouped && i && r[0] !== rows[i - 1][0], H = rh[i];
+    h += `<rect x="1" y="${tbn(ry)}" width="${tbn(W - 2 - over)}" height="${tbn(H)}" fill="${st.zebra && i % 2 ? "#f4f6f9" : "#ffffff"}"/>`;
+    if (newGroup) h += `<line x1="1" y1="${tbn(ry)}" x2="${tbn(W - 1 - over)}" y2="${tbn(ry)}" stroke="${st.header}" stroke-width="1.2"/>`;
     let cx = 1;
-    r.forEach((v, j) => { const vv = num(rawRows[i][j]), cwj = colW[j], first = grouped && j === 0 && i && v === rows[i - 1][0], ty = above ? ry + fs + 2 : ry + lh / 2 + fs * 0.36;
-      if (isBar[j]) { const mx = maxOf(i, j), frac = vv == null || !mx ? 0 : Math.abs(vv) / mx;
-        const bx = cx + pad, bw = above ? cwj - 2 * pad : barW, by = above ? ry + fs + 6 : ry + lh / 2 - fs * 0.45, bh = above ? lh - fs - 10 : fs * 0.9;
+    r.forEach((v, j) => { const vv = num(rawRows[i][j]), cwj = colW[j], first = grouped && j === 0 && i && v === rows[i - 1][0];
+      const a = textAlign(j), ty = above ? ry + (H - (lh - fs - 10) - fs - 6) / 2 + fs + 2 : ry + H / 2 + fs * 0.36;
+      if (isBar[j] && vv != null) { const mx = maxOf(i, j), frac = !mx ? 0 : Math.abs(vv) / mx, bw = above ? Math.max(barW[j], cwj - 2 * pad) : barW[j];
+        const bx = st.label === "right" || above || a === "left" ? cx + pad : a === "center" ? cx + (cwj - bw) / 2 : cx + cwj - pad - bw;
+        const bh = above ? lh - fs - 10 : fs * 0.9, by = above ? ty + 4 : ry + H / 2 - fs * 0.45;
         const col = st.barColour === "legend" && colourAt ? colourAt(i, j, vv) || st.neutral : st.neutral;
-        if (v === "" || v === "–") h += `<text x="${cx + cwj - pad}" y="${ty}" text-anchor="end" font-size="${fs}" fill="#9aa3ad">–</text>`;
-        else if (vv == null) h += `<text x="${cx + cwj - pad}" y="${ty}" text-anchor="end" font-size="${fs}" fill="#1a1a1a">${e(v)}</text>`;
-        else { h += `<rect x="${tbn(bx)}" y="${tbn(by)}" width="${tbn(bw)}" height="${tbn(bh)}" fill="#e6ebf1"/><rect x="${tbn(bx)}" y="${tbn(by)}" width="${tbn(bw * frac)}" height="${tbn(bh)}" fill="${col}"/>`;
-          if (st.label === "right") h += `<text x="${cx + cwj - pad}" y="${ty}" text-anchor="end" font-size="${fs}" fill="#1a1a1a">${e(v)}</text>`;
-          else if (st.label === "above") h += `<text x="${tbn(Math.min(bx + Math.max(bw * frac, 0), cx + cwj - pad))}" y="${ty}" text-anchor="${bw * frac > bw * 0.5 ? "end" : "start"}" font-size="${tbn(fs * 0.92)}" fill="#1a1a1a">${e(v)}</text>`;
-          else if (st.label === "inside") h += `<text x="${tbn(bx + 4)}" y="${tbn(by + bh / 2 + fs * 0.33)}" font-size="${tbn(fs * 0.85)}" font-weight="700" fill="#1a1a1a" paint-order="stroke" stroke="#ffffff" stroke-width="2.5">${e(v)}</text>`; } }
-      else h += `<text x="${cx + pad}" y="${ry + lh / 2 + fs * 0.36}" font-size="${fs}" ${j === 0 ? 'font-weight="700"' : ""} fill="${v === "" || v === "–" ? "#9aa3ad" : "#1a1a1a"}">${e(first ? "" : v === "" ? "–" : v.length * cw > cwj - 2 * pad ? v.slice(0, Math.floor((cwj - 2 * pad) / cw) - 1) + "…" : v)}</text>`;
+        h += `<rect x="${tbn(bx)}" y="${tbn(by)}" width="${tbn(bw)}" height="${tbn(bh)}" fill="#e6ebf1"/><rect x="${tbn(bx)}" y="${tbn(by)}" width="${tbn(bw * frac)}" height="${tbn(bh)}" fill="${col}"/>`;
+        if (st.label === "right") h += tx(cx + cwj - pad, ty, fs, v, BF, 'text-anchor="end" fill="#1a1a1a"');
+        else if (above) { const lx = a === "left" ? bx : a === "center" ? bx + bw / 2 : bx + bw;
+          h += tx(lx, ty, fs * 0.92, v, BF, `text-anchor="${AN[a]}" fill="#1a1a1a"`); }
+        else if (st.label === "inside") h += tx(bx + 4, by + bh / 2 + fs * 0.33, fs * 0.85, v, BF, 'font-weight="700" fill="#1a1a1a" paint-order="stroke" stroke="#ffffff" stroke-width="2.5"'); }
+      else { const miss = v === "" || v === "–", L = first ? [] : miss ? ["–"] : cells[i][j], y0 = ry + H / 2 - (L.length - 1) * lineH / 2 + fs * 0.36;
+        L.forEach((l, k) => { h += tx(ax(cx, cwj, a), y0 + k * lineH, fs, l, BF, `text-anchor="${AN[a]}" ${j === 0 && !miss ? 'font-weight="700"' : ""} fill="${miss ? "#9aa3ad" : "#1a1a1a"}"`); }); }
       cx += cwj; });
-    ry += lh; });
-  h += `<rect x="1" y="${top}" width="${W - 2}" height="${ry - top}" fill="none" stroke="${st.header}" stroke-width="1.2"/>`;
-  if (scaleH) { let sx = 1; head.forEach((_, j) => { if (isBar[j]) { const bw = above ? colW[j] - 2 * pad : barW; h += `<line x1="${sx + pad}" y1="${ry + 6}" x2="${tbn(sx + pad + bw)}" y2="${ry + 6}" stroke="#9aa3ad"/><text x="${sx + pad}" y="${ry + 17}" font-size="${tbn(fs * 0.8)}" fill="#555">0</text><text x="${tbn(sx + pad + bw)}" y="${ry + 17}" text-anchor="end" font-size="${tbn(fs * 0.8)}" fill="#555">${e(fmtN(String(+colMax[j].toPrecision(3))))}</text>`; } sx += colW[j]; }); }
-  let ny = ry + scaleH + 10; noteL.forEach((l) => { ny += fs + 2; h += `<text x="10" y="${ny}" font-size="${tbn(fs * 0.9)}" fill="#444">${e(l)}</text>`; });
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${tbn(W)} ${ny + 10}" width="${tbn(W)}" height="${ny + 10}" font-family="${e(FONTF)}"><rect width="${tbn(W)}" height="${ny + 10}" fill="#ffffff"/>${h.replace(/<text /g, `<text style="font-family:${e(FONTF).replace(/"/g, "'")}" `)}</svg>`; }
+    ry += H; });
+  h += `<rect x="1" y="${top}" width="${tbn(W - 2 - over)}" height="${tbn(ry - top)}" fill="none" stroke="${st.header}" stroke-width="1.2"/>`;
+  if (scaleH) { let sx = 1; head.forEach((_, j) => { if (isBar[j]) { const bw = above ? Math.max(barW[j], colW[j] - 2 * pad) : barW[j], a = textAlign(j), bx = st.label === "right" || above || a === "left" ? sx + pad : a === "center" ? sx + (colW[j] - bw) / 2 : sx + colW[j] - pad - bw;
+    h += `<line x1="${tbn(bx)}" y1="${tbn(ry + 6)}" x2="${tbn(bx + bw)}" y2="${tbn(ry + 6)}" stroke="#9aa3ad"/>` + ((mxl) => (bw > (mxl.length + 3) * cw * 0.8 ? tx(bx, ry + 17, fs * 0.8, "0", BF, 'fill="#555"') : "") + tx(bx + bw, ry + 17, fs * 0.8, mxl, BF, 'text-anchor="end" fill="#555"'))(fmtN(String(+colMax[j].toPrecision(3)))); } sx += colW[j]; }); }
+  let ny = ry + scaleH + 10; noteL.forEach((l) => { ny += fs + 2; h += tx(10, ny, fs * 0.9, l, BF, 'fill="#444"'); });
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${tbn(W)} ${tbn(ny + 10)}" width="${tbn(W)}" height="${tbn(ny + 10)}" font-family="${e(BF)}"><rect width="${tbn(W)}" height="${tbn(ny + 10)}" fill="#ffffff"/>${h}</svg>`; }
 const tbn = (v) => +(+v).toFixed(1);
 function saveSVGText(svg, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
 // data tables: the same parts as Copy LaTeX table

@@ -61,7 +61,7 @@ let exportDialogHTML = function () {
     <div class="row" style="gap:6px;margin-top:10px;position:sticky;bottom:0;background:var(--panel);padding:6px 0"><button class="btn primary" type="button" data-msdownload>Download SVG</button><button class="btn" type="button" data-msreset>Reset settings</button></div></div>`;
 };
 const MSP = { open: false };
-function openExport() { if (typeof TGP === "object") TGP.open = false; if (typeof TBP === "object") TBP.open = false; MSP.open = true; msPanel(true); setTimeout(() => { try { drawDecor(); } catch (_) {} }, 0); const m = $("#datamap"); if (m && m.scrollIntoView) m.scrollIntoView({ block: "start", behavior: "smooth" }); }
+function openExport() { if (typeof TGP === "object") TGP.open = false; if (typeof TBP === "object" && TBP.open) tbClose(); MSP.open = true; msPanel(true); setTimeout(() => { try { drawDecor(); } catch (_) {} }, 0); const m = $("#datamap"); if (m && m.scrollIntoView) m.scrollIntoView({ block: "start", behavior: "smooth" }); }
 function msPanel(force) { const el = $("#mv-legend"); if (!el) return; if (!force && el.querySelector("#ms-panel")) return; el.innerHTML = exportDialogHTML(); }
 // while the panel is open the legend column shows it (and isn't re-rendered under the cursor while settings change)
 { const f = legendHTML; legendHTML = function () { if (MSP.open) return msPanel(false); return f(); }; }
@@ -117,7 +117,7 @@ function exportDecor(b, W) {
         x += (bw + gap) * u; } }); }
   return { top, bottom, head, leg, u };
 }
-let downloadSVG = function () {
+let mapSVGText = function () {
   const src = $("#mv-map svg"); if (!src) throw new Error("no map to export");
   const vb = src.getAttribute("viewBox").split(/[ ,]+/).map(Number), W = +MSTYLE.width || 1600, D = exportDecor(vb, W), u = D.u;
   const vb2 = [vb[0], vb[1] - D.top * u, vb[2], vb[3] + (D.top + D.bottom) * u], H = Math.round(W * vb2[3] / vb2[2]);
@@ -125,7 +125,8 @@ let downloadSVG = function () {
   for (const n of c.querySelectorAll("*")) { for (const a of [...n.attributes]) if (/^data-|^aria-/.test(a.name)) n.removeAttribute(a.name); if (n.style) { n.style.cursor = ""; n.style.pointerEvents = ""; } }
   let out = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb2.join(" ")}" width="${W}" height="${H}" font-family="${esc(MSTYLE.labelFont)}"><rect x="${vb2[0]}" y="${vb2[1]}" width="${vb2[2]}" height="${vb2[3]}" fill="${MSTYLE.bg}"/>${D.head}${c.innerHTML}${D.leg}</svg>`;
   const cs = getComputedStyle(document.documentElement);   // CSS variables are not available outside the page: resolve them
-  out = out.replace(/var\((--[a-z0-9-]+)\)/gi, (m, v) => cs.getPropertyValue(v).trim() || "#888888");
+  return out.replace(/var\((--[a-z0-9-]+)\)/gi, (m, v) => cs.getPropertyValue(v).trim() || "#888888"); };
+let downloadSVG = function () { const out = mapSVGText();
   const blob = new Blob([out], { type: "image/svg+xml" }), a = document.createElement("a");
   a.href = URL.createObjectURL(blob); a.download = `nz-water-map-${MAPV.fill}-${new Date().toISOString().slice(0, 10)}.svg`; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000); toastMsg("SVG exported");
@@ -172,9 +173,9 @@ document.addEventListener("keydown", (e) => { if (e.key === "Enter" && MCROP.edi
       <p class="small muted" style="margin:2px 0">${b ? MCROP.edit ? "Drag on the map to draw it; drag inside it to move it; then Done." : "A crop area is placed on the map (red dashed box)." : "No crop area: the current view is exported."}</p>
       <div class="row" style="gap:6px"><button class="btn" type="button" data-mscrop>${MCROP.edit ? "Placing…" : b ? "Adjust crop area on the map" : "Place a crop area on the map"}</button>${b ? '<button class="btn" type="button" data-mscropclear>Clear crop</button>' : ""}</div>
       <b class="small" style="display:block;margin-top:8px">File</b>`); }; }
-{ const f = downloadSVG; downloadSVG = function () { const svg = $("#mv-map svg"), b = cropNow(); if (!svg || !b) return f();
+{ const f = mapSVGText; mapSVGText = function () { const svg = $("#mv-map svg"), b = cropNow(); if (!svg || !b) return f();
     const keep = svg.getAttribute("viewBox"), g = svg.querySelector("#ms-crop"); if (g) g.remove();
-    svg.setAttribute("viewBox", b.join(" ")); try { f(); } finally { svg.setAttribute("viewBox", keep); drawCrop(); } }; }
+    svg.setAttribute("viewBox", b.join(" ")); try { return f(); } finally { svg.setAttribute("viewBox", keep); drawCrop(); } }; }
 document.addEventListener("change", (e) => { const t = e.target; if (!t || !t.dataset || !t.dataset.msannot) return; const k = t.dataset.msannot, a = (Array.isArray(MSTYLE.annot) ? MSTYLE.annot : []).filter((x) => x !== k);
   if (t.checked) a.push(k); MSTYLE.annot = a; msSave(); });
 // ---- description under the map (and at the foot of the export): where the figures come from. Automatic from the statistics
@@ -539,7 +540,7 @@ for (const ev of ["input", "change"]) document.addEventListener(ev, (e) => { con
   if (ev === "change" && t.dataset.tgstat) { const all = [...document.querySelectorAll("#tg-panel [data-tgstat]")].filter((x) => x.checked).map((x) => x.dataset.tgstat); T.stats = all; return tgSave(true); }
   if (ev === "change" && t.dataset.tgarea) { const box = [...document.querySelectorAll("#tg-panel [data-tgarea]")], on = box.filter((x) => x.checked).map((x) => x.dataset.tgarea); T.areas = on.length === box.length ? [] : on; return tgSave(true); } });
 document.addEventListener("click", (e) => { const t = e.target; if (!t || !t.closest) return;
-  if (t.closest("[data-tgopen]")) { e.preventDefault(); MSP.open = false; TGP.open = true; const T0 = tgOpt(); if (T0.title == null) T0.title = MSTYLE.title || ""; if (T0.subtitle == null) T0.subtitle = MSTYLE.subtitle || ""; if (T0.onMap == null) T0.onMap = true; store.set("map-style", JSON.stringify(MSTYLE)); tgPanel(); tgMapRedraw(); const m = $("#datamap"); if (m && m.scrollIntoView) m.scrollIntoView({ block: "start", behavior: "smooth" }); return; }
+  if (t.closest("[data-tgopen]")) { e.preventDefault(); MSP.open = false; if (typeof TBP === "object" && TBP.open) tbClose(); TGP.open = true; const T0 = tgOpt(); if (T0.title == null) T0.title = MSTYLE.title || ""; if (T0.subtitle == null) T0.subtitle = MSTYLE.subtitle || ""; if (T0.onMap == null) T0.onMap = true; store.set("map-style", JSON.stringify(MSTYLE)); tgPanel(); tgMapRedraw(); const m = $("#datamap"); if (m && m.scrollIntoView) m.scrollIntoView({ block: "start", behavior: "smooth" }); return; }
   if (t.closest("[data-tgclose]")) { TGP.open = false; legendHTML(); tgMapRedraw(); return; }
   if (t.closest("[data-tgposreset]")) { const P = posGet(); P.tg = {}; store.set(posKey(), JSON.stringify(P)); tgMapRedraw(); return; }
   if (t.closest("[data-tgdownload]")) { downloadRadarSVG().catch((err) => toastMsg("Export failed: " + err.message)); return; }
@@ -556,38 +557,71 @@ function tgOnMap(svg) { if (!svg || !svg.isConnected) return; let g = svg.queryS
       text: (x, y, size, t, anchor) => svgText(x, y, size, t, `text-anchor="${anchor}" dominant-baseline="middle" paint-order="stroke" stroke="${MSTYLE.bg}" stroke-width="3"`, `fill:${MSTYLE.labelColour};font-family:${MSTYLE.labelFont}`) })}</g>`; }).join(""); }
 document.addEventListener("change", (e) => { const t = e.target; if (!t || !t.dataset || t.dataset.msonmap === undefined) return; tgOpt().onMap = t.checked; store.set("map-style", JSON.stringify(MSTYLE)); tgMapRedraw(); });
 
-// ---- SVG table panel (Export → SVG table…): the table of the data shown, formatted with settings and a live preview
-const TBP = { open: false, where: "map", t: 0 };
+// ---- SVG table panel (Export → SVG table…): the table of the data shown, formatted with settings; the preview fills the main view
+const TBP = { open: false, where: "map", t: 0, fit: true, show: "auto", url: "" };
 function tableParts(where) { const T = where === "region" ? regionTable() : mapTable(), pivot = T.head[0] === "Statistic";
   const statFor = (i, j) => pivot ? T.stats[i - 2] : T.stats[j - (T.head.length - T.stats.length)];
   const legendColour = (f, v) => { if (!f || v == null) return null; if (lvOn("fill") && LV("fill").get() === f[0]) return colourOf(v, scaleFor(f)); if (lvOn("edge") && LV("edge").get() === f[0]) return col2(v); if (lvOn("wsa") && LV("wsa").get() === f[0]) return col3(v); return null; };
   const notes = T.notes.concat([`Source: compiled from the sources listed in Hammond (2026), https://doi.org/10.5281/zenodo.24856529; data as displayed on ${new Date().toISOString().slice(0, 10)}.`]);
   return { parts: { cap: T.caption, head: T.head, rows: T.rows, nums: T.nums, notes }, opts: { byRow: pivot, colour: (i, j, v) => legendColour(statFor(i, j), v) } }; }
-function tbPanelHTML() { const S = TSTYLE, sel = (k, label, opts) => `<label class="small" style="display:block;margin:3px 0">${label} <select data-tb="${k}">${opts.map(([v, l]) => `<option value="${v}" ${String(S[k]) === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>`;
+function tbSVG() { const { parts, opts } = tableParts(TBP.where); return tableSVG(parts, opts); }
+// the map export with the table beside it (above, below, left or right), each as a nested SVG on one canvas
+const svgSize = (t) => { const m = /viewBox="([^"]+)"/.exec(t); const v = m ? m[1].split(/[ ,]+/).map(Number) : [0, 0, 100, 100]; const w = /<svg[^>]*\swidth="([\d.]+)"/.exec(t), h = /<svg[^>]*\sheight="([\d.]+)"/.exec(t); return [w ? +w[1] : v[2], h ? +h[1] : v[3]]; };
+const svgAt = (t, x, y, w, h) => t.replace(/^<\?xml[^>]*>\s*/, "").replace(/^<svg\b([^>]*)>/, (m, a) => `<svg${a.replace(/\s(width|height|x|y)="[^"]*"/g, "")} x="${tbn(x)}" y="${tbn(y)}" width="${tbn(w)}" height="${tbn(h)}">`);
+function withTable(mapT, tabT) { const S = TSTYLE, [mw, mh] = svgSize(mapT), [tw0, th0] = svgSize(tabT), k = +S.mapScale > 0 ? +S.mapScale : mw / 1000, tw = tw0 * k, th = th0 * k, g = +S.mapGap || 0, pos = S.mapPos || "below";
+  const side = pos === "left" || pos === "right", W = side ? mw + g + tw : Math.max(mw, tw), H = side ? Math.max(mh, th) : mh + g + th;
+  const al = (room, size) => S.mapAlign === "center" ? (room - size) / 2 : S.mapAlign === "end" ? room - size : 0;
+  const mx = pos === "left" ? tw + g : side ? 0 : al(W, mw), my = pos === "above" ? th + g : side ? al(H, mh) : 0;
+  const tx = pos === "right" ? mw + g : pos === "left" ? 0 : al(W, tw), ty = pos === "below" ? mh + g : pos === "above" ? 0 : al(H, th);
+  const bg = typeof MSTYLE === "object" && MSTYLE.bg ? MSTYLE.bg : "#ffffff";
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${tbn(W)} ${tbn(H)}" width="${tbn(W)}" height="${tbn(H)}"><rect width="${tbn(W)}" height="${tbn(H)}" fill="${bg}"/>${svgAt(mapT, mx, my, mw, mh)}${svgAt(tabT, tx, ty, tw, th)}</svg>`; }
+{ const f = mapSVGText; mapSVGText = function () { const m = f(); if (!TSTYLE.onMap) return m; try { const { parts, opts } = tableParts("map"); return withTable(m, tableSVG(parts, opts)); } catch (_) { return m; } }; }
+
+const TB_FONTS = [["Arial, Helvetica, sans-serif", "Arial / Helvetica"], ["'Helvetica Neue', Helvetica, Arial, sans-serif", "Helvetica Neue"], ["Verdana, Geneva, sans-serif", "Verdana"], ["'Trebuchet MS', sans-serif", "Trebuchet"], ["Calibri, Carlito, sans-serif", "Calibri"],
+  ["'Times New Roman', Times, serif", "Times"], ["Georgia, serif", "Georgia"], ["Garamond, 'EB Garamond', serif", "Garamond"], ["'Courier New', monospace", "Courier"], ["system-ui, sans-serif", "System (varies)"]];
+function tbPanelHTML() { const S = TSTYLE, sel = (k, label, opts) => `<label class="small" style="display:block;margin:3px 0">${label} <select data-tb="${k}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(S[k]) === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>`;
   const chk = (k, label) => `<label class="small" style="display:block"><input type="checkbox" data-tb="${k}" ${S[k] ? "checked" : ""}> ${label}</label>`, num = (k, label, extra) => `<label class="small" style="display:inline-flex;gap:4px;align-items:center;margin:2px 10px 2px 0">${label} <input type="number" data-tb="${k}" value="${esc(S[k])}" ${extra} style="width:64px"></label>`;
   const col = (k, label) => `<label class="small" style="display:inline-flex;gap:4px;align-items:center;margin-right:10px">${label} <input type="color" data-tb="${k}" value="${esc(S[k])}"></label>`;
-  return `<div id="tb-panel"><div class="row" style="justify-content:space-between;align-items:center;gap:6px"><b>SVG table</b><button class="btn" type="button" data-tbclose style="padding:0 8px">← Back to legend</button></div>
-    <p class="small muted" style="margin:2px 0 6px">${TBP.where === "region" ? "The region's suburbs" : "The data map's table"}: the same rows as Copy LaTeX table. Changes show in the preview.</p>
-    <div id="tb-prev" style="border:1px solid var(--line);border-radius:6px;background:#fff;max-height:300px;overflow:auto;padding:4px"><p class="small muted">Drawing…</p></div>
-    <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
-      <div><b class="small">Layout</b>${chk("transpose", "Transpose (rows ↔ columns)")}${sel("label", "Data labels", [["right", "Beside the bar"], ["above", "Above the bar"], ["inside", "Inside the bar"], ["none", "None"]])}</div>
-      <div><b class="small">Bars</b>${chk("bars", "Databars on number columns")}${sel("scale", "Bar scale", [["auto", "Automatic"], ["column", "Per column"], ["row", "Per row"], ["table", "Whole table"]])}${sel("barColour", "Bar colour", [["legend", "Legend colours (else one colour)"], ["neutral", "One colour"]])}<div>${num("barW", "Bar width (beside)", 'min="20" max="300" step="5"')}${col("neutral", "One colour")}</div></div>
-      <div><b class="small">Text</b>${sel("font", "Font", [["Arial, Helvetica, sans-serif", "Arial / Helvetica"], ["'Times New Roman', Times, serif", "Times"], ["Georgia, serif", "Georgia"], ["'Courier New', monospace", "Courier"], ["system-ui, sans-serif", "System (varies)"]])}${num("fs", "Size (px)", 'min="7" max="28" step="0.5"')}${chk("thousands", "Thousands separators")}</div>
-      <div><b class="small">Style</b>${col("header", "Header")}${chk("zebra", "Zebra rows")}${chk("groups", "Group lines (repeated first column)")}</div></div>
-    <div class="row" style="gap:6px;margin-top:10px;position:sticky;bottom:0;background:var(--panel);padding:6px 0"><button class="btn primary" type="button" data-tbsave>Download SVG table</button><button class="btn" type="button" data-tbcopy>Copy SVG</button><button class="btn" type="button" data-tbreset>Reset</button></div></div>`; }
-function tbSVG() { const { parts, opts } = tableParts(TBP.where); return tableSVG(parts, opts); }
-function tbPreview() { const el = $("#tb-prev"); if (!el) return; try { el.innerHTML = tbSVG().replace(/^<\?xml[^>]*>\s*/, "").replace("<svg ", '<svg style="max-width:100%;height:auto;display:block" '); } catch (err) { el.innerHTML = `<p class="small muted">${esc(err.message)}</p>`; } }
-// in the legend column (data map), or a floating side panel where there is none (region view)
+  const AL = [["left", "Left"], ["center", "Centre"], ["right", "Right"]], sec = (t, body, open) => `<details ${open ? "open" : ""} style="border-top:1px solid var(--line);padding-top:4px"><summary class="small"><b>${t}</b></summary>${body}</details>`;
+  return `<div id="tb-panel"><div class="row" style="justify-content:space-between;align-items:center;gap:6px"><b>SVG table</b><button class="btn" type="button" data-tbclose style="padding:0 8px">← Back${TBP.where === "map" ? " to legend" : ""}</button></div>
+    <p class="small muted" style="margin:2px 0 6px">${TBP.where === "region" ? "The region's suburbs" : "The data map's table"}: the same rows as Copy LaTeX table. The preview is in the main view.</p>
+    <div style="display:flex;flex-direction:column;gap:6px">
+      ${TBP.where === "map" ? sec("Map SVG", `${chk("onMap", "Add the table to the map SVG export")}<div style="${S.onMap ? "" : "opacity:.5"}">${sel("mapPos", "Position", [["below", "Below the map"], ["right", "Right of the map"], ["left", "Left of the map"], ["above", "Above the map"]])}${sel("mapAlign", "Align", [["start", "Start (left / top)"], ["center", "Centre"], ["end", "End (right / bottom)"]])}<div>${num("mapScale", "Scale × (0 = with the map width)", 'min="0" max="8" step="0.1"')}${num("mapGap", "Gap (px)", 'min="0" max="400" step="4"')}</div></div>`, true) : ""}
+      ${sec("Shape", `${chk("transpose", "Transpose (rows ↔ columns)")}<div>${num("maxColW", "Max column width (px, 0 = auto)", 'min="0" max="600" step="10"')}${num("rowH", "Row height ×", 'min="0.6" max="4" step="0.1"')}</div>${sel("headRot", "Header text", [["0", "Horizontal (wraps)"], ["45", "Rotated 45°"], ["90", "Vertical (90°)"]])}${chk("wrap", "Wrap long cell text (else cut short)")}
+        <p class="small muted" style="margin:2px 0 0">Longer and thinner: set a max column width, turn headers vertical, put data labels above the bars, or transpose.</p>`, true)}
+      ${sec("Text", `${sel("font", "Body font", TB_FONTS)}${sel("hfont", "Header font", [["", "Same as body"], ...TB_FONTS])}${sel("capFont", "Caption font", [["", "Same as header"], ...TB_FONTS])}<div>${num("fs", "Body size (px)", 'min="6" max="28" step="0.5"')}${num("hfs", "Header size (0 = body)", 'min="0" max="32" step="0.5"')}</div>${chk("hbold", "Bold header")}${chk("thousands", "Thousands separators")}`, true)}
+      ${sec("Alignment", `${sel("alignText", "Text cells", AL)}${sel("alignNum", "Numbers and labels on bars", AL)}${sel("alignHead", "Header", [["auto", "Automatic (follows the column)"], ...AL])}${sel("alignCap", "Caption", [["left", "Left"], ["center", "Centre"]])}`)}
+      ${sec("Bars", `${chk("bars", "Databars on number columns")}${sel("label", "Data labels", [["right", "Beside the bar"], ["above", "Above the bar"], ["inside", "Inside the bar"], ["none", "None"]])}${sel("scale", "Bar scale", [["auto", "Automatic"], ["column", "Per column"], ["row", "Per row"], ["table", "Whole table"]])}${sel("barColour", "Bar colour", [["legend", "Legend colours (else one colour)"], ["neutral", "One colour"]])}<div>${num("barW", "Bar width", 'min="16" max="300" step="4"')}${col("neutral", "One colour")}</div>`)}
+      ${sec("Style", `${col("header", "Header")}${chk("zebra", "Zebra rows")}${chk("groups", "Group lines (repeated first column)")}`)}</div>
+    <div class="row" style="gap:6px;margin-top:10px;position:sticky;bottom:0;background:var(--panel);padding:6px 0;flex-wrap:wrap"><button class="btn primary" type="button" data-tbsave>Download SVG table</button><button class="btn" type="button" data-tbcopy>Copy SVG</button>${TBP.where === "map" && S.onMap ? '<button class="btn" type="button" data-tbmapsave>Download map + table</button>' : ""}<button class="btn" type="button" data-tbreset>Reset</button></div></div>`; }
+// the preview: over the map in the main view, drawn as an image so it looks exactly like the file
+function tbHost() { return TBP.where === "map" ? ($("#mv-map") || {}).parentElement : $("#rg-map"); }
+function tbMain() { const host = tbHost(); if (!host) return null; let el = host.querySelector(":scope > #tb-main");
+  if (!el) { host.style.position = "relative"; el = document.createElement("div"); el.id = "tb-main"; el.style.cssText = "position:absolute;inset:0;min-height:460px;z-index:6;background:var(--panel,#fff);border:1px solid var(--line);border-radius:8px;display:flex;flex-direction:column;overflow:hidden"; host.appendChild(el); }
+  return el; }
+function tbPreview() { const el = tbMain(); if (!el) return; const both = TBP.where === "map" && TSTYLE.onMap && TBP.show !== "table";
+  let svg = "", err = ""; try { svg = both ? mapSVGText() : tbSVG(); } catch (x) { err = x.message; }
+  if (TBP.url) URL.revokeObjectURL(TBP.url); TBP.url = svg ? URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" })) : "";
+  const [w] = svg ? svgSize(svg) : [0];
+  el.innerHTML = `<div class="row small" style="gap:10px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line);flex-wrap:wrap"><b>Preview</b>${TBP.where === "map" && TSTYLE.onMap ? `<label><input type="radio" name="tbshow" data-tbshow="both" ${both ? "checked" : ""}> Map + table</label><label><input type="radio" name="tbshow" data-tbshow="table" ${both ? "" : "checked"}> Table only</label>` : ""}<label><input type="checkbox" data-tbfit ${TBP.fit ? "checked" : ""}> Fit to view</label><span class="muted">${w ? Math.round(w) + " px wide" : ""}</span></div>
+    <div style="flex:1;overflow:auto;padding:10px;background:repeating-conic-gradient(#f3f4f6 0 25%, #fff 0 50%) 0 0/16px 16px">${err ? `<p class="small muted">${esc(err)}</p>` : `<img id="tb-prev" alt="SVG table preview" src="${TBP.url}" style="display:block;margin:0 auto;${TBP.fit ? "max-width:100%;max-height:100%;" : ""}">`}</div>`; }
+// settings: in the legend column (data map), or a floating side panel where there is none (region view)
 function tbPanel() { let el = TBP.where === "map" ? $("#mv-legend") : null;
-  if (!el) { el = $("#tb-float"); if (!el) { el = document.createElement("div"); el.id = "tb-float"; el.className = "card"; el.style.cssText = "position:fixed;right:12px;top:70px;bottom:12px;width:min(440px,92vw);overflow:auto;z-index:50;box-shadow:0 6px 24px rgba(0,0,0,.2)"; document.body.appendChild(el); } }
+  if (!el) { el = $("#tb-float"); if (!el) { el = document.createElement("div"); el.id = "tb-float"; el.className = "card"; el.style.cssText = "position:fixed;right:12px;top:70px;bottom:12px;width:min(380px,92vw);overflow:auto;z-index:50;box-shadow:0 6px 24px rgba(0,0,0,.2)"; document.body.appendChild(el); } }
   el.innerHTML = tbPanelHTML(); tbPreview(); }
-{ const f = legendHTML; legendHTML = function () { if (TBP.open && TBP.where === "map") { if (!$("#tb-panel")) tbPanel(); return; } return f(); }; }
-for (const ev of ["input", "change"]) document.addEventListener(ev, (e) => { const t = e.target; if (!t || !t.closest || !t.closest("#tb-panel") || !t.dataset || !t.dataset.tb) return; const k = t.dataset.tb;
-  TSTYLE[k] = t.type === "checkbox" ? t.checked : t.type === "number" ? (t.value === "" ? TSTYLE_DEFAULT[k] : +t.value) : t.value; store.set("table-style", JSON.stringify(TSTYLE)); clearTimeout(TBP.t); TBP.t = setTimeout(tbPreview, 120); });
+function tbClose() { TBP.open = false; const fl = $("#tb-float"); if (fl) fl.remove(); const m = $("#tb-main"); if (m) m.remove(); if (TBP.url) { URL.revokeObjectURL(TBP.url); TBP.url = ""; } if (TBP.obs) { TBP.obs.disconnect(); TBP.obs = null; } }
+{ const f = legendHTML; legendHTML = function () { if (TBP.open && TBP.where === "map") { if (!$("#tb-panel")) tbPanel(); else if (!$("#tb-main")) tbPreview(); return; } return f(); }; }
+for (const ev of ["input", "change"]) document.addEventListener(ev, (e) => { const t = e.target; if (!t || !t.closest || !t.dataset) return;
+  if (t.dataset.tbshow) { TBP.show = t.dataset.tbshow; tbPreview(); return; } if (t.dataset.tbfit !== undefined) { TBP.fit = t.checked; tbPreview(); return; }
+  if (!t.closest("#tb-panel") || !t.dataset.tb) return; const k = t.dataset.tb;
+  TSTYLE[k] = t.type === "checkbox" ? t.checked : t.type === "number" ? (t.value === "" ? TSTYLE_DEFAULT[k] : +t.value) : t.value; store.set("table-style", JSON.stringify(TSTYLE)); clearTimeout(TBP.t);
+  TBP.t = setTimeout(() => { if (k === "onMap" && ev === "change") tbPanel(); else tbPreview(); }, 120); });
 document.addEventListener("click", async (e) => { const t = e.target; if (!t || !t.closest) return; let b;
-  if ((b = t.closest("[data-tbopen]"))) { e.preventDefault(); MSP.open = false; if (typeof TGP === "object") TGP.open = false; TBP.open = true; TBP.where = b.dataset.tbopen;
-    tbPanel(); const m = $("#datamap"); if (m && m.scrollIntoView) m.scrollIntoView({ block: "start", behavior: "smooth" }); return; }
-  if (t.closest("[data-tbclose]")) { TBP.open = false; const fl = $("#tb-float"); if (fl) fl.remove(); else legendHTML(); return; }
+  if ((b = t.closest("[data-tbopen]"))) { e.preventDefault(); MSP.open = false; if (typeof TGP === "object") TGP.open = false; TBP.open = true; TBP.where = b.dataset.tbopen; TBP.show = "auto";
+    tbPanel(); if (!TBP.obs) { TBP.obs = new MutationObserver(() => { if (TBP.open && !$("#tb-main") && tbHost()) { clearTimeout(TBP.t2); TBP.t2 = setTimeout(() => TBP.open && !$("#tb-main") && tbPreview(), 50); } }); TBP.obs.observe(document.body, { childList: true, subtree: true }); }
+    const m = TBP.where === "map" ? $("#datamap") : $("#rgmap"); if (m && m.scrollIntoView) m.scrollIntoView({ block: "start", behavior: "smooth" }); return; }
+  if (t.closest("[data-tbclose]")) { const map = TBP.where === "map"; tbClose(); if (map) legendHTML(); return; }
   if (t.closest("[data-tbsave]")) { try { saveSVGText(tbSVG(), (TBP.where === "region" ? "region" : "map") + "-table.svg"); toastMsg("SVG table saved"); } catch (err) { toastMsg("Export failed: " + err.message); } return; }
+  if (t.closest("[data-tbmapsave]")) { try { downloadSVG(); } catch (err) { toastMsg("Export failed: " + err.message); } return; }
   if (t.closest("[data-tbcopy]")) { let ok = false; try { await navigator.clipboard.writeText(tbSVG()); ok = true; } catch (_) {} toastMsg(ok ? "SVG copied" : "Copy failed: the browser blocked clipboard access"); return; }
   if (t.closest("[data-tbreset]")) { for (const k of Object.keys(TSTYLE)) delete TSTYLE[k]; Object.assign(TSTYLE, TSTYLE_DEFAULT); store.set("table-style", "{}"); tbPanel(); } });
