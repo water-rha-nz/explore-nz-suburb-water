@@ -5696,16 +5696,23 @@ function texTable(cap, head, rows, nums, notes) {
 // colour where it has one (opts.colour(r, c, v)), a min–max scale under each bar column, zebra rows, separators where the first
 // column's value changes (groups), dimmed "–" for missing values
 // table style (the SVG table panel; also used by data tables' SVG table)
-const TSTYLE_DEFAULT = { label: "right", transpose: false, font: "Arial, Helvetica, sans-serif", fs: 12, scale: "auto", barColour: "legend", neutral: "#7fa7d6", header: "#1f2a3a",
-  zebra: true, groups: true, thousands: true, barW: 60, bars: true };
+const TSTYLE_DEFAULT = { label: "right", transpose: false, font: "Arial, Helvetica, sans-serif", hfont: "", capFont: "", hbold: true, fs: 12, hfs: 0, scale: "auto", barColour: "legend", neutral: "#7fa7d6", header: "#1f2a3a",
+  zebra: true, groups: true, thousands: true, barW: 60, bars: true, alignText: "left", alignNum: "right", alignHead: "auto", alignCap: "left", maxColW: 0, rowH: 1, headRot: "0", wrap: true,
+  onMap: false, mapPos: "below", mapAlign: "start", mapScale: 0, mapGap: 24 };
 const TSTYLE = Object.assign({}, TSTYLE_DEFAULT, jget("table-style", {}));
-function tableSVG(T0, opts) { opts = opts || {}; const st = Object.assign({}, TSTYLE, opts.style || {});
+function tableSVG(T0, opts) { opts = opts || {}; const st = Object.assign({}, TSTYLE_DEFAULT, TSTYLE, opts.style || {});
   // transpose: rows become columns (the first column's values become the header); colours follow their cells
   let T = T0, colourAt = opts.colour, byRow = !!opts.byRow;
   if (st.transpose) { const H = T0.head, R = T0.rows; T = { ...T0, head: [H[0], ...R.map((r) => String(r[0]))], rows: H.slice(1).map((h, j) => [h, ...R.map((r) => r[j + 1])]), nums: [false, ...R.map(() => true)] };
     colourAt = opts.colour ? (i, j, v) => opts.colour(j - 1, i + 1, v) : null; byRow = !byRow; }
   const scale = st.scale === "auto" ? (byRow ? "row" : "column") : st.scale;
-  const FONTF = st.font, fs = +st.fs || 12, hfs = fs, above = st.label === "above", lh = Math.round(fs * (above ? 2.6 : 1.85)), pad = 8, cw = fs * 0.54;
+  const e = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const BF = st.font, HF = st.hfont || BF, CF = st.capFont || HF, fs = +st.fs || 12, hfs = +st.hfs || fs, above = st.label === "above", pad = 8, rot = +st.headRot || 0;
+  const cwOf = (f, size) => size * (/mono|courier/i.test(f) ? 0.6 : /georgia|times|serif/i.test(f) && !/sans/i.test(f) ? 0.5 : 0.54), cw = cwOf(BF, fs), hcw = cwOf(HF, hfs) * (st.hbold ? 1.05 : 1);
+  const lh = Math.round(fs * (above ? 2.6 : 1.85) * (+st.rowH || 1)), lineH = fs + 3, maxC = +st.maxColW > 0 ? +st.maxColW - 2 * pad : 0;
+  // text in the given font: inline style, so a page's CSS can't override it
+  const tx = (x, y, size, t, font, attrs) => `<text x="${tbn(x)}" y="${tbn(y)}" font-size="${tbn(size)}" style="font-family:${e(font).replace(/"/g, "'")}" ${attrs || ""}>${e(t)}</text>`;
+  const AN = { left: "start", center: "middle", right: "end" }, ax = (x, w, a) => a === "center" ? x + w / 2 : a === "right" ? x + w - pad : x + pad;
   const head = T.head.map((h) => String(h)), rawRows = T.rows.map((r) => r.map((x) => String(x ?? ""))), nums = T.nums || [];
   const num = (x) => { const v = parseFloat(String(x).replace(/[,$%]/g, "")); return isFinite(v) && /^[-$\d.,%\s]+$/.test(String(x).trim()) ? v : null; };
   const fmtN = (x) => { const v = num(x); if (v == null || !st.thousands) return x; const d = (String(x).split(".")[1] || "").replace(/\D/g, "").length; return v.toLocaleString("en-NZ", { minimumFractionDigits: d, maximumFractionDigits: d }); };
@@ -5713,42 +5720,59 @@ function tableSVG(T0, opts) { opts = opts || {}; const st = Object.assign({}, TS
   const isBar = head.map((_, j) => st.bars !== false && !!nums[j] && rawRows.some((r) => num(r[j]) != null));
   const colMax = head.map((_, j) => Math.max(0, ...rawRows.map((r) => Math.abs(num(r[j]) ?? 0)))), rowMax = rawRows.map((r) => Math.max(0, ...r.map((x, j) => isBar[j] ? Math.abs(num(x) ?? 0) : 0))), allMax = Math.max(0, ...colMax.filter((_, j) => isBar[j]));
   const maxOf = (i, j) => scale === "row" ? rowMax[i] : scale === "table" ? allMax : colMax[j];
-  const wrap = (t, w, k) => { const out = []; let ln = ""; for (const wd of String(t).split(/\s+/)) { if ((ln + " " + wd).trim().length * cw * (k || 1) > w && ln) { out.push(ln); ln = wd; } else ln = (ln + " " + wd).trim(); } if (ln) out.push(ln); return out.slice(0, 3); };
-  const textW = head.map((h, j) => Math.max(...rows.map((r) => r[j].length), 1) * cw), barW = +st.barW || 60;
-  const colW = head.map((h, j) => { const t = textW[j], hw0 = Math.min(h.length * cw, isBar[j] ? 150 : 220);
-    return Math.max(isBar[j] ? (above ? Math.max(barW, t) : barW + 8 + t) : Math.min(t, 240), hw0, 36) + 2 * pad; });
-  const hw = head.map((h, j) => wrap(h, colW[j] - 2 * pad, 1.05)), hh = Math.max(...hw.map((l) => l.length)) * (hfs + 3) + 12;
-  const W = colW.reduce((a, b) => a + b, 0) + 2, capL = wrap(T.cap || "", (W - 20), 1.5), top = 10 + capL.length * (fs + 6) + 6;
-  const noteL = (T.notes || []).concat(scale === "row" ? ["Bars: each value relative to the largest in its row."] : scale === "table" ? ["Bars: all on one scale (the largest value in the table)."] : []).flatMap((nt) => wrap(nt, W - 20, 0.95));
+  const wrap = (t, w, c, n) => { const out = []; let ln = ""; for (const wd of String(t).split(/\s+/)) { if ((ln + " " + wd).trim().length * c > w && ln) { out.push(ln); ln = wd; } else ln = (ln + " " + wd).trim(); } if (ln) out.push(ln);
+    if (out.length > n) { const k = out.slice(0, n); k[n - 1] += "…"; return k; } return out.map((l) => l.length * c > w + c ? l.slice(0, Math.max(1, Math.floor(w / c) - 1)) + "…" : l); };
+  // column widths: content, capped by the maximum column width (text then wraps; bars beside their label shrink)
+  const textW = head.map((h, j) => Math.max(...rows.map((r) => r[j].length), 1) * cw), barW0 = +st.barW || 60;
+  const barW = head.map((_, j) => { if (!isBar[j]) return 0; if (!maxC) return barW0; return above ? Math.min(Math.max(barW0, textW[j]), maxC) : st.label === "right" ? Math.max(16, Math.min(barW0, maxC - 8 - textW[j])) : Math.min(barW0, maxC); });
+  const colW = head.map((h, j) => { const t = textW[j], hw0 = rot ? 2 * hfs : Math.min(h.length * hcw, maxC || (isBar[j] ? 150 : 220));
+    const content = isBar[j] ? (above ? Math.max(barW[j], Math.min(t, maxC || t)) : st.label === "right" ? barW[j] + 8 + t : barW[j]) : Math.min(t, maxC || 240);
+    return Math.max(content, hw0, 30) + 2 * pad; });
+  const textAlign = (j) => nums[j] || isBar[j] ? st.alignNum : st.alignText;
+  // header: wrapped (up to 6 lines when columns are narrow), or rotated 45° / 90°
+  const hw = head.map((h, j) => rot ? [h] : wrap(h, colW[j] - 2 * pad, hcw, maxC ? 6 : 3)), hlen = head.map((h) => h.length * hcw);
+  const hh = rot ? Math.max(...hlen) * 1.12 * (rot === 90 ? 1 : 0.71) + hfs * 0.5 + 14 : Math.max(...hw.map((l) => l.length)) * (hfs + 3) + 12;
+  const over = rot === 45 ? Math.max(0, hlen[head.length - 1] * 0.71 - colW[head.length - 1] / 2) : 0;
+  const W = colW.reduce((a, b) => a + b, 0) + 2 + over, capL = wrap(T.cap || "", W - 20, cwOf(CF, fs * 1.15) * 1.05, 4), top = 10 + capL.length * (fs + 6) + 6;
+  // body cells: text wraps within its column (row heights grow), or is cut short
+  const cells = rows.map((r, i) => r.map((v, j) => isBar[j] && num(rawRows[i][j]) != null ? [v] : st.wrap ? wrap(v, colW[j] - 2 * pad, cw, 4) : wrap(v, colW[j] - 2 * pad, cw, 1)));
+  const rh = cells.map((r) => Math.max(lh, Math.max(...r.map((l) => l.length)) * lineH + fs * 0.9));
+  const noteL = (T.notes || []).concat(scale === "row" ? ["Bars: each value relative to the largest in its row."] : scale === "table" ? ["Bars: all on one scale (the largest value in the table)."] : []).flatMap((nt) => wrap(nt, W - 20, cw * 0.95, 20));
   const scaleH = scale === "column" && isBar.some(Boolean) ? 18 : 0;
-  const e = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  const hdrTxt = (typeof onCol === "function" ? onCol(st.header) : "#ffffff");
-  let h = "", y = 10; capL.forEach((l) => { y += fs + 5; h += `<text x="10" y="${y}" font-size="${tbn(fs * 1.15)}" font-weight="700" fill="#1a1a1a">${e(l)}</text>`; });
-  h += `<rect x="1" y="${top}" width="${W - 2}" height="${hh}" fill="${st.header}"/>`; let x = 1;
-  head.forEach((_, j) => { hw[j].forEach((l, k) => { h += `<text x="${isBar[j] ? x + colW[j] - pad : x + pad}" y="${top + hfs + 6 + k * (hfs + 3)}" ${isBar[j] ? 'text-anchor="end"' : ""} font-size="${hfs}" font-weight="700" fill="${hdrTxt}">${e(l)}</text>`; }); x += colW[j]; });
+  const hdrTxt = (typeof onCol === "function" ? onCol(st.header) : "#ffffff"), hw8 = st.hbold ? 'font-weight="700"' : "";
+  let h = "", y = 10; const cx0 = st.alignCap === "center" ? W / 2 : 10;
+  capL.forEach((l) => { y += fs + 5; h += tx(cx0, y, fs * 1.15, l, CF, `font-weight="700" fill="#1a1a1a" text-anchor="${st.alignCap === "center" ? "middle" : "start"}"`); });
+  h += `<rect x="1" y="${top}" width="${tbn(W - 2)}" height="${tbn(hh)}" fill="${st.header}"/>`; let x = 1;
+  head.forEach((_, j) => { const a = st.alignHead === "auto" ? (isBar[j] || nums[j] ? "right" : "left") : st.alignHead;
+    if (rot) { const px = x + colW[j] / 2 + (rot === 90 ? hfs * 0.35 : 0), py = top + hh - 6; h += tx(px, py, hfs, head[j], HF, `transform="rotate(-${rot} ${tbn(px)} ${tbn(py)})" ${hw8} fill="${hdrTxt}"`); }
+    else hw[j].forEach((l, k) => { h += tx(ax(x, colW[j], a), top + hfs + 6 + k * (hfs + 3), hfs, l, HF, `text-anchor="${AN[a]}" ${hw8} fill="${hdrTxt}"`); });
+    x += colW[j]; });
   const grouped = st.groups && rows.some((q, k) => k && q[0] === rows[k - 1][0]);
   let ry = top + hh;
-  rows.forEach((r, i) => { const newGroup = grouped && i && r[0] !== rows[i - 1][0];
-    h += `<rect x="1" y="${ry}" width="${W - 2}" height="${lh}" fill="${st.zebra && i % 2 ? "#f4f6f9" : "#ffffff"}"/>`;
-    if (newGroup) h += `<line x1="1" y1="${ry}" x2="${W - 1}" y2="${ry}" stroke="${st.header}" stroke-width="1.2"/>`;
+  rows.forEach((r, i) => { const newGroup = grouped && i && r[0] !== rows[i - 1][0], H = rh[i];
+    h += `<rect x="1" y="${tbn(ry)}" width="${tbn(W - 2 - over)}" height="${tbn(H)}" fill="${st.zebra && i % 2 ? "#f4f6f9" : "#ffffff"}"/>`;
+    if (newGroup) h += `<line x1="1" y1="${tbn(ry)}" x2="${tbn(W - 1 - over)}" y2="${tbn(ry)}" stroke="${st.header}" stroke-width="1.2"/>`;
     let cx = 1;
-    r.forEach((v, j) => { const vv = num(rawRows[i][j]), cwj = colW[j], first = grouped && j === 0 && i && v === rows[i - 1][0], ty = above ? ry + fs + 2 : ry + lh / 2 + fs * 0.36;
-      if (isBar[j]) { const mx = maxOf(i, j), frac = vv == null || !mx ? 0 : Math.abs(vv) / mx;
-        const bx = cx + pad, bw = above ? cwj - 2 * pad : barW, by = above ? ry + fs + 6 : ry + lh / 2 - fs * 0.45, bh = above ? lh - fs - 10 : fs * 0.9;
+    r.forEach((v, j) => { const vv = num(rawRows[i][j]), cwj = colW[j], first = grouped && j === 0 && i && v === rows[i - 1][0];
+      const a = textAlign(j), ty = above ? ry + (H - (lh - fs - 10) - fs - 6) / 2 + fs + 2 : ry + H / 2 + fs * 0.36;
+      if (isBar[j] && vv != null) { const mx = maxOf(i, j), frac = !mx ? 0 : Math.abs(vv) / mx, bw = above ? Math.max(barW[j], cwj - 2 * pad) : barW[j];
+        const bx = st.label === "right" || above || a === "left" ? cx + pad : a === "center" ? cx + (cwj - bw) / 2 : cx + cwj - pad - bw;
+        const bh = above ? lh - fs - 10 : fs * 0.9, by = above ? ty + 4 : ry + H / 2 - fs * 0.45;
         const col = st.barColour === "legend" && colourAt ? colourAt(i, j, vv) || st.neutral : st.neutral;
-        if (v === "" || v === "–") h += `<text x="${cx + cwj - pad}" y="${ty}" text-anchor="end" font-size="${fs}" fill="#9aa3ad">–</text>`;
-        else if (vv == null) h += `<text x="${cx + cwj - pad}" y="${ty}" text-anchor="end" font-size="${fs}" fill="#1a1a1a">${e(v)}</text>`;
-        else { h += `<rect x="${tbn(bx)}" y="${tbn(by)}" width="${tbn(bw)}" height="${tbn(bh)}" fill="#e6ebf1"/><rect x="${tbn(bx)}" y="${tbn(by)}" width="${tbn(bw * frac)}" height="${tbn(bh)}" fill="${col}"/>`;
-          if (st.label === "right") h += `<text x="${cx + cwj - pad}" y="${ty}" text-anchor="end" font-size="${fs}" fill="#1a1a1a">${e(v)}</text>`;
-          else if (st.label === "above") h += `<text x="${tbn(Math.min(bx + Math.max(bw * frac, 0), cx + cwj - pad))}" y="${ty}" text-anchor="${bw * frac > bw * 0.5 ? "end" : "start"}" font-size="${tbn(fs * 0.92)}" fill="#1a1a1a">${e(v)}</text>`;
-          else if (st.label === "inside") h += `<text x="${tbn(bx + 4)}" y="${tbn(by + bh / 2 + fs * 0.33)}" font-size="${tbn(fs * 0.85)}" font-weight="700" fill="#1a1a1a" paint-order="stroke" stroke="#ffffff" stroke-width="2.5">${e(v)}</text>`; } }
-      else h += `<text x="${cx + pad}" y="${ry + lh / 2 + fs * 0.36}" font-size="${fs}" ${j === 0 ? 'font-weight="700"' : ""} fill="${v === "" || v === "–" ? "#9aa3ad" : "#1a1a1a"}">${e(first ? "" : v === "" ? "–" : v.length * cw > cwj - 2 * pad ? v.slice(0, Math.floor((cwj - 2 * pad) / cw) - 1) + "…" : v)}</text>`;
+        h += `<rect x="${tbn(bx)}" y="${tbn(by)}" width="${tbn(bw)}" height="${tbn(bh)}" fill="#e6ebf1"/><rect x="${tbn(bx)}" y="${tbn(by)}" width="${tbn(bw * frac)}" height="${tbn(bh)}" fill="${col}"/>`;
+        if (st.label === "right") h += tx(cx + cwj - pad, ty, fs, v, BF, 'text-anchor="end" fill="#1a1a1a"');
+        else if (above) { const lx = a === "left" ? bx : a === "center" ? bx + bw / 2 : bx + bw;
+          h += tx(lx, ty, fs * 0.92, v, BF, `text-anchor="${AN[a]}" fill="#1a1a1a"`); }
+        else if (st.label === "inside") h += tx(bx + 4, by + bh / 2 + fs * 0.33, fs * 0.85, v, BF, 'font-weight="700" fill="#1a1a1a" paint-order="stroke" stroke="#ffffff" stroke-width="2.5"'); }
+      else { const miss = v === "" || v === "–", L = first ? [] : miss ? ["–"] : cells[i][j], y0 = ry + H / 2 - (L.length - 1) * lineH / 2 + fs * 0.36;
+        L.forEach((l, k) => { h += tx(ax(cx, cwj, a), y0 + k * lineH, fs, l, BF, `text-anchor="${AN[a]}" ${j === 0 && !miss ? 'font-weight="700"' : ""} fill="${miss ? "#9aa3ad" : "#1a1a1a"}"`); }); }
       cx += cwj; });
-    ry += lh; });
-  h += `<rect x="1" y="${top}" width="${W - 2}" height="${ry - top}" fill="none" stroke="${st.header}" stroke-width="1.2"/>`;
-  if (scaleH) { let sx = 1; head.forEach((_, j) => { if (isBar[j]) { const bw = above ? colW[j] - 2 * pad : barW; h += `<line x1="${sx + pad}" y1="${ry + 6}" x2="${tbn(sx + pad + bw)}" y2="${ry + 6}" stroke="#9aa3ad"/><text x="${sx + pad}" y="${ry + 17}" font-size="${tbn(fs * 0.8)}" fill="#555">0</text><text x="${tbn(sx + pad + bw)}" y="${ry + 17}" text-anchor="end" font-size="${tbn(fs * 0.8)}" fill="#555">${e(fmtN(String(+colMax[j].toPrecision(3))))}</text>`; } sx += colW[j]; }); }
-  let ny = ry + scaleH + 10; noteL.forEach((l) => { ny += fs + 2; h += `<text x="10" y="${ny}" font-size="${tbn(fs * 0.9)}" fill="#444">${e(l)}</text>`; });
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${tbn(W)} ${ny + 10}" width="${tbn(W)}" height="${ny + 10}" font-family="${e(FONTF)}"><rect width="${tbn(W)}" height="${ny + 10}" fill="#ffffff"/>${h.replace(/<text /g, `<text style="font-family:${e(FONTF).replace(/"/g, "'")}" `)}</svg>`; }
+    ry += H; });
+  h += `<rect x="1" y="${top}" width="${tbn(W - 2 - over)}" height="${tbn(ry - top)}" fill="none" stroke="${st.header}" stroke-width="1.2"/>`;
+  if (scaleH) { let sx = 1; head.forEach((_, j) => { if (isBar[j]) { const bw = above ? Math.max(barW[j], colW[j] - 2 * pad) : barW[j], a = textAlign(j), bx = st.label === "right" || above || a === "left" ? sx + pad : a === "center" ? sx + (colW[j] - bw) / 2 : sx + colW[j] - pad - bw;
+    h += `<line x1="${tbn(bx)}" y1="${tbn(ry + 6)}" x2="${tbn(bx + bw)}" y2="${tbn(ry + 6)}" stroke="#9aa3ad"/>` + ((mxl) => (bw > (mxl.length + 3) * cw * 0.8 ? tx(bx, ry + 17, fs * 0.8, "0", BF, 'fill="#555"') : "") + tx(bx + bw, ry + 17, fs * 0.8, mxl, BF, 'text-anchor="end" fill="#555"'))(fmtN(String(+colMax[j].toPrecision(3)))); } sx += colW[j]; }); }
+  let ny = ry + scaleH + 10; noteL.forEach((l) => { ny += fs + 2; h += tx(10, ny, fs * 0.9, l, BF, 'fill="#444"'); });
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${tbn(W)} ${tbn(ny + 10)}" width="${tbn(W)}" height="${tbn(ny + 10)}" font-family="${e(BF)}"><rect width="${tbn(W)}" height="${tbn(ny + 10)}" fill="#ffffff"/>${h}</svg>`; }
 const tbn = (v) => +(+v).toFixed(1);
 function saveSVGText(svg, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
 // data tables: the same parts as Copy LaTeX table
@@ -6643,7 +6667,7 @@ let exportDialogHTML = function () {
     <div class="row" style="gap:6px;margin-top:10px;position:sticky;bottom:0;background:var(--panel);padding:6px 0"><button class="btn primary" type="button" data-msdownload>Download SVG</button><button class="btn" type="button" data-msreset>Reset settings</button></div></div>`;
 };
 const MSP = { open: false };
-function openExport() { if (typeof TGP === "object") TGP.open = false; if (typeof TBP === "object") TBP.open = false; MSP.open = true; msPanel(true); setTimeout(() => { try { drawDecor(); } catch (_) {} }, 0); const m = $("#datamap"); if (m && m.scrollIntoView) m.scrollIntoView({ block: "start", behavior: "smooth" }); }
+function openExport() { if (typeof TGP === "object") TGP.open = false; if (typeof TBP === "object" && TBP.open) tbClose(); MSP.open = true; msPanel(true); setTimeout(() => { try { drawDecor(); } catch (_) {} }, 0); const m = $("#datamap"); if (m && m.scrollIntoView) m.scrollIntoView({ block: "start", behavior: "smooth" }); }
 function msPanel(force) { const el = $("#mv-legend"); if (!el) return; if (!force && el.querySelector("#ms-panel")) return; el.innerHTML = exportDialogHTML(); }
 // while the panel is open the legend column shows it (and isn't re-rendered under the cursor while settings change)
 { const f = legendHTML; legendHTML = function () { if (MSP.open) return msPanel(false); return f(); }; }
@@ -6699,7 +6723,7 @@ function exportDecor(b, W) {
         x += (bw + gap) * u; } }); }
   return { top, bottom, head, leg, u };
 }
-let downloadSVG = function () {
+let mapSVGText = function () {
   const src = $("#mv-map svg"); if (!src) throw new Error("no map to export");
   const vb = src.getAttribute("viewBox").split(/[ ,]+/).map(Number), W = +MSTYLE.width || 1600, D = exportDecor(vb, W), u = D.u;
   const vb2 = [vb[0], vb[1] - D.top * u, vb[2], vb[3] + (D.top + D.bottom) * u], H = Math.round(W * vb2[3] / vb2[2]);
@@ -6707,7 +6731,8 @@ let downloadSVG = function () {
   for (const n of c.querySelectorAll("*")) { for (const a of [...n.attributes]) if (/^data-|^aria-/.test(a.name)) n.removeAttribute(a.name); if (n.style) { n.style.cursor = ""; n.style.pointerEvents = ""; } }
   let out = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb2.join(" ")}" width="${W}" height="${H}" font-family="${esc(MSTYLE.labelFont)}"><rect x="${vb2[0]}" y="${vb2[1]}" width="${vb2[2]}" height="${vb2[3]}" fill="${MSTYLE.bg}"/>${D.head}${c.innerHTML}${D.leg}</svg>`;
   const cs = getComputedStyle(document.documentElement);   // CSS variables are not available outside the page: resolve them
-  out = out.replace(/var\((--[a-z0-9-]+)\)/gi, (m, v) => cs.getPropertyValue(v).trim() || "#888888");
+  return out.replace(/var\((--[a-z0-9-]+)\)/gi, (m, v) => cs.getPropertyValue(v).trim() || "#888888"); };
+let downloadSVG = function () { const out = mapSVGText();
   const blob = new Blob([out], { type: "image/svg+xml" }), a = document.createElement("a");
   a.href = URL.createObjectURL(blob); a.download = `nz-water-map-${MAPV.fill}-${new Date().toISOString().slice(0, 10)}.svg`; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000); toastMsg("SVG exported");
@@ -6754,9 +6779,9 @@ document.addEventListener("keydown", (e) => { if (e.key === "Enter" && MCROP.edi
       <p class="small muted" style="margin:2px 0">${b ? MCROP.edit ? "Drag on the map to draw it; drag inside it to move it; then Done." : "A crop area is placed on the map (red dashed box)." : "No crop area: the current view is exported."}</p>
       <div class="row" style="gap:6px"><button class="btn" type="button" data-mscrop>${MCROP.edit ? "Placing…" : b ? "Adjust crop area on the map" : "Place a crop area on the map"}</button>${b ? '<button class="btn" type="button" data-mscropclear>Clear crop</button>' : ""}</div>
       <b class="small" style="display:block;margin-top:8px">File</b>`); }; }
-{ const f = downloadSVG; downloadSVG = function () { const svg = $("#mv-map svg"), b = cropNow(); if (!svg || !b) return f();
+{ const f = mapSVGText; mapSVGText = function () { const svg = $("#mv-map svg"), b = cropNow(); if (!svg || !b) return f();
     const keep = svg.getAttribute("viewBox"), g = svg.querySelector("#ms-crop"); if (g) g.remove();
-    svg.setAttribute("viewBox", b.join(" ")); try { f(); } finally { svg.setAttribute("viewBox", keep); drawCrop(); } }; }
+    svg.setAttribute("viewBox", b.join(" ")); try { return f(); } finally { svg.setAttribute("viewBox", keep); drawCrop(); } }; }
 document.addEventListener("change", (e) => { const t = e.target; if (!t || !t.dataset || !t.dataset.msannot) return; const k = t.dataset.msannot, a = (Array.isArray(MSTYLE.annot) ? MSTYLE.annot : []).filter((x) => x !== k);
   if (t.checked) a.push(k); MSTYLE.annot = a; msSave(); });
 // ---- description under the map (and at the foot of the export): where the figures come from. Automatic from the statistics
@@ -7121,7 +7146,7 @@ for (const ev of ["input", "change"]) document.addEventListener(ev, (e) => { con
   if (ev === "change" && t.dataset.tgstat) { const all = [...document.querySelectorAll("#tg-panel [data-tgstat]")].filter((x) => x.checked).map((x) => x.dataset.tgstat); T.stats = all; return tgSave(true); }
   if (ev === "change" && t.dataset.tgarea) { const box = [...document.querySelectorAll("#tg-panel [data-tgarea]")], on = box.filter((x) => x.checked).map((x) => x.dataset.tgarea); T.areas = on.length === box.length ? [] : on; return tgSave(true); } });
 document.addEventListener("click", (e) => { const t = e.target; if (!t || !t.closest) return;
-  if (t.closest("[data-tgopen]")) { e.preventDefault(); MSP.open = false; TGP.open = true; const T0 = tgOpt(); if (T0.title == null) T0.title = MSTYLE.title || ""; if (T0.subtitle == null) T0.subtitle = MSTYLE.subtitle || ""; if (T0.onMap == null) T0.onMap = true; store.set("map-style", JSON.stringify(MSTYLE)); tgPanel(); tgMapRedraw(); const m = $("#datamap"); if (m && m.scrollIntoView) m.scrollIntoView({ block: "start", behavior: "smooth" }); return; }
+  if (t.closest("[data-tgopen]")) { e.preventDefault(); MSP.open = false; if (typeof TBP === "object" && TBP.open) tbClose(); TGP.open = true; const T0 = tgOpt(); if (T0.title == null) T0.title = MSTYLE.title || ""; if (T0.subtitle == null) T0.subtitle = MSTYLE.subtitle || ""; if (T0.onMap == null) T0.onMap = true; store.set("map-style", JSON.stringify(MSTYLE)); tgPanel(); tgMapRedraw(); const m = $("#datamap"); if (m && m.scrollIntoView) m.scrollIntoView({ block: "start", behavior: "smooth" }); return; }
   if (t.closest("[data-tgclose]")) { TGP.open = false; legendHTML(); tgMapRedraw(); return; }
   if (t.closest("[data-tgposreset]")) { const P = posGet(); P.tg = {}; store.set(posKey(), JSON.stringify(P)); tgMapRedraw(); return; }
   if (t.closest("[data-tgdownload]")) { downloadRadarSVG().catch((err) => toastMsg("Export failed: " + err.message)); return; }
@@ -7138,39 +7163,72 @@ function tgOnMap(svg) { if (!svg || !svg.isConnected) return; let g = svg.queryS
       text: (x, y, size, t, anchor) => svgText(x, y, size, t, `text-anchor="${anchor}" dominant-baseline="middle" paint-order="stroke" stroke="${MSTYLE.bg}" stroke-width="3"`, `fill:${MSTYLE.labelColour};font-family:${MSTYLE.labelFont}`) })}</g>`; }).join(""); }
 document.addEventListener("change", (e) => { const t = e.target; if (!t || !t.dataset || t.dataset.msonmap === undefined) return; tgOpt().onMap = t.checked; store.set("map-style", JSON.stringify(MSTYLE)); tgMapRedraw(); });
 
-// ---- SVG table panel (Export → SVG table…): the table of the data shown, formatted with settings and a live preview
-const TBP = { open: false, where: "map", t: 0 };
+// ---- SVG table panel (Export → SVG table…): the table of the data shown, formatted with settings; the preview fills the main view
+const TBP = { open: false, where: "map", t: 0, fit: true, show: "auto", url: "" };
 function tableParts(where) { const T = where === "region" ? regionTable() : mapTable(), pivot = T.head[0] === "Statistic";
   const statFor = (i, j) => pivot ? T.stats[i - 2] : T.stats[j - (T.head.length - T.stats.length)];
   const legendColour = (f, v) => { if (!f || v == null) return null; if (lvOn("fill") && LV("fill").get() === f[0]) return colourOf(v, scaleFor(f)); if (lvOn("edge") && LV("edge").get() === f[0]) return col2(v); if (lvOn("wsa") && LV("wsa").get() === f[0]) return col3(v); return null; };
   const notes = T.notes.concat([`Source: compiled from the sources listed in Hammond (2026), https://doi.org/10.5281/zenodo.24856529; data as displayed on ${new Date().toISOString().slice(0, 10)}.`]);
   return { parts: { cap: T.caption, head: T.head, rows: T.rows, nums: T.nums, notes }, opts: { byRow: pivot, colour: (i, j, v) => legendColour(statFor(i, j), v) } }; }
-function tbPanelHTML() { const S = TSTYLE, sel = (k, label, opts) => `<label class="small" style="display:block;margin:3px 0">${label} <select data-tb="${k}">${opts.map(([v, l]) => `<option value="${v}" ${String(S[k]) === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>`;
+function tbSVG() { const { parts, opts } = tableParts(TBP.where); return tableSVG(parts, opts); }
+// the map export with the table beside it (above, below, left or right), each as a nested SVG on one canvas
+const svgSize = (t) => { const m = /viewBox="([^"]+)"/.exec(t); const v = m ? m[1].split(/[ ,]+/).map(Number) : [0, 0, 100, 100]; const w = /<svg[^>]*\swidth="([\d.]+)"/.exec(t), h = /<svg[^>]*\sheight="([\d.]+)"/.exec(t); return [w ? +w[1] : v[2], h ? +h[1] : v[3]]; };
+const svgAt = (t, x, y, w, h) => t.replace(/^<\?xml[^>]*>\s*/, "").replace(/^<svg\b([^>]*)>/, (m, a) => `<svg${a.replace(/\s(width|height|x|y)="[^"]*"/g, "")} x="${tbn(x)}" y="${tbn(y)}" width="${tbn(w)}" height="${tbn(h)}">`);
+function withTable(mapT, tabT) { const S = TSTYLE, [mw, mh] = svgSize(mapT), [tw0, th0] = svgSize(tabT), k = +S.mapScale > 0 ? +S.mapScale : mw / 1000, tw = tw0 * k, th = th0 * k, g = +S.mapGap || 0, pos = S.mapPos || "below";
+  const side = pos === "left" || pos === "right", W = side ? mw + g + tw : Math.max(mw, tw), H = side ? Math.max(mh, th) : mh + g + th;
+  const al = (room, size) => S.mapAlign === "center" ? (room - size) / 2 : S.mapAlign === "end" ? room - size : 0;
+  const mx = pos === "left" ? tw + g : side ? 0 : al(W, mw), my = pos === "above" ? th + g : side ? al(H, mh) : 0;
+  const tx = pos === "right" ? mw + g : pos === "left" ? 0 : al(W, tw), ty = pos === "below" ? mh + g : pos === "above" ? 0 : al(H, th);
+  const bg = typeof MSTYLE === "object" && MSTYLE.bg ? MSTYLE.bg : "#ffffff";
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${tbn(W)} ${tbn(H)}" width="${tbn(W)}" height="${tbn(H)}"><rect width="${tbn(W)}" height="${tbn(H)}" fill="${bg}"/>${svgAt(mapT, mx, my, mw, mh)}${svgAt(tabT, tx, ty, tw, th)}</svg>`; }
+{ const f = mapSVGText; mapSVGText = function () { const m = f(); if (!TSTYLE.onMap) return m; try { const { parts, opts } = tableParts("map"); return withTable(m, tableSVG(parts, opts)); } catch (_) { return m; } }; }
+
+const TB_FONTS = [["Arial, Helvetica, sans-serif", "Arial / Helvetica"], ["'Helvetica Neue', Helvetica, Arial, sans-serif", "Helvetica Neue"], ["Verdana, Geneva, sans-serif", "Verdana"], ["'Trebuchet MS', sans-serif", "Trebuchet"], ["Calibri, Carlito, sans-serif", "Calibri"],
+  ["'Times New Roman', Times, serif", "Times"], ["Georgia, serif", "Georgia"], ["Garamond, 'EB Garamond', serif", "Garamond"], ["'Courier New', monospace", "Courier"], ["system-ui, sans-serif", "System (varies)"]];
+function tbPanelHTML() { const S = TSTYLE, sel = (k, label, opts) => `<label class="small" style="display:block;margin:3px 0">${label} <select data-tb="${k}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(S[k]) === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>`;
   const chk = (k, label) => `<label class="small" style="display:block"><input type="checkbox" data-tb="${k}" ${S[k] ? "checked" : ""}> ${label}</label>`, num = (k, label, extra) => `<label class="small" style="display:inline-flex;gap:4px;align-items:center;margin:2px 10px 2px 0">${label} <input type="number" data-tb="${k}" value="${esc(S[k])}" ${extra} style="width:64px"></label>`;
   const col = (k, label) => `<label class="small" style="display:inline-flex;gap:4px;align-items:center;margin-right:10px">${label} <input type="color" data-tb="${k}" value="${esc(S[k])}"></label>`;
-  return `<div id="tb-panel"><div class="row" style="justify-content:space-between;align-items:center;gap:6px"><b>SVG table</b><button class="btn" type="button" data-tbclose style="padding:0 8px">← Back to legend</button></div>
-    <p class="small muted" style="margin:2px 0 6px">${TBP.where === "region" ? "The region's suburbs" : "The data map's table"}: the same rows as Copy LaTeX table. Changes show in the preview.</p>
-    <div id="tb-prev" style="border:1px solid var(--line);border-radius:6px;background:#fff;max-height:300px;overflow:auto;padding:4px"><p class="small muted">Drawing…</p></div>
-    <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
-      <div><b class="small">Layout</b>${chk("transpose", "Transpose (rows ↔ columns)")}${sel("label", "Data labels", [["right", "Beside the bar"], ["above", "Above the bar"], ["inside", "Inside the bar"], ["none", "None"]])}</div>
-      <div><b class="small">Bars</b>${chk("bars", "Databars on number columns")}${sel("scale", "Bar scale", [["auto", "Automatic"], ["column", "Per column"], ["row", "Per row"], ["table", "Whole table"]])}${sel("barColour", "Bar colour", [["legend", "Legend colours (else one colour)"], ["neutral", "One colour"]])}<div>${num("barW", "Bar width (beside)", 'min="20" max="300" step="5"')}${col("neutral", "One colour")}</div></div>
-      <div><b class="small">Text</b>${sel("font", "Font", [["Arial, Helvetica, sans-serif", "Arial / Helvetica"], ["'Times New Roman', Times, serif", "Times"], ["Georgia, serif", "Georgia"], ["'Courier New', monospace", "Courier"], ["system-ui, sans-serif", "System (varies)"]])}${num("fs", "Size (px)", 'min="7" max="28" step="0.5"')}${chk("thousands", "Thousands separators")}</div>
-      <div><b class="small">Style</b>${col("header", "Header")}${chk("zebra", "Zebra rows")}${chk("groups", "Group lines (repeated first column)")}</div></div>
-    <div class="row" style="gap:6px;margin-top:10px;position:sticky;bottom:0;background:var(--panel);padding:6px 0"><button class="btn primary" type="button" data-tbsave>Download SVG table</button><button class="btn" type="button" data-tbcopy>Copy SVG</button><button class="btn" type="button" data-tbreset>Reset</button></div></div>`; }
-function tbSVG() { const { parts, opts } = tableParts(TBP.where); return tableSVG(parts, opts); }
-function tbPreview() { const el = $("#tb-prev"); if (!el) return; try { el.innerHTML = tbSVG().replace(/^<\?xml[^>]*>\s*/, "").replace("<svg ", '<svg style="max-width:100%;height:auto;display:block" '); } catch (err) { el.innerHTML = `<p class="small muted">${esc(err.message)}</p>`; } }
-// in the legend column (data map), or a floating side panel where there is none (region view)
+  const AL = [["left", "Left"], ["center", "Centre"], ["right", "Right"]], sec = (t, body, open) => `<details ${open ? "open" : ""} style="border-top:1px solid var(--line);padding-top:4px"><summary class="small"><b>${t}</b></summary>${body}</details>`;
+  return `<div id="tb-panel"><div class="row" style="justify-content:space-between;align-items:center;gap:6px"><b>SVG table</b><button class="btn" type="button" data-tbclose style="padding:0 8px">← Back${TBP.where === "map" ? " to legend" : ""}</button></div>
+    <p class="small muted" style="margin:2px 0 6px">${TBP.where === "region" ? "The region's suburbs" : "The data map's table"}: the same rows as Copy LaTeX table. The preview is in the main view.</p>
+    <div style="display:flex;flex-direction:column;gap:6px">
+      ${TBP.where === "map" ? sec("Map SVG", `${chk("onMap", "Add the table to the map SVG export")}<div style="${S.onMap ? "" : "opacity:.5"}">${sel("mapPos", "Position", [["below", "Below the map"], ["right", "Right of the map"], ["left", "Left of the map"], ["above", "Above the map"]])}${sel("mapAlign", "Align", [["start", "Start (left / top)"], ["center", "Centre"], ["end", "End (right / bottom)"]])}<div>${num("mapScale", "Scale × (0 = with the map width)", 'min="0" max="8" step="0.1"')}${num("mapGap", "Gap (px)", 'min="0" max="400" step="4"')}</div></div>`, true) : ""}
+      ${sec("Shape", `${chk("transpose", "Transpose (rows ↔ columns)")}<div>${num("maxColW", "Max column width (px, 0 = auto)", 'min="0" max="600" step="10"')}${num("rowH", "Row height ×", 'min="0.6" max="4" step="0.1"')}</div>${sel("headRot", "Header text", [["0", "Horizontal (wraps)"], ["45", "Rotated 45°"], ["90", "Vertical (90°)"]])}${chk("wrap", "Wrap long cell text (else cut short)")}
+        <p class="small muted" style="margin:2px 0 0">Longer and thinner: set a max column width, turn headers vertical, put data labels above the bars, or transpose.</p>`, true)}
+      ${sec("Text", `${sel("font", "Body font", TB_FONTS)}${sel("hfont", "Header font", [["", "Same as body"], ...TB_FONTS])}${sel("capFont", "Caption font", [["", "Same as header"], ...TB_FONTS])}<div>${num("fs", "Body size (px)", 'min="6" max="28" step="0.5"')}${num("hfs", "Header size (0 = body)", 'min="0" max="32" step="0.5"')}</div>${chk("hbold", "Bold header")}${chk("thousands", "Thousands separators")}`, true)}
+      ${sec("Alignment", `${sel("alignText", "Text cells", AL)}${sel("alignNum", "Numbers and labels on bars", AL)}${sel("alignHead", "Header", [["auto", "Automatic (follows the column)"], ...AL])}${sel("alignCap", "Caption", [["left", "Left"], ["center", "Centre"]])}`)}
+      ${sec("Bars", `${chk("bars", "Databars on number columns")}${sel("label", "Data labels", [["right", "Beside the bar"], ["above", "Above the bar"], ["inside", "Inside the bar"], ["none", "None"]])}${sel("scale", "Bar scale", [["auto", "Automatic"], ["column", "Per column"], ["row", "Per row"], ["table", "Whole table"]])}${sel("barColour", "Bar colour", [["legend", "Legend colours (else one colour)"], ["neutral", "One colour"]])}<div>${num("barW", "Bar width", 'min="16" max="300" step="4"')}${col("neutral", "One colour")}</div>`)}
+      ${sec("Style", `${col("header", "Header")}${chk("zebra", "Zebra rows")}${chk("groups", "Group lines (repeated first column)")}`)}</div>
+    <div class="row" style="gap:6px;margin-top:10px;position:sticky;bottom:0;background:var(--panel);padding:6px 0;flex-wrap:wrap"><button class="btn primary" type="button" data-tbsave>Download SVG table</button><button class="btn" type="button" data-tbcopy>Copy SVG</button>${TBP.where === "map" && S.onMap ? '<button class="btn" type="button" data-tbmapsave>Download map + table</button>' : ""}<button class="btn" type="button" data-tbreset>Reset</button></div></div>`; }
+// the preview: over the map in the main view, drawn as an image so it looks exactly like the file
+function tbHost() { return TBP.where === "map" ? ($("#mv-map") || {}).parentElement : $("#rg-map"); }
+function tbMain() { const host = tbHost(); if (!host) return null; let el = host.querySelector(":scope > #tb-main");
+  if (!el) { host.style.position = "relative"; el = document.createElement("div"); el.id = "tb-main"; el.style.cssText = "position:absolute;inset:0;min-height:460px;z-index:6;background:var(--panel,#fff);border:1px solid var(--line);border-radius:8px;display:flex;flex-direction:column;overflow:hidden"; host.appendChild(el); }
+  return el; }
+function tbPreview() { const el = tbMain(); if (!el) return; const both = TBP.where === "map" && TSTYLE.onMap && TBP.show !== "table";
+  let svg = "", err = ""; try { svg = both ? mapSVGText() : tbSVG(); } catch (x) { err = x.message; }
+  if (TBP.url) URL.revokeObjectURL(TBP.url); TBP.url = svg ? URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" })) : "";
+  const [w] = svg ? svgSize(svg) : [0];
+  el.innerHTML = `<div class="row small" style="gap:10px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line);flex-wrap:wrap"><b>Preview</b>${TBP.where === "map" && TSTYLE.onMap ? `<label><input type="radio" name="tbshow" data-tbshow="both" ${both ? "checked" : ""}> Map + table</label><label><input type="radio" name="tbshow" data-tbshow="table" ${both ? "" : "checked"}> Table only</label>` : ""}<label><input type="checkbox" data-tbfit ${TBP.fit ? "checked" : ""}> Fit to view</label><span class="muted">${w ? Math.round(w) + " px wide" : ""}</span></div>
+    <div style="flex:1;overflow:auto;padding:10px;background:repeating-conic-gradient(#f3f4f6 0 25%, #fff 0 50%) 0 0/16px 16px">${err ? `<p class="small muted">${esc(err)}</p>` : `<img id="tb-prev" alt="SVG table preview" src="${TBP.url}" style="display:block;margin:0 auto;${TBP.fit ? "max-width:100%;max-height:100%;" : ""}">`}</div>`; }
+// settings: in the legend column (data map), or a floating side panel where there is none (region view)
 function tbPanel() { let el = TBP.where === "map" ? $("#mv-legend") : null;
-  if (!el) { el = $("#tb-float"); if (!el) { el = document.createElement("div"); el.id = "tb-float"; el.className = "card"; el.style.cssText = "position:fixed;right:12px;top:70px;bottom:12px;width:min(440px,92vw);overflow:auto;z-index:50;box-shadow:0 6px 24px rgba(0,0,0,.2)"; document.body.appendChild(el); } }
+  if (!el) { el = $("#tb-float"); if (!el) { el = document.createElement("div"); el.id = "tb-float"; el.className = "card"; el.style.cssText = "position:fixed;right:12px;top:70px;bottom:12px;width:min(380px,92vw);overflow:auto;z-index:50;box-shadow:0 6px 24px rgba(0,0,0,.2)"; document.body.appendChild(el); } }
   el.innerHTML = tbPanelHTML(); tbPreview(); }
-{ const f = legendHTML; legendHTML = function () { if (TBP.open && TBP.where === "map") { if (!$("#tb-panel")) tbPanel(); return; } return f(); }; }
-for (const ev of ["input", "change"]) document.addEventListener(ev, (e) => { const t = e.target; if (!t || !t.closest || !t.closest("#tb-panel") || !t.dataset || !t.dataset.tb) return; const k = t.dataset.tb;
-  TSTYLE[k] = t.type === "checkbox" ? t.checked : t.type === "number" ? (t.value === "" ? TSTYLE_DEFAULT[k] : +t.value) : t.value; store.set("table-style", JSON.stringify(TSTYLE)); clearTimeout(TBP.t); TBP.t = setTimeout(tbPreview, 120); });
+function tbClose() { TBP.open = false; const fl = $("#tb-float"); if (fl) fl.remove(); const m = $("#tb-main"); if (m) m.remove(); if (TBP.url) { URL.revokeObjectURL(TBP.url); TBP.url = ""; } if (TBP.obs) { TBP.obs.disconnect(); TBP.obs = null; } }
+{ const f = legendHTML; legendHTML = function () { if (TBP.open && TBP.where === "map") { if (!$("#tb-panel")) tbPanel(); else if (!$("#tb-main")) tbPreview(); return; } return f(); }; }
+for (const ev of ["input", "change"]) document.addEventListener(ev, (e) => { const t = e.target; if (!t || !t.closest || !t.dataset) return;
+  if (t.dataset.tbshow) { TBP.show = t.dataset.tbshow; tbPreview(); return; } if (t.dataset.tbfit !== undefined) { TBP.fit = t.checked; tbPreview(); return; }
+  if (!t.closest("#tb-panel") || !t.dataset.tb) return; const k = t.dataset.tb;
+  TSTYLE[k] = t.type === "checkbox" ? t.checked : t.type === "number" ? (t.value === "" ? TSTYLE_DEFAULT[k] : +t.value) : t.value; store.set("table-style", JSON.stringify(TSTYLE)); clearTimeout(TBP.t);
+  TBP.t = setTimeout(() => { if (k === "onMap" && ev === "change") tbPanel(); else tbPreview(); }, 120); });
 document.addEventListener("click", async (e) => { const t = e.target; if (!t || !t.closest) return; let b;
-  if ((b = t.closest("[data-tbopen]"))) { e.preventDefault(); MSP.open = false; if (typeof TGP === "object") TGP.open = false; TBP.open = true; TBP.where = b.dataset.tbopen;
-    tbPanel(); const m = $("#datamap"); if (m && m.scrollIntoView) m.scrollIntoView({ block: "start", behavior: "smooth" }); return; }
-  if (t.closest("[data-tbclose]")) { TBP.open = false; const fl = $("#tb-float"); if (fl) fl.remove(); else legendHTML(); return; }
+  if ((b = t.closest("[data-tbopen]"))) { e.preventDefault(); MSP.open = false; if (typeof TGP === "object") TGP.open = false; TBP.open = true; TBP.where = b.dataset.tbopen; TBP.show = "auto";
+    tbPanel(); if (!TBP.obs) { TBP.obs = new MutationObserver(() => { if (TBP.open && !$("#tb-main") && tbHost()) { clearTimeout(TBP.t2); TBP.t2 = setTimeout(() => TBP.open && !$("#tb-main") && tbPreview(), 50); } }); TBP.obs.observe(document.body, { childList: true, subtree: true }); }
+    const m = TBP.where === "map" ? $("#datamap") : $("#rgmap"); if (m && m.scrollIntoView) m.scrollIntoView({ block: "start", behavior: "smooth" }); return; }
+  if (t.closest("[data-tbclose]")) { const map = TBP.where === "map"; tbClose(); if (map) legendHTML(); return; }
   if (t.closest("[data-tbsave]")) { try { saveSVGText(tbSVG(), (TBP.where === "region" ? "region" : "map") + "-table.svg"); toastMsg("SVG table saved"); } catch (err) { toastMsg("Export failed: " + err.message); } return; }
+  if (t.closest("[data-tbmapsave]")) { try { downloadSVG(); } catch (err) { toastMsg("Export failed: " + err.message); } return; }
   if (t.closest("[data-tbcopy]")) { let ok = false; try { await navigator.clipboard.writeText(tbSVG()); ok = true; } catch (_) {} toastMsg(ok ? "SVG copied" : "Copy failed: the browser blocked clipboard access"); return; }
   if (t.closest("[data-tbreset]")) { for (const k of Object.keys(TSTYLE)) delete TSTYLE[k]; Object.assign(TSTYLE, TSTYLE_DEFAULT); store.set("table-style", "{}"); tbPanel(); } });
 
@@ -7244,6 +7302,18 @@ function codeChevrons(items) { const cw = 46, ch = 26, tip = 8, ov = 6, n = item
     if (op) h += `<circle cx="${xe + 1}" cy="${1 + ch / 2}" r="6" fill="#fff" stroke="#1a1a1a"/><text x="${xe + 1}" y="${1 + ch / 2 + 4}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1a1a1a">${op}</text>`;
     x += cw - ov; });
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="${FONT}">${h}</svg>`; }
+// vertical codes-only chevrons: stacked downwards with the least height; the width is set by the font size alone (the code's width plus a small margin)
+const CHEV_FS = { v: +(typeof store === "object" && store.get && store.get("chev-fs")) || 11 };
+function codeChevronsV(items, fs) { fs = +fs || CHEV_FS.v; const r = (v) => Math.round(v * 10) / 10, cap = fs * 0.72, tw = fs * 0.62 * Math.max(...items.map(([c]) => c.length)), cw = r(tw + fs * 0.7), tip = r(fs * 0.4), pad = r(fs * 0.22), ch = r(cap + tip + 2 * pad), sw = r(Math.max(0.5, fs / 13));
+  const n = items.length, cx = r(cw / 2 + sw), W = r(cw + 2 * sw), H = r(n * ch + tip + 2 * sw); let h = "", y = sw;
+  items.forEach(([code, c, op], i) => { const x0 = sw, x1 = sw + cw, d = `M${x0} ${r(y)}${i ? `L${cx} ${r(y + tip)}` : ""}L${x1} ${r(y)}V${r(y + ch)}L${cx} ${r(y + ch + tip)}L${x0} ${r(y + ch)}Z`;
+    h += `<path d="${d}" fill="${c[0]}" stroke="${c[1]}" stroke-width="${sw}"/><text x="${cx}" y="${r(y + (i ? tip : 0) + pad + cap + (i ? 0 : tip / 2))}" text-anchor="middle" font-size="${fs}" font-weight="700" fill="${onCol(c[0])}">${code}</text>`;
+    y += ch; });
+  // crossing operators (×) sit on the junction's point, between the two codes and inside the width
+  y = sw; items.forEach(([, , op]) => { y += ch; if (op) { const rr = r(fs * 0.33), ox = cx, oy = r(y + tip * 0.5); h += `<circle cx="${ox}" cy="${oy}" r="${rr}" fill="#fff" stroke="#1a1a1a" stroke-width="${r(sw * 0.8)}"/><text x="${ox}" y="${r(oy + fs * 0.26)}" text-anchor="middle" font-size="${r(fs * 0.7)}" font-weight="700" fill="#1a1a1a">${op}</text>`; } });
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="${FONT}">${h}</svg>`; }
+const CODE_CHEVRONS_V = { "about-spatial-c": () => codeChevronsV([["S0", SP.s0], ["S1", SP.s1], ["S2", SP.s2], ["S3", SP.s3], ["S4", SP.s4], ["S5", SP.s5]]),
+  "about-temporal-c": () => codeChevronsV([["T0", TP.t0], ["T1", TP.t1, "×"], ["T2", TP.t2], ["T3", TP.t3, "×"], ["T4", TP.t4]]) };
 const CODE_CHEVRONS = { "about-spatial-c": () => codeChevrons([["S0", SP.s0], ["S1", SP.s1], ["S2", SP.s2], ["S3", SP.s3], ["S4", SP.s4], ["S5", SP.s5]]),
   "about-temporal-c": () => codeChevrons([["T0", TP.t0], ["T1", TP.t1, "×"], ["T2", TP.t2], ["T3", TP.t3, "×"], ["T4", TP.t4]]) };
 // ---- spatial (b): New Zealand's territories, one zoomed to a suburb, a household and its end uses
@@ -7406,12 +7476,16 @@ document.addEventListener("click", async (e) => { const t = e.target; if (!t || 
 const ABOUT_PARTS = { "about-spatial-b": [["map", "New Zealand", [0, 0, 262, 540]], ["provider", "Service area", [262, 24, 252, 300]], ["suburb", "Suburb", [520, 24, 240, 252]], ["household", "Household", [520, 276, 240, 240]]],
   "about-temporal-b": [["calendar", "Calendar periods", [0, 0, 760, 200]], ["flow", "Recurring categories", [0, 186, 760, 414]]] };
 const compBtns = (id, name) => (ABOUT_PARTS[id] || []).length ? `<div class="row small" style="gap:4px;flex-wrap:wrap;margin-top:4px"><span class="muted">Components:</span>${ABOUT_PARTS[id].map(([k, l]) => `<span class="tag">${esc(l)} <button class="btn" type="button" data-svgcopy="${id}|${k}" style="padding:0 5px;font-size:11px">Copy</button><button class="btn" type="button" data-svgsave="${id}|${name}-${k}|${k}" style="padding:0 5px;font-size:11px">SVG</button></span>`).join("")}</div>` : "";
-const codeBtns = (id, name) => CODE_CHEVRONS[id] ? `<div class="row small" style="gap:6px;align-items:center;margin-top:4px"><span class="muted">Codes only:</span><span data-codeprev="${id}">${CODE_CHEVRONS[id]()}</span><button class="btn" type="button" data-codecopy="${id}" style="padding:0 6px;font-size:11px">Copy</button><button class="btn" type="button" data-codesave="${id}|${name}-codes" style="padding:0 6px;font-size:11px">SVG</button></div>` : "";
+const codeBtns = (id, name) => CODE_CHEVRONS[id] ? `<div class="row small" style="gap:6px;align-items:center;margin-top:4px"><span class="muted">Codes only:</span><span data-codeprev="${id}">${CODE_CHEVRONS[id]()}</span><button class="btn" type="button" data-codecopy="${id}" style="padding:0 6px;font-size:11px">Copy</button><button class="btn" type="button" data-codesave="${id}|${name}-codes" style="padding:0 6px;font-size:11px">SVG</button>
+    <span class="muted" style="margin-left:8px">Vertical:</span><span data-codeprevv="${id}" style="display:inline-block;vertical-align:middle">${CODE_CHEVRONS_V[id]()}</span><label class="muted">font <input type="number" data-codefs min="6" max="40" step="0.5" value="${CHEV_FS.v}" style="width:52px"> px</label><button class="btn" type="button" data-codecopy="${id}|v" style="padding:0 6px;font-size:11px">Copy</button><button class="btn" type="button" data-codesave="${id}|${name}-codes-vertical|v" style="padding:0 6px;font-size:11px">SVG</button></div>` : "";
 const panel = (id, name, tag, svg) => `<div style="flex:1 1 420px;min-width:0"><div class="row" style="justify-content:space-between;align-items:center"><b>(${tag})</b>${svgBtns(id, name)}</div><div class="card" id="${id}" style="padding:6px">${svg}</div>${compBtns(id, name)}${codeBtns(id, name)}</div>`;
 document.addEventListener("click", async (e) => { const t = e.target; if (!t || !t.closest) return; let b;
-  if ((b = t.closest("[data-codecopy]"))) { let ok = false; try { await navigator.clipboard.writeText(CODE_CHEVRONS[b.dataset.codecopy]()); ok = true; } catch (_) {} toastMsg(ok ? "SVG copied (codes only)" : "Copy failed: the browser blocked clipboard access"); return; }
-  if ((b = t.closest("[data-codesave]"))) { const [id, name] = b.dataset.codesave.split("|"), a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([CODE_CHEVRONS[id]()], { type: "image/svg+xml" })); a.download = name + ".svg"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); } });
+  if ((b = t.closest("[data-codecopy]"))) { let ok = false; const [cid, cv] = b.dataset.codecopy.split("|"); try { await navigator.clipboard.writeText((cv ? CODE_CHEVRONS_V : CODE_CHEVRONS)[cid]()); ok = true; } catch (_) {} toastMsg(ok ? "SVG copied (codes only)" : "Copy failed: the browser blocked clipboard access"); return; }
+  if ((b = t.closest("[data-codesave]"))) { const [id, name, cv] = b.dataset.codesave.split("|"), a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([(cv ? CODE_CHEVRONS_V : CODE_CHEVRONS)[id]()], { type: "image/svg+xml" })); a.download = name + ".svg"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); } });
+
+document.addEventListener("input", (e) => { const t = e.target; if (!t || !t.dataset || t.dataset.codefs === undefined || !(+t.value >= 6)) return; CHEV_FS.v = +t.value; try { store.set("chev-fs", String(CHEV_FS.v)); } catch (_) {}
+  document.querySelectorAll("[data-codefs]").forEach((i) => { if (i !== t) i.value = t.value; }); document.querySelectorAll("[data-codeprevv]").forEach((el) => { el.innerHTML = CODE_CHEVRONS_V[el.dataset.codeprevv](); }); });
 
 V.about = () => `<h1>About</h1>
   <p class="lead">LINZ, Stats NZ and climate data from OpenMeteo compiled in a database for research. The following were also compiled and integrated: residential water charges 2026/27 for each council or water provider; and smart water meter deployment documents.</p>
