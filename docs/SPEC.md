@@ -1487,3 +1487,27 @@ Configure → 2.2 → *Provider codes in your files*:
 - **Actions:**
   - Download SVG, Copy SVG, and Reset to defaults.
   - Fonts are set on every text element, so pages that embed the SVG don't override them.
+
+## 103. SVG table: main-view preview, map export, fonts, alignment and shape
+
+- **Preview:** the SVG table preview fills the main view, over the map (data map) or the region map, drawn as an image of the exact file. It can fit to the view or show at full size. With the table added to the map, the preview can show the map and table together, or the table only.
+- **Map SVG:** *Add the table to the map SVG export* puts the table on the same canvas as the map export (Export settings → Download SVG, or *Download map + table* in the table panel).
+  - Position: below, right of, left of or above the map, aligned to the start, centre or end.
+  - Scale: 0 sizes the table with the export width (width / 1000), like the title and legend.
+  - Gap: the space between the map and the table.
+- **Text:** body, header and caption fonts; body and header sizes; bold header.
+- **Alignment:** text cells, numbers (and data labels on bars), header (automatic follows the column), and caption.
+- **Shape (longer and thinner):**
+  - Max column width: text wraps, up to 4 lines in cells and 6 in headers; bars beside labels shrink.
+  - Row height multiplier.
+  - Header text horizontal, rotated 45°, or vertical.
+  - Wrap or cut long cell text.
+  - Under narrow bars, the scale shows only its maximum.
+
+## 104. Vertical codes-only chevrons
+
+Beside each codes-only chevron (About, spatial and temporal), a **vertical** form stacks the codes downwards with the least height. Each chevron is only as tall as its code plus a small notch.
+- **Width:** set by the font size alone (the widest code plus a small margin). The font size (default 11 px) is set in the About page and saved in the browser.
+- **Appearance:** no background, no words.
+- **Crossings:** shown as a small × on the junction's point.
+- **Actions:** Copy and SVG download, as for the horizontal form.
