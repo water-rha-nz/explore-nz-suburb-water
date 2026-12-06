@@ -1457,3 +1457,13 @@ Configure → 2.2 → *Provider codes in your files*:
 
 - **Annotations** (Display → Show; no-map view, when annotations are chosen): hides the annotation lines on the map and in the map export. The chosen statistics stay selected: LaTeX tables, the description, the target's statistics and their letters are unchanged, and the mini targets stay in place.
 - **Header and subheader:** each has a *Show* checkbox in Export settings (map export) and in the target panel (target chart). The text is kept while hidden.
+
+## 101. SVG tables
+
+*Download SVG table* (data map and region view Export menus) and *SVG table* (every data table with Copy LaTeX table) draw the same table as Copy LaTeX table: caption, header, rows and notes. Visual aids help reading it:
+- **Databars:** on number columns, scaled from 0 to each column's largest value. In the pivoted water service area table they scale within each statistic's row, and a note says so.
+- **Bar colours:** a statistic on a map colour level (area fill, boundary or water service area colour) has its bars in that level's legend colour for each value; others are neutral blue.
+- **Scales:** a 0–max scale under each bar column.
+- **Readability:** a dark header band, zebra rows, and a separator line where the first column's group changes (repeated group names blank).
+- **Missing values:** shown as a dimmed "–"; text in a number column (e.g. Island) is printed as text.
+- **Notes:** the LaTeX table's notes, with the source citation (Hammond 2026, all-versions DOI) for the map and region tables.
