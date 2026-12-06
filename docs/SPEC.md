@@ -1435,3 +1435,20 @@ Configure → 2.2 → *Provider codes in your files*:
 
 - **Outlines:** the About page's New Zealand map draws territories (district and city councils, from `ta_outlines`) once signed in, instead of regional councils. Regional councils remain the fallback before the outlines load.
 - **The chosen place:** a random territory, highlighted; its island is boxed (SR), and it is the zoom chain's provider area (S1). Islands are assigned by position (the no-map view's rule).
+
+## 98. About figures revised for print (review)
+
+**Layout:** each figure is now two panels sized for print, (a) and (b), each 600–760 px wide. Text is Arial/Helvetica in three sizes (20, 15 and 12.5 px), with contrast-checked code badges. A check in the UI harness confirms no text runs outside its figure or box. Each panel has Copy SVG and Download SVG. Its components can be copied on their own: New Zealand, Service area, Suburb, Household, Calendar periods, Recurring categories. A compact chevron form of each level diagram is also given as its own SVG.
+
+**Spatial:**
+- **Codes:** S0–S5 run in sequence: national (database), island, city / water service area, district / suburb, household / water meter, end use / fixture. City, district, household and end use follow Di Mauro et al. (2021); national and island are stated as added levels.
+- **Suburb vs DMA:** a suburb is described as a statistical area that may coincide with a DMA.
+- **End uses:** shower, bath, faucet, toilet, washing machine, dishwasher, leakage, other (Mazzoni et al. 2023). There is no "CNZ event".
+- **Service area:** the provider's whole service area (every territory with its code) is drawn, with a note that a provider can serve several councils.
+- **Credit:** "Stats NZ, Territorial Authority 2023 (generalised), CC BY 4.0" (or "Regional Council 2025 (clipped)" as the fallback), and suburbs, parcels and fixtures marked illustrative.
+- **Code table:** gains a Matrix column with the segmentation matrix's codes (S0, SR, S1, S2, S3, SE).
+
+**Temporal:**
+- **Panel (a):** the recurring categories are crossed factors: season × day group × time of day within the record, with only weekday nested in day group (Xenochristou et al. 2020). Notes give the season definition (meteorological, Southern Hemisphere) and say a slot can't be shorter than the logging interval.
+- **Panel (b):** the calendar periods (dated: TY, TQ, TM, TF, TD) are separate from the recurring categories (flow). January's days are drawn enlarged instead of 365 stripes. Fortnights are defined as 14 days from the record's start. Slots are drawn in one colour.
+- **Internal tokens:** these (allseason, anyday, TS.D) are no longer in the figures.
