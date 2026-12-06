@@ -57,11 +57,20 @@ with sync_playwright() as p:
         if os.environ.get("DUMP_HTML"): open(os.path.join(OUT, f"{st}.html"), "w").write(pg.evaluate("document.querySelector('main') ? document.querySelector('main').innerHTML : document.body.innerHTML"))
         if st == "about":
             pg.evaluate(open(os.path.join(os.path.dirname(__file__), "nz_tas.js")).read()); pg.wait_for_timeout(500)
-            pg.evaluate("(() => { const el = document.querySelector('#about-spatial'); if (el) el.innerHTML = spatialSVG(); })()"); pg.wait_for_timeout(300)
-            errors.append("about map territories: " + str(pg.evaluate("document.querySelectorAll('#about-spatial path[stroke-width=\".5\"]').length")))
-            sv = pg.evaluate("diagramSVG('about-temporal')")
-            open(os.path.join(OUT, "about_temporal.svg"), "w").write(sv); open(os.path.join(OUT, "about_spatial.svg"), "w").write(pg.evaluate("diagramSVG('about-spatial')"))
-            errors.append(f"about svg: {len(sv)} bytes, xmlns {'xmlns=' in sv}, vars left {'var(--' in sv}, buttons " + str(pg.evaluate("document.querySelectorAll('[data-svgcopy],[data-svgsave]').length")))
+            pg.evaluate("(() => { const el = document.querySelector('#about-spatial-b'); if (el) el.innerHTML = spatialB(); })()"); pg.wait_for_timeout(300)
+            for pid in ("about-spatial-a", "about-spatial-b", "about-temporal-a", "about-temporal-b", "about-spatial-c", "about-temporal-c"): open(os.path.join(OUT, pid + ".svg"), "w").write(pg.evaluate(f"diagramSVG('{pid}')"))
+            for pid, comp in (("about-spatial-b", "household"), ("about-temporal-b", "calendar")): open(os.path.join(OUT, f"{pid}-{comp}.svg"), "w").write(pg.evaluate(f"diagramSVG('{pid}', '{comp}')"))
+            errors.append("about components: " + str(pg.evaluate("document.querySelectorAll('[data-svgcopy*=\"|\"]').length")))
+            # text outside its figure, or text inside a box that overruns it (the nested boxes)
+            errors.append("about text check: " + json.dumps(pg.evaluate("""(() => { const out = [];
+              for (const svg of document.querySelectorAll('[id^=about-] svg')) { const vb = svg.viewBox.baseVal;
+                const rects = [...svg.querySelectorAll('rect[rx]')].map((r) => r.getBBox());
+                for (const t of svg.querySelectorAll('text')) { const b = t.getBBox(); if (!b.width) continue;
+                  if (b.x < vb.x - 1 || b.y < vb.y - 1 || b.x + b.width > vb.x + vb.width + 1 || b.y + b.height > vb.y + vb.height + 1) { out.push(svg.closest('[id]').id + ': outside: ' + t.textContent); continue; }
+                  const inside = rects.filter((r) => b.x >= r.x - 1 && b.y >= r.y - 1 && b.x < r.x + r.width && b.y < r.y + r.height);
+                  const own = inside.sort((p, q) => p.width * p.height - q.width * q.height)[0];
+                  if (own && (b.x + b.width > own.x + own.width + 1)) out.push(svg.closest('[id]').id + ': past its box: ' + t.textContent); } }
+              return out; })()""")))
         if st == "configure":
             pg.evaluate("(() => { bsub = 'allocate'; store.set('batch-sub', 'allocate'); drawBatch(); })()"); pg.wait_for_timeout(2500)
             errors.append("codes card: add " + str(pg.evaluate("!!document.querySelector('#pcode-add')")) + ", territory inputs " + str(pg.evaluate("document.querySelectorAll('[data-acrset]').length")))
