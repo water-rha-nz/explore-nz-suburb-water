@@ -222,7 +222,7 @@ function tableSVG(T0, opts) { opts = opts || {}; const st = Object.assign({}, TS
   const hw = head.map((h, j) => rot ? [h] : wrap(h, colW[j] - 2 * pad, hcw, maxC ? 6 : 3)), hlen = head.map((h) => h.length * hcw);
   const hh = rot ? Math.max(...hlen) * 1.12 * (rot === 90 ? 1 : 0.71) + hfs * 0.5 + 14 : Math.max(...hw.map((l) => l.length)) * (hfs + 3) + 12;
   const over = rot === 45 ? Math.max(0, hlen[head.length - 1] * 0.71 - colW[head.length - 1] / 2) : 0;
-  const W = colW.reduce((a, b) => a + b, 0) + 2 + over, capL = wrap(T.cap || "", W - 20, cwOf(CF, fs * 1.15) * 1.05, 4), top = 10 + capL.length * (fs + 6) + 6;
+  const W = colW.reduce((a, b) => a + b, 0) + 2 + over, capL = st.alignCap === "none" ? [] : wrap(T.cap || "", W - 20, cwOf(CF, fs * 1.15) * 1.05, 4), top = 10 + capL.length * (fs + 6) + 6;
   // body cells: text wraps within its column (row heights grow), or is cut short
   const cells = rows.map((r, i) => r.map((v, j) => isBar[j] && num(rawRows[i][j]) != null ? [v] : st.wrap ? wrap(v, colW[j] - 2 * pad, cw, 4) : wrap(v, colW[j] - 2 * pad, cw, 1)));
   const rh = cells.map((r) => Math.max(lh, Math.max(...r.map((l) => l.length)) * lineH + fs * 0.9));
