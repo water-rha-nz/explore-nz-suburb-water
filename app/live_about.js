@@ -60,7 +60,7 @@ function chevrons(items, W, H, title) { let h = "", x = 10; const n = items.leng
 const spatialChevrons = () => svgWrap(760, 130, "Spatial levels, coarse to fine: national, island, city or water service area, district or suburb, household, end use",
   chevrons([["S0", "National\n(database)", SP.s0], ["S1", "Island", SP.s1], ["S2", "City / Water\nservice area", SP.s2], ["S3", "District /\nSuburb", SP.s3], ["S4", "Household /\nWater meter", SP.s4], ["S5", "End use /\nFixture", SP.s5]], 760, 130, "Spatial levels (coarse → fine)"));
 const temporalChevrons = () => svgWrap(760, 130, "Temporal segments: the record, crossed by season, day group with weekday nested, and time of day",
-  chevrons([["T0", "Record\n(full span)", TP.t0], ["T1", "Season", TP.t1, "×"], ["T2", "Day group", TP.t2], ["T3", "Weekday", TP.t3, "×"], ["T4", "Time of\nday", TP.t4]], 760, 130, "Temporal segments: × crosses; Day group → Weekday is nested"));
+  chevrons([["T0", "Record\n(full span)", TP.t0], ["T1", "Season", TP.t1], ["T2", "Day group", TP.t2], ["T3", "Weekday", TP.t3], ["T4", "Time of\nday", TP.t4]], 760, 130, "Temporal segments"));
 // ---- codes-only chevrons: the smallest form (no words, transparent background, minimum width, compact markup) for inline use
 function codeChevrons(items) { const cw = 46, ch = 26, tip = 8, ov = 6, n = items.length, W = n * (cw - ov) + ov + 2, H = ch + 2; let h = "", x = 1;
   items.forEach(([code, c, op], i) => { const xe = x + cw, fill = c[0], d = `M${x} 1H${xe - tip}L${xe} ${1 + ch / 2}L${xe - tip} ${1 + ch}H${x}${i ? `L${x + tip} ${1 + ch / 2}` : ""}Z`;
@@ -79,9 +79,9 @@ function codeChevronsV(items, fs) { fs = +fs || CHEV_FS.v; const r = (v) => Math
   y = sw; items.forEach(([, , op]) => { y += ch; if (op) { const rr = r(fs * 0.33), ox = cx, oy = r(y + tip * 0.5); h += `<circle cx="${ox}" cy="${oy}" r="${rr}" fill="#fff" stroke="#1a1a1a" stroke-width="${r(sw * 0.8)}"/><text x="${ox}" y="${r(oy + fs * 0.26)}" text-anchor="middle" font-size="${r(fs * 0.7)}" font-weight="700" fill="#1a1a1a">${op}</text>`; } });
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="${FONT}">${h}</svg>`; }
 const CODE_CHEVRONS_V = { "about-spatial-c": () => codeChevronsV([["S0", SP.s0], ["S1", SP.s1], ["S2", SP.s2], ["S3", SP.s3], ["S4", SP.s4], ["S5", SP.s5]]),
-  "about-temporal-c": () => codeChevronsV([["T0", TP.t0], ["T1", TP.t1, "×"], ["T2", TP.t2], ["T3", TP.t3, "×"], ["T4", TP.t4]]) };
+  "about-temporal-c": () => codeChevronsV([["T0", TP.t0], ["T1", TP.t1], ["T2", TP.t2], ["T3", TP.t3], ["T4", TP.t4]]) };
 const CODE_CHEVRONS = { "about-spatial-c": () => codeChevrons([["S0", SP.s0], ["S1", SP.s1], ["S2", SP.s2], ["S3", SP.s3], ["S4", SP.s4], ["S5", SP.s5]]),
-  "about-temporal-c": () => codeChevrons([["T0", TP.t0], ["T1", TP.t1, "×"], ["T2", TP.t2], ["T3", TP.t3, "×"], ["T4", TP.t4]]) };
+  "about-temporal-c": () => codeChevrons([["T0", TP.t0], ["T1", TP.t1], ["T2", TP.t2], ["T3", TP.t3], ["T4", TP.t4]]) };
 // ---- spatial (b): New Zealand's territories, one zoomed to a suburb, a household and its end uses
 function nzRegions() { const R = ((typeof STATIC === "object" && STATIC.nz_regions) || (D && D.nz_regions) || {}), q = R.q || 1000;
   return (R.regions || []).map((g) => ({ code: g.c, name: g.n, rings: (g.r || []).map((r) => { const out = []; let x = 0, y = 0;

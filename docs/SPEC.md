@@ -1511,7 +1511,6 @@ Configure → 2.2 → *Provider codes in your files*:
 Beside each codes-only chevron (About, spatial and temporal), a **vertical** form stacks the codes downwards with the least height. Each chevron is only as tall as its code plus a small notch.
 - **Width:** set by the font size alone (the widest code plus a small margin). The font size (default 11 px) is set in the About page and saved in the browser.
 - **Appearance:** no background, no words.
-- **Crossings:** shown as a small × on the junction's point.
 - **Actions:** Copy and SVG download, as for the horizontal form.
 
 ## 105. Pool and garden dots: minimum size; the Gardens menu
@@ -1564,3 +1563,7 @@ Each About diagram has **Edit text** beside Copy SVG and Download SVG. This cove
 - **Undoing:** clearing a box restores that text; *Reset text* restores the whole diagram.
 - **Layout:** positions are not changed, so much longer wording may need a shorter phrasing to fit.
 - **Not covered:** the codes-only chevrons hold only codes and aren't edited.
+
+## 110. Temporal chevrons without crossing marks
+
+The temporal chevrons (compact, codes-only and vertical codes-only) no longer carry × marks or the "× crosses; nested" note. How the segments combine is stated in the surrounding text instead.
