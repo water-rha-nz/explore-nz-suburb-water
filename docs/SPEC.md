@@ -1513,3 +1513,14 @@ Beside each codes-only chevron (About, spatial and temporal), a **vertical** for
 - **Appearance:** no background, no words.
 - **Crossings:** shown as a small × on the junction's point.
 - **Actions:** Copy and SVG download, as for the horizontal form.
+
+## 105. Pool and garden dots: minimum size; the Gardens menu
+
+- **Minimum dot size:** every pool and garden dot is at least 5 px in radius (10 px across) on screen, at any zoom. This covers the data map's grouped cells and single items, its symbols beside suburb glyphs, and the region map's pools and gardens.
+  - Garden dots at the minimum size are drawn more opaque, so their colour stays clear.
+  - The scale (map units per screen pixel) comes from the SVG's fitted size: the tighter of width and height, so it is right when the map is height-limited.
+- **Gardens ▾ (region map):** the Pools menu's equivalent.
+  - *Load / Show / Hide garden area:* moved here from the button row.
+  - *Show gardens at every zoom:* garden dots are otherwise shown only when zoomed in, in the garden view, or with the garden area.
+  - *Validate gardens (labellers):* the review queue for the region's garden items, labelled with the arrow keys: too much garden, about right, too little garden, or unknown. *Validate pools* switches the queue back to pools.
+  - *Re-search garden area (editors):* queues a refresh job (garden_rescan, imagery, publish) that measures the gardens again, keeping the pools.
