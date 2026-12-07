@@ -1554,3 +1554,13 @@ These apply to the target chart file, the mini targets on the map, and the map's
   - **Provider id:** the default where the rows are providers, in id order (T1, T2, … by number). Other tables keep their rows as listed.
   - **Custom:** shows the rows as a list to drag, or move with ▲▼. The order is saved per table and orientation; *Start again* returns to the id (or listed) order.
   - Bar colours follow their rows when reordered.
+
+## 109. About diagrams: edit the text
+
+Each About diagram has **Edit text** beside Copy SVG and Download SVG. This covers the spatial and temporal (a), (b) and compact chevron panels.
+- **The editor:** lists every distinct piece of text in the diagram, each with a box to rewrite it. Every text with that wording changes together.
+- **Where edits apply:** on the page, and in Copy SVG, Download SVG and the component crops.
+- **Saving:** edits are saved in the browser per diagram, and kept when a diagram is drawn again (e.g. a new random place).
+- **Undoing:** clearing a box restores that text; *Reset text* restores the whole diagram.
+- **Layout:** positions are not changed, so much longer wording may need a shorter phrasing to fit.
+- **Not covered:** the codes-only chevrons hold only codes and aren't edited.

@@ -60,6 +60,13 @@ with sync_playwright() as p:
             pg.evaluate("(() => { const el = document.querySelector('#about-spatial-b'); if (el) el.innerHTML = spatialB(); })()"); pg.wait_for_timeout(300)
             for pid in ("about-spatial-a", "about-spatial-b", "about-temporal-a", "about-temporal-b", "about-spatial-c", "about-temporal-c"): open(os.path.join(OUT, pid + ".svg"), "w").write(pg.evaluate(f"diagramSVG('{pid}')"))
             for pid, comp in (("about-spatial-b", "household"), ("about-temporal-b", "calendar")): open(os.path.join(OUT, f"{pid}-{comp}.svg"), "w").write(pg.evaluate(f"diagramSVG('{pid}', '{comp}')"))
+            pg.evaluate("document.querySelector('[data-txtedit=\"about-spatial-a\"]').click()"); pg.wait_for_timeout(300)
+            errors.append("about text editor: " + str(pg.evaluate("""(() => { const ins = [...document.querySelectorAll('[data-txtid="about-spatial-a"]')]; const i = ins.find((x) => x.dataset.txtorig === 'Island'); if (!i) return ins.length + ' boxes, no Island';
+              i.value = 'Island (North / South)'; i.dispatchEvent(new Event('input', { bubbles: true })); const page = [...document.querySelectorAll('#about-spatial-a svg text')].some((t) => t.textContent === 'Island (North / South)');
+              const dl = diagramSVG('about-spatial-a'); const r = ins.length + ' boxes, page ' + page + ', download ' + dl.includes('Island (North / South)') + ', data-orig left ' + dl.includes('data-orig');
+              document.querySelector('[data-txtreset="about-spatial-a"]').click(); return r + ', after reset ' + diagramSVG('about-spatial-a').includes('Island (North / South)'); })()""")))
+            el = pg.query_selector("#about-spatial-a"); el and el.evaluate("(e) => e.parentElement.scrollIntoView()"); pg.wait_for_timeout(200)
+            pg.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_about_text.png"))
             for cid in ("about-spatial-c", "about-temporal-c"): open(os.path.join(OUT, cid + "-codes.svg"), "w").write(pg.evaluate(f"CODE_CHEVRONS['{cid}']()"))
             for cid in ("about-spatial-c", "about-temporal-c"):
                 open(os.path.join(OUT, cid + "-codes-v.svg"), "w").write(pg.evaluate(f"CODE_CHEVRONS_V['{cid}']()"))
