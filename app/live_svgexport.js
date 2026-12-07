@@ -5,7 +5,7 @@
 // and are kept in the browser. The exported file is a self-contained SVG of the current view with title, subtitle and legend.
 "use strict";
 const MSTYLE_DEFAULT = { title: "", subtitle: "", titleFont: "system-ui, sans-serif", titleSize: 28, titleColour: "#1a1a1a", subtitleSize: 15,
-  labelFont: "system-ui, sans-serif", labelSize: 1, minLabel: 1, labelColour: "#333333", islandLabelColour: "#666666", islandLabelSize: 1, islandLabelDx: 0, islandLabelDy: 0,
+  labelFont: "system-ui, sans-serif", taSizeK: 1, labelSize: 1, minLabel: 1, labelColour: "#333333", islandLabelColour: "#666666", islandLabelSize: 1, islandLabelDx: 0, islandLabelDy: 0,
   legendFont: "system-ui, sans-serif", legendSize: 13, bg: "#ffffff", stroke: "#ffffff", strokeW: 1.5, taStroke: "#1a1a1a", taStrokeW: 1.4,
   island: "#1f6fd1", islandW: 2.5, ramp: "default", rampLo: "#deebf7", rampHi: "#08306b", maxGap: "", spacing: 0.12, islandGap: "", islandPad: 0.25, legend: true, titleShow: true, subtitleShow: true, width: 1600, radarFill: 0.35, radarHole: 0.3, radarChevrons: true, radarTextSize: 14, radarLegendSize: 13, annot: [], labelPrefix: "T", labelFixed: false };
 const MSTYLE = Object.assign({}, MSTYLE_DEFAULT, jget("map-style", {}));
@@ -52,6 +52,7 @@ let exportDialogHTML = function () {
         <div>${msField("taStroke", "Territory outlines", "colour")}${msField("taStrokeW", "width", "num", 'min="0" max="10" step="0.1"')}</div>
         <div>${msField("island", "Island outlines", "colour")}${msField("islandW", "width", "num", 'min="0" max="10" step="0.1"')}</div>
         <p class="small muted" style="margin:4px 0">Colour schemes: one per colour level, in the Display panel.</p>
+        <div style="margin-top:8px">${msField("taSizeK", "Territory size × (no-map view: each square scaled in place, relative sizes kept)", "num", 'min="0.1" max="4" step="0.05"')}</div>
         <p class="small muted" style="margin:8px 0 2px">No-map view: spacing is set automatically; drag squares, labels and island names on the map to move them (<i>Reset positions</i> in the Display panel).</p>
         <label class="small" style="display:block;margin-top:8px"><input type="checkbox" data-msonmap ${tgOpt().onMap === true ? "checked" : ""}> Include the mini targets (no-map view; set them up under Export → Target chart…)</label>
         <b class="small" style="display:block;margin-top:8px">Annotate water service areas (no-map view)</b>

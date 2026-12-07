@@ -1539,3 +1539,10 @@ In the Target chart panel → Mini targets → **Edges**:
   - None: no ring.
 
 These apply to the target chart file, the mini targets on the map, and the map's SVG export.
+
+## 107. Territory size (Export settings, no-map view)
+
+*Territory size ×* (0.1–4, default 1) scales every water service area square about its own centre by the same factor, so relative sizes are kept.
+- **Stays fixed:** the framing of the view and export (from the layout before scaling), positions, the header, legend, annotations and mini targets.
+- **Follows the squares:** island outlines and the labels drawn inside squares.
+- **Overlaps:** above 1, squares can overlap their neighbours; below 1, gaps widen.

@@ -149,6 +149,11 @@ function carto() {
   // positions moved by hand (dragged on the map), kept per study and territory scope
   const POS = posGet(); for (const c of cells) { const o = POS.sq[c.code]; if (o) { c.cx += o[0]; c.cy -= o[1]; } }
   for (const c of cells) c.r = [c.cx - c.s / 2, -c.cy - c.s / 2, c.s, c.s];   // svg: y down
+  // the view is framed on the layout before the territory size setting, so scaling the squares keeps everything else in place
+  const xs = cells.flatMap((c) => [c.r[0], c.r[0] + c.r[2]]), ys = cells.flatMap((c) => [c.r[1], c.r[1] + c.r[3]]);
+  const m = (Math.max(...xs) - Math.min(...xs)) * 0.08 || 1000, bbox = xs.length ? [Math.min(...xs) - m, Math.min(...ys) - 3 * m, Math.max(...xs) - Math.min(...xs) + 2 * m, Math.max(...ys) - Math.min(...ys) + 4 * m] : [0, 0, 1000, 1000];
+  // territory size (Export settings): every square scaled about its own centre by the same factor, so relative sizes hold
+  { const k = Math.max(0.1, Math.min(4, +(typeof MSTYLE === "object" && MSTYLE.taSizeK) || 1)); if (k !== 1) for (const c of cells) { const w = c.r[2] * k, h = c.r[3] * k; c.r = [c.r[0] + (c.r[2] - w) / 2, c.r[1] + (c.r[3] - h) / 2, w, h]; } }
   // island outlines: the convex hull around each island's squares, padded
   const hull = (pts) => { pts = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]); const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
     const lo = [], up = []; for (const p of pts) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
@@ -157,8 +162,6 @@ function carto() {
   const boxes = ["N", "S"].map((k) => { const l = cells.filter((c) => c.isl === k); if (!l.length) return null; const medS2 = cells.map((c) => c.s).sort((a, b) => a - b)[Math.floor(cells.length / 2)], pad = CARTO_GAP.islandPad * medS2;
     const pts = l.flatMap((c) => [[c.r[0] - pad, c.r[1] - pad], [c.r[0] + c.r[2] + pad, c.r[1] - pad], [c.r[0] - pad, c.r[1] + c.r[3] + pad], [c.r[0] + c.r[2] + pad, c.r[1] + c.r[3] + pad]]);
     const h = hull(pts), topP = h.reduce((a, p) => p[1] < a[1] ? p : a, h[0]); return { k, topX: topP[0], d: "M" + h.map((p) => p.map(Math.round).join(",")).join("L") + "Z", top: Math.min(...h.map((p) => p[1])), left: Math.min(...h.map((p) => p[0])) }; }).filter(Boolean);
-  const xs = cells.flatMap((c) => [c.r[0], c.r[0] + c.r[2]]), ys = cells.flatMap((c) => [c.r[1], c.r[1] + c.r[3]]);
-  const m = (Math.max(...xs) - Math.min(...xs)) * 0.08 || 1000, bbox = xs.length ? [Math.min(...xs) - m, Math.min(...ys) - 3 * m, Math.max(...xs) - Math.min(...xs) + 2 * m, Math.max(...ys) - Math.min(...ys) + 4 * m] : [0, 0, 1000, 1000];
   for (const c of cells) { const pad = Math.min(c.r[2], c.r[3]) * (f3() ? 0.1 : 0), ir = [c.r[0] + pad, c.r[1] + pad, c.r[2] - 2 * pad, c.r[3] - 2 * pad];
     c.subcells = MAPV.layers.has("suburbs") ? geoTreemap(c.subs.map(({ s, g }) => { const [sx, sy] = centroid(s), sz = FILLS.find((x) => x[0] === MAPV.taSize && x[3]), v = sz ? sz[3](s) : null;
       return { w: scaleW(sz ? (finite(v) && v > 0 ? v : 1e-6) : Math.max(1, +s.sections || 1)), x: sx, y: sy, s, g }; }), ir, []) : []; }
