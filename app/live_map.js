@@ -261,13 +261,18 @@ function presenceLayer(svg, box, px) {
 }
 function itemDots(it, px, rings) {
   let h = "";
-  if (MAPV.pres.has("green")) for (const p of it.greens || []) { const r = Math.max(Math.sqrt((+p.veg || 0) / Math.PI), 2 * px);
-    h += `<circle cx="${p.x}" cy="${-p.y}" r="${r}" fill="${rings ? "none" : PRES.green[1]}" fill-opacity=".45" stroke="${PRES.green[1]}" stroke-width="${(rings ? 2 : 0.6) * px}"><title>Garden ≈ ${fmt(p.veg)} m²</title></circle>`; }
-  if (MAPV.pres.has("pools")) for (const p of it.pools || []) { const r = Math.max(Math.sqrt((+p.area || 20) / Math.PI), 4 * px);
+  if (MAPV.pres.has("green")) for (const p of it.greens || []) { const r0 = Math.sqrt((+p.veg || 0) / Math.PI), r = Math.max(r0, DOT_MIN * px);
+    h += `<circle cx="${p.x}" cy="${-p.y}" r="${r}" fill="${rings ? "none" : PRES.green[1]}" fill-opacity="${r0 > 2 * DOT_MIN * px ? ".45" : ".85"}" stroke="${PRES.green[1]}" stroke-width="${(rings ? 2 : 0.6) * px}"><title>Garden ≈ ${fmt(p.veg)} m²</title></circle>`; }
+  if (MAPV.pres.has("pools")) for (const p of it.pools || []) { const r = Math.max(Math.sqrt((+p.area || 20) / Math.PI), DOT_MIN * px);
     if (rings) h += `<circle cx="${p.x}" cy="${-p.y}" r="${r + 3 * px}" fill="none" stroke="#fff" stroke-width="${5 * px}" stroke-opacity=".9"/>`;
     h += `<circle cx="${p.x}" cy="${-p.y}" r="${rings ? r + 3 * px : r}" fill="${rings ? "none" : PRES.pools[1]}" stroke="${rings ? PRES.pools[1] : "#fff"}" stroke-width="${(rings ? 2.5 : 1.2) * px}"><title>Detected pool ≈ ${fmt(p.area)} m²</title></circle>`; }
   return h;
 }
+// pool and garden dots: never smaller than this on screen (radius in px), at any zoom, so their colour reads and they can be clicked
+const DOT_MIN = 5;
+// map units per screen pixel for the view box being drawn: the SVG fits the box inside its on-screen size (xMidYMid meet), so the
+// tighter of width and height sets the scale (right whether the map is limited by its width or its height)
+const svgPx = (svg, box) => { const r = svg.getBoundingClientRect(); if (!r.width || !r.height) return box[2] / 800; return 1 / Math.min(r.width / box[2], r.height / box[3]); };
 function presenceCells(svg, box, px, step, only = { pools: true, green: true }) {
   const regs = studyRegions().filter(([, g]) => g.suburbs.some((s) => Array.isArray(s.geom) && inView(bboxOf(s), box, 0)));
   const cells = [];
@@ -282,8 +287,8 @@ function presenceCells(svg, box, px, step, only = { pools: true, green: true }) 
   if (!cells.length) return "";
   const mg = Math.max(1, ...cells.map((c) => +c.green || 0)), mp = Math.max(1, ...cells.map((c) => +c.pools || 0));
   let h = "";
-  if (MAPV.pres.has("green") && only.green) for (const c of cells) if (+c.green > 0) h += `<circle cx="${c.x}" cy="${-c.y}" r="${Math.max(c._s * 0.5 * Math.sqrt(c.green / mg), 2 * px)}" fill="${PRES.green[1]}" fill-opacity=".5"><title>≈ ${fmt(c.green / 1e4, 2)} ha of garden across ${fmt(c.n)} sections</title></circle>`;
-  if (MAPV.pres.has("pools") && only.pools) for (const c of cells) if (+c.pools > 0) h += `<circle cx="${c.x}" cy="${-c.y}" r="${Math.max(c._s * 0.4 * Math.sqrt(c.pools / mp), 3 * px)}" fill="${PRES.pools[1]}" stroke="#fff" stroke-width="${1 * px}"><title>${fmt(c.pools)} pool${c.pools === 1 ? "" : "s"} (≈ ${fmt(c.pool_m2)} m²) across ${fmt(c.n)} sections</title></circle>`;
+  if (MAPV.pres.has("green") && only.green) for (const c of cells) if (+c.green > 0) h += `<circle cx="${c.x}" cy="${-c.y}" r="${Math.max(c._s * 0.5 * Math.sqrt(c.green / mg), DOT_MIN * px)}" fill="${PRES.green[1]}" fill-opacity="${c._s * 0.5 * Math.sqrt(c.green / mg) > 2 * DOT_MIN * px ? ".5" : ".85"}"><title>≈ ${fmt(c.green / 1e4, 2)} ha of garden across ${fmt(c.n)} sections</title></circle>`;
+  if (MAPV.pres.has("pools") && only.pools) for (const c of cells) if (+c.pools > 0) h += `<circle cx="${c.x}" cy="${-c.y}" r="${Math.max(c._s * 0.4 * Math.sqrt(c.pools / mp), DOT_MIN * px)}" fill="${PRES.pools[1]}" stroke="#fff" stroke-width="${1 * px}"><title>${fmt(c.pools)} pool${c.pools === 1 ? "" : "s"} (≈ ${fmt(c.pool_m2)} m²) across ${fmt(c.n)} sections</title></circle>`;
   MAPV.presStep = step;
   return h;
 }
@@ -329,7 +334,7 @@ async function fetchPresence(svg, regs, step) {
 // layers that depend on the view: redrawn once a zoom or pan settles
 function dynLayers(svg, box) {
   const gG = svg.querySelector("#mv-glyph"), gP = svg.querySelector("#mv-pres"), gL = svg.querySelector("#mv-lab"); if (!gG) return;
-  const px = box[2] / Math.max(1, svg.getBoundingClientRect().width || 800);   // metres per screen pixel
+  const px = svgPx(svg, box);   // metres per screen pixel
   gG.innerHTML = glyphs(box, px); const level = zoomLevel(box, px);
   let chips = "";
   if (box[2] <= 2500) {   // full zoom: single pools and gardens, and imagery chips (property-level: editors / labellers)
@@ -454,8 +459,8 @@ function symbolSVG(x, y, a, px0, ids, maxPools, maxGreen) {
     axes.forEach((f, i) => { const t = tOf(f[0], a[f[0]]); if (t == null) return; const r = R * (0.22 + 0.78 * t), a0 = (90 - i * 360 / axes.length) * Math.PI / 180, a1 = (90 - (i + 1) * 360 / axes.length) * Math.PI / 180;
       parts.push(`<path d="M${x},${-y}L${x + Math.cos(a0) * r},${-(y + Math.sin(a0) * r)}A${r},${r} 0 0 1 ${x + Math.cos(a1) * r},${-(y + Math.sin(a1) * r)}Z" fill="${AXIS_COL[i % AXIS_COL.length]}" fill-opacity=".9" stroke="#fff" stroke-width="${0.5 * px}"/>`); }); }
   const L = x - R - 9 * px, Rt = x + R + 8 * px;
-  if (P.has("pools") && a.pools > 0) parts.push(`<circle cx="${L}" cy="${-(y + 6 * px)}" r="${Math.max(2.5, 8 * Math.sqrt(a.pools / maxPools)) * px}" fill="${SYM.pools[1]}" stroke="#fff" stroke-width="${0.8 * px}"/>`);
-  if (P.has("green") && a.green > 0) parts.push(`<circle cx="${L}" cy="${-(y - 7 * px)}" r="${Math.max(2.5, 8 * Math.sqrt(a.green / maxGreen)) * px}" fill="${SYM.green[1]}" fill-opacity=".8" stroke="#fff" stroke-width="${0.8 * px}"/>`);
+  if (P.has("pools") && a.pools > 0) parts.push(`<circle cx="${L}" cy="${-(y + 6 * px)}" r="${Math.max(DOT_MIN, 8 * Math.sqrt(a.pools / maxPools)) * px}" fill="${SYM.pools[1]}" stroke="#fff" stroke-width="${0.8 * px}"/>`);
+  if (P.has("green") && a.green > 0) parts.push(`<circle cx="${L}" cy="${-(y - 7 * px)}" r="${Math.max(DOT_MIN, 8 * Math.sqrt(a.green / maxGreen)) * px}" fill="${SYM.green[1]}" fill-opacity=".8" stroke="#fff" stroke-width="${0.8 * px}"/>`);
   if (P.has("rain") && finite(a.rain)) { const t = tOf("rain", a.rain) ?? 0.5, top = -(y + 13 * px), h = 13 * px, cid = `dr${ids[0]}`;
     const drop = `M${Rt},${top} C${Rt + 6 * px},${top + 6 * px} ${Rt + 6 * px},${top + h} ${Rt},${top + h} C${Rt - 6 * px},${top + h} ${Rt - 6 * px},${top + 6 * px} ${Rt},${top}Z`;
     parts.push(`<clipPath id="${cid}"><path d="${drop}"/></clipPath><path d="${drop}" fill="#fff" stroke="${SYM.rain[1]}" stroke-width="${1.1 * px}"/><rect clip-path="url(#${cid})" x="${Rt - 7 * px}" y="${top + h * (1 - (0.15 + 0.85 * t))}" width="${14 * px}" height="${h}" fill="${SYM.rain[1]}"/>`); }
