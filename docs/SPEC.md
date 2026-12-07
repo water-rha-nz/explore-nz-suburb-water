@@ -1497,7 +1497,7 @@ Configure → 2.2 → *Provider codes in your files*:
   - Scale: 0 sizes the table with the export width (width / 1000), like the title and legend.
   - Gap: the space between the map and the table.
 - **Text:** body, header and caption fonts; body and header sizes; bold header.
-- **Alignment:** text cells, numbers (and data labels on bars), header (automatic follows the column), and caption.
+- **Alignment:** text cells, numbers (and data labels on bars), header (automatic follows the column), and caption: left, centre, or none (no caption).
 - **Shape (longer and thinner):**
   - Max column width: text wraps, up to 4 lines in cells and 6 in headers; bars beside labels shrink.
   - Row height multiplier.
