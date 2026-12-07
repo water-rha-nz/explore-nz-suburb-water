@@ -1546,3 +1546,11 @@ These apply to the target chart file, the mini targets on the map, and the map's
 - **Stays fixed:** the framing of the view and export (from the layout before scaling), positions, the header, legend, annotations and mini targets.
 - **Follows the squares:** island outlines and the labels drawn inside squares.
 - **Overlaps:** above 1, squares can overlap their neighbours; below 1, gaps widen.
+
+## 108. SVG table rows: Provider header and row order
+
+- **First column header:** transposed, the water service area table's first column is headed *Provider* (its rows are providers); other transposed tables use *Statistic*. *First column header* in the panel's Rows section overrides it; blank goes back to automatic.
+- **Row order:**
+  - **Provider id:** the default where the rows are providers, in id order (T1, T2, … by number). Other tables keep their rows as listed.
+  - **Custom:** shows the rows as a list to drag, or move with ▲▼. The order is saved per table and orientation; *Start again* returns to the id (or listed) order.
+  - Bar colours follow their rows when reordered.

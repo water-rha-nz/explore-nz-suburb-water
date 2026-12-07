@@ -186,14 +186,20 @@ function texTable(cap, head, rows, nums, notes) {
 // column's value changes (groups), dimmed "–" for missing values
 // table style (the SVG table panel; also used by data tables' SVG table)
 const TSTYLE_DEFAULT = { label: "right", transpose: false, font: "Arial, Helvetica, sans-serif", hfont: "", capFont: "", hbold: true, fs: 12, hfs: 0, scale: "auto", barColour: "legend", neutral: "#7fa7d6", header: "#1f2a3a",
-  zebra: true, groups: true, thousands: true, barW: 60, bars: true, alignText: "left", alignNum: "right", alignHead: "auto", alignCap: "left", maxColW: 0, rowH: 1, headRot: "0", wrap: true,
+  firstHead: "", rowSort: "id", rowOrder: {}, zebra: true, groups: true, thousands: true, barW: 60, bars: true, alignText: "left", alignNum: "right", alignHead: "auto", alignCap: "left", maxColW: 0, rowH: 1, headRot: "0", wrap: true,
   onMap: false, mapPos: "below", mapAlign: "start", mapScale: 0, mapGap: 24, showSource: true, showNotes: true };
 const TSTYLE = Object.assign({}, TSTYLE_DEFAULT, jget("table-style", {}));
+// the table's row labels (first column) as drawn: after transposing
+function tableRowLabels(T0, st) { st = st || TSTYLE; return st.transpose ? T0.head.slice(1).map(String) : T0.rows.map((r) => String(r[0])); }
 function tableSVG(T0, opts) { opts = opts || {}; const st = Object.assign({}, TSTYLE_DEFAULT, TSTYLE, opts.style || {});
   // transpose: rows become columns (the first column's values become the header); colours follow their cells
   let T = T0, colourAt = opts.colour, byRow = !!opts.byRow;
-  if (st.transpose) { const H = T0.head, R = T0.rows; T = { ...T0, head: [H[0], ...R.map((r) => String(r[0]))], rows: H.slice(1).map((h, j) => [h, ...R.map((r) => r[j + 1])]), nums: [false, ...R.map(() => true)] };
+  if (st.transpose) { const H = T0.head, R = T0.rows; T = { ...T0, head: [T0.transHead || H[0], ...R.map((r) => String(r[0]))], rows: H.slice(1).map((h, j) => [h, ...R.map((r) => r[j + 1])]), nums: [false, ...R.map(() => true)] };
     colourAt = opts.colour ? (i, j, v) => opts.colour(j - 1, i + 1, v) : null; byRow = !byRow; }
+  // the first column's header (typed in the panel, else as given) and the row order (labels dragged in the panel; others after)
+  if (st.firstHead || (opts.order && opts.order.length)) { T = { ...T, head: T.head.slice(), rows: T.rows.slice() }; if (st.firstHead) T.head[0] = st.firstHead;
+    if (opts.order && opts.order.length) { const pos = new Map(opts.order.map((l, i) => [String(l), i])), idx = T.rows.map((_, i) => i).sort((a, b) => (pos.get(String(T.rows[a][0])) ?? 1e6 + a) - (pos.get(String(T.rows[b][0])) ?? 1e6 + b));
+      T.rows = idx.map((i) => T.rows[i]); if (colourAt) { const c0 = colourAt; colourAt = (i, j, v) => c0(idx[i], j, v); } } }
   const scale = st.scale === "auto" ? (byRow ? "row" : "column") : st.scale;
   const e = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const BF = st.font, HF = st.hfont || BF, CF = st.capFont || HF, fs = +st.fs || 12, hfs = +st.hfs || fs, above = st.label === "above", pad = 8, rot = +st.headRot || 0;

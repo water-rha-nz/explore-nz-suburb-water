@@ -571,8 +571,35 @@ function tableParts(where) { const T = where === "region" ? regionTable() : mapT
   const statFor = (i, j) => pivot ? T.stats[i - 2] : T.stats[j - (T.head.length - T.stats.length)];
   const legendColour = (f, v) => { if (!f || v == null) return null; if (lvOn("fill") && LV("fill").get() === f[0]) return colourOf(v, scaleFor(f)); if (lvOn("edge") && LV("edge").get() === f[0]) return col2(v); if (lvOn("wsa") && LV("wsa").get() === f[0]) return col3(v); return null; };
   const source = `Source: compiled from the sources listed in Hammond (2026), https://doi.org/10.5281/zenodo.24856529; data as displayed on ${new Date().toISOString().slice(0, 10)}.`;
-  return { parts: { cap: T.caption, head: T.head, rows: T.rows, nums: T.nums, notes: T.notes, source }, opts: { byRow: pivot, colour: (i, j, v) => legendColour(statFor(i, j), v) } }; }
-function tbSVG() { const { parts, opts } = tableParts(TBP.where); return tableSVG(parts, opts); }
+  // transposed, the first column holds what the columns were: providers (water service areas) in the pivot, else statistics
+  return { parts: { cap: T.caption, head: T.head, rows: T.rows, nums: T.nums, notes: T.notes, source, transHead: pivot ? "Provider" : "Statistic" }, opts: { byRow: pivot, colour: (i, j, v) => legendColour(statFor(i, j), v) } }; }
+const tbOrderKey = () => TBP.where + (TSTYLE.transpose ? "|t" : "");
+const tbOrder = () => ((TSTYLE.rowOrder || {})[tbOrderKey()] || []);
+// rows in provider id order (T1, T2, … by number) where the rows are providers, else as listed; or a custom order
+const tbRowsAreProviders = (parts) => TBP.where === "map" && (parts.transHead === "Provider" ? !!TSTYLE.transpose : !TSTYLE.transpose);
+function tbIdOrder(parts) { const L = tableRowLabels(parts); return tbRowsAreProviders(parts) ? L.slice().sort((a, b) => a.localeCompare(b, undefined, { numeric: true })) : L; }
+const tbOrderFor = (parts) => TSTYLE.rowSort === "custom" && tbOrder().length ? tbOrder() : tbIdOrder(parts);
+function tbSVG() { const { parts, opts } = tableParts(TBP.where); return tableSVG(parts, { ...opts, order: tbOrderFor(parts) }); }
+// row order: the rows as drawn, dragged (or ▲▼) into the order wanted; saved per table and orientation
+function tbRowsHTML() { let labels = [], parts; try { parts = tableParts(TBP.where).parts; labels = tableRowLabels(parts); } catch (_) { return ""; }
+  const custom = TSTYLE.rowSort === "custom", prov = tbRowsAreProviders(parts);
+  const head = `<label class="small" style="display:block;margin:3px 0">Row order <select data-tbsort><option value="id" ${custom ? "" : "selected"}>${prov ? "Provider id (T1, T2, …)" : "As listed"}</option><option value="custom" ${custom ? "selected" : ""}>Custom (drag to reorder)</option></select></label>`;
+  if (!custom) return head;
+  const o = tbOrder().length ? tbOrder() : tbIdOrder(parts), pos = new Map(o.map((l, i) => [l, i])), L = labels.map((l, i) => [l, i]).sort((a, b) => (pos.get(a[0]) ?? 1e6 + a[1]) - (pos.get(b[0]) ?? 1e6 + b[1])).map(([l]) => l);
+  const list = `<div id="tb-rows" style="max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:2px 4px">${L.map((l, i) => `<div class="small" draggable="true" data-tbrow="${esc(l)}" style="display:flex;align-items:center;gap:4px;padding:2px 0;border-bottom:1px solid var(--line);cursor:grab"><span class="muted" aria-hidden="true">⠿</span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(l)}</span><button type="button" class="btn" data-tbmove="${i}|-1" ${i ? "" : "disabled"} style="padding:0 5px;font-size:11px" aria-label="Move up">▲</button><button type="button" class="btn" data-tbmove="${i}|1" ${i < L.length - 1 ? "" : "disabled"} style="padding:0 5px;font-size:11px" aria-label="Move down">▼</button></div>`).join("")}</div>
+    <div class="row small" style="gap:6px;margin-top:4px"><button type="button" class="btn" data-tbordreset style="padding:0 6px;font-size:11px">Start again from ${prov ? "id order" : "the listed order"}</button><span class="muted">Drag rows, or use ▲▼.</span></div>`;
+  return head + list; }
+const tbRowList = () => [...document.querySelectorAll("#tb-rows [data-tbrow]")].map((el) => el.dataset.tbrow);
+function tbSetOrder(list) { TSTYLE.rowOrder = Object.assign({}, TSTYLE.rowOrder || {}, { [tbOrderKey()]: list }); store.set("table-style", JSON.stringify(TSTYLE)); const el = $("#tb-rowsbox"); if (el) el.innerHTML = tbRowsHTML(); tbPreview(); }
+document.addEventListener("change", (e) => { const t = e.target; if (!t || !t.dataset || t.dataset.tbsort === undefined) return; TSTYLE.rowSort = t.value; store.set("table-style", JSON.stringify(TSTYLE)); const el = $("#tb-rowsbox"); if (el) el.innerHTML = tbRowsHTML(); tbPreview(); });
+document.addEventListener("click", (e) => { const t = e.target; if (!t || !t.closest) return; let b;
+  if ((b = t.closest("[data-tbmove]"))) { const [i, d] = b.dataset.tbmove.split("|").map(Number), L = tbRowList(), j = i + d; if (j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j], L[i]]; tbSetOrder(L); return; }
+  if (t.closest("[data-tbordreset]")) { const o = Object.assign({}, TSTYLE.rowOrder || {}); delete o[tbOrderKey()]; TSTYLE.rowOrder = o; store.set("table-style", JSON.stringify(TSTYLE)); const el = $("#tb-rowsbox"); if (el) el.innerHTML = tbRowsHTML(); tbPreview(); } });
+{ let drag = null;
+  document.addEventListener("dragstart", (e) => { const r = e.target && e.target.closest && e.target.closest("#tb-rows [data-tbrow]"); if (!r) return; drag = r; r.style.opacity = ".5"; try { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", r.dataset.tbrow); } catch (_) {} });
+  document.addEventListener("dragover", (e) => { if (!drag) return; const r = e.target && e.target.closest && e.target.closest("#tb-rows [data-tbrow]"); if (!r || r === drag) return; e.preventDefault();
+    const bb = r.getBoundingClientRect(); r.parentNode.insertBefore(drag, e.clientY > bb.top + bb.height / 2 ? r.nextSibling : r); });
+  document.addEventListener("dragend", () => { if (!drag) return; drag.style.opacity = ""; drag = null; tbSetOrder(tbRowList()); }); }
 // the map export with the table beside it (above, below, left or right), each as a nested SVG on one canvas
 const svgSize = (t) => { const m = /viewBox="([^"]+)"/.exec(t); const v = m ? m[1].split(/[ ,]+/).map(Number) : [0, 0, 100, 100]; const w = /<svg[^>]*\swidth="([\d.]+)"/.exec(t), h = /<svg[^>]*\sheight="([\d.]+)"/.exec(t); return [w ? +w[1] : v[2], h ? +h[1] : v[3]]; };
 const svgAt = (t, x, y, w, h) => t.replace(/^<\?xml[^>]*>\s*/, "").replace(/^<svg\b([^>]*)>/, (m, a) => `<svg${a.replace(/\s(width|height|x|y)="[^"]*"/g, "")} x="${tbn(x)}" y="${tbn(y)}" width="${tbn(w)}" height="${tbn(h)}">`);
@@ -597,6 +624,7 @@ function tbPanelHTML() { const S = TSTYLE, sel = (k, label, opts) => `<label cla
       ${TBP.where === "map" ? sec("Map SVG", `${chk("onMap", "Add the table to the map SVG export")}<div style="${S.onMap ? "" : "opacity:.5"}">${sel("mapPos", "Position", [["below", "Below the map"], ["right", "Right of the map"], ["left", "Left of the map"], ["above", "Above the map"]])}${sel("mapAlign", "Align", [["start", "Start (left / top)"], ["center", "Centre"], ["end", "End (right / bottom)"]])}<div>${num("mapScale", "Scale × (0 = with the map width)", 'min="0" max="8" step="0.1"')}${num("mapGap", "Gap (px)", 'min="0" max="400" step="4"')}</div></div>`, true) : ""}
       ${sec("Shape", `${chk("transpose", "Transpose (rows ↔ columns)")}<div>${num("maxColW", "Max column width (px, 0 = auto)", 'min="0" max="600" step="10"')}${num("rowH", "Row height ×", 'min="0.6" max="4" step="0.1"')}</div>${sel("headRot", "Header text", [["0", "Horizontal (wraps)"], ["45", "Rotated 45°"], ["90", "Vertical (90°)"]])}${chk("wrap", "Wrap long cell text (else cut short)")}
         <p class="small muted" style="margin:2px 0 0">Longer and thinner: set a max column width, turn headers vertical, put data labels above the bars, or transpose.</p>`, true)}
+      ${sec("Rows", `<label class="small" style="display:block;margin:3px 0">First column header <input type="text" data-tb="firstHead" value="${esc(S.firstHead || "")}" placeholder="${esc((() => { try { const { parts } = tableParts(TBP.where); return S.transpose ? parts.transHead : parts.head[0]; } catch (_) { return ""; } })())}" style="width:150px"></label><div id="tb-rowsbox">${tbRowsHTML()}</div>`, true)}
       ${sec("Text", `${sel("font", "Body font", TB_FONTS)}${sel("hfont", "Header font", [["", "Same as body"], ...TB_FONTS])}${sel("capFont", "Caption font", [["", "Same as header"], ...TB_FONTS])}<div>${num("fs", "Body size (px)", 'min="6" max="28" step="0.5"')}${num("hfs", "Header size (0 = body)", 'min="0" max="32" step="0.5"')}</div>${chk("hbold", "Bold header")}${chk("thousands", "Thousands separators")}`, true)}
       ${sec("Notes below the table", `${chk("showSource", "Source note (Hammond 2026 citation and date)")}${chk("showNotes", "Explanatory notes (how values are made, bar scale)")}`, true)}
       ${sec("Alignment", `${sel("alignText", "Text cells", AL)}${sel("alignNum", "Numbers and labels on bars", AL)}${sel("alignHead", "Header", [["auto", "Automatic (follows the column)"], ...AL])}${sel("alignCap", "Caption", [["left", "Left"], ["center", "Centre"], ["none", "None (no caption)"]])}`)}
@@ -624,7 +652,7 @@ for (const ev of ["input", "change"]) document.addEventListener(ev, (e) => { con
   if (t.dataset.tbshow) { TBP.show = t.dataset.tbshow; tbPreview(); return; } if (t.dataset.tbfit !== undefined) { TBP.fit = t.checked; tbPreview(); return; }
   if (!t.closest("#tb-panel") || !t.dataset.tb) return; const k = t.dataset.tb;
   TSTYLE[k] = t.type === "checkbox" ? t.checked : t.type === "number" ? (t.value === "" ? TSTYLE_DEFAULT[k] : +t.value) : t.value; store.set("table-style", JSON.stringify(TSTYLE)); clearTimeout(TBP.t);
-  TBP.t = setTimeout(() => { if (k === "onMap" && ev === "change") tbPanel(); else tbPreview(); }, 120); });
+  TBP.t = setTimeout(() => { if ((k === "onMap" || k === "transpose") && ev === "change") tbPanel(); else tbPreview(); }, 120); });
 document.addEventListener("click", async (e) => { const t = e.target; if (!t || !t.closest) return; let b;
   if ((b = t.closest("[data-tbopen]"))) { e.preventDefault(); MSP.open = false; if (typeof TGP === "object") TGP.open = false; TBP.open = true; TBP.where = b.dataset.tbopen; TBP.show = "auto";
     tbPanel(); if (!TBP.obs) { TBP.obs = new MutationObserver(() => { if (TBP.open && !$("#tb-main") && tbHost()) { clearTimeout(TBP.t2); TBP.t2 = setTimeout(() => TBP.open && !$("#tb-main") && tbPreview(), 50); } }); TBP.obs.observe(document.body, { childList: true, subtree: true }); }
