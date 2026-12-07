@@ -1524,3 +1524,18 @@ Beside each codes-only chevron (About, spatial and temporal), a **vertical** for
   - *Show gardens at every zoom:* garden dots are otherwise shown only when zoomed in, in the garden view, or with the garden area.
   - *Validate gardens (labellers):* the review queue for the region's garden items, labelled with the arrow keys: too much garden, about right, too little garden, or unknown. *Validate pools* switches the queue back to pools.
   - *Re-search garden area (editors):* queues a refresh job (garden_rescan, imagery, publish) that measures the gardens again, keeping the pools.
+
+## 106. Mini targets: wedge outer edge and outer ring
+
+In the Target chart panel → Mini targets → **Edges**:
+- **Wedge outer edge** (the arc at each wedge's value):
+  - Automatic: ink on legend colours, else the area's colour.
+  - One colour: a colour you choose.
+  - None: no edge line.
+  - Width × applies unless it is None.
+- **Outer ring** (the target's rim):
+  - Automatic: faint ink.
+  - One colour: a colour you choose, with Width ×.
+  - None: no ring.
+
+These apply to the target chart file, the mini targets on the map, and the map's SVG export.
