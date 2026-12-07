@@ -573,13 +573,15 @@ function tableParts(where) { const T = where === "region" ? regionTable() : mapT
   const source = `Source: compiled from the sources listed in Hammond (2026), https://doi.org/10.5281/zenodo.24856529; data as displayed on ${new Date().toISOString().slice(0, 10)}.`;
   // transposed, the first column holds what the columns were: providers (water service areas) in the pivot, else statistics
   return { parts: { cap: T.caption, head: T.head, rows: T.rows, nums: T.nums, notes: T.notes, source, transHead: pivot ? "Provider" : "Statistic" }, opts: { byRow: pivot, colour: (i, j, v) => legendColour(statFor(i, j), v) } }; }
-const tbOrderKey = () => TBP.where + (TSTYLE.transpose ? "|t" : "");
-const tbOrder = () => ((TSTYLE.rowOrder || {})[tbOrderKey()] || []);
+const tbOrderKey = (w) => (w || TBP.where) + (TSTYLE.transpose ? "|t" : "");
+const tbOrder = (w) => ((TSTYLE.rowOrder || {})[tbOrderKey(w)] || []);
 // rows in provider id order (T1, T2, … by number) where the rows are providers, else as listed; or a custom order
-const tbRowsAreProviders = (parts) => TBP.where === "map" && (parts.transHead === "Provider" ? !!TSTYLE.transpose : !TSTYLE.transpose);
-function tbIdOrder(parts) { const L = tableRowLabels(parts); return tbRowsAreProviders(parts) ? L.slice().sort((a, b) => a.localeCompare(b, undefined, { numeric: true })) : L; }
-const tbOrderFor = (parts) => TSTYLE.rowSort === "custom" && tbOrder().length ? tbOrder() : tbIdOrder(parts);
-function tbSVG() { const { parts, opts } = tableParts(TBP.where); return tableSVG(parts, { ...opts, order: tbOrderFor(parts) }); }
+const tbRowsAreProviders = (parts, w) => (w || TBP.where) === "map" && (parts.transHead === "Provider" ? !!TSTYLE.transpose : !TSTYLE.transpose);
+function tbIdOrder(parts, w) { const L = tableRowLabels(parts); return tbRowsAreProviders(parts, w) ? L.slice().sort((a, b) => a.localeCompare(b, undefined, { numeric: true })) : L; }
+const tbOrderFor = (parts, w) => TSTYLE.rowSort === "custom" && tbOrder(w).length ? tbOrder(w) : tbIdOrder(parts, w);
+// the table as drawn everywhere (panel, download, copy, and on the map export): the settings and the row order
+const tbTableSVG = (w) => { const { parts, opts } = tableParts(w); return tableSVG(parts, { ...opts, order: tbOrderFor(parts, w) }); };
+function tbSVG() { return tbTableSVG(TBP.where); }
 // row order: the rows as drawn, dragged (or ▲▼) into the order wanted; saved per table and orientation
 function tbRowsHTML() { let labels = [], parts; try { parts = tableParts(TBP.where).parts; labels = tableRowLabels(parts); } catch (_) { return ""; }
   const custom = TSTYLE.rowSort === "custom", prov = tbRowsAreProviders(parts);
@@ -610,7 +612,7 @@ function withTable(mapT, tabT) { const S = TSTYLE, [mw, mh] = svgSize(mapT), [tw
   const tx = pos === "right" ? mw + g : pos === "left" ? 0 : al(W, tw), ty = pos === "below" ? mh + g : pos === "above" ? 0 : al(H, th);
   const bg = typeof MSTYLE === "object" && MSTYLE.bg ? MSTYLE.bg : "#ffffff";
   return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${tbn(W)} ${tbn(H)}" width="${tbn(W)}" height="${tbn(H)}"><rect width="${tbn(W)}" height="${tbn(H)}" fill="${bg}"/>${svgAt(mapT, mx, my, mw, mh)}${svgAt(tabT, tx, ty, tw, th)}</svg>`; }
-{ const f = mapSVGText; mapSVGText = function () { const m = f(); if (!TSTYLE.onMap) return m; try { const { parts, opts } = tableParts("map"); return withTable(m, tableSVG(parts, opts)); } catch (_) { return m; } }; }
+{ const f = mapSVGText; mapSVGText = function () { const m = f(); if (!TSTYLE.onMap) return m; try { return withTable(m, tbTableSVG("map")); } catch (_) { return m; } }; }
 
 const TB_FONTS = [["Arial, Helvetica, sans-serif", "Arial / Helvetica"], ["'Helvetica Neue', Helvetica, Arial, sans-serif", "Helvetica Neue"], ["Verdana, Geneva, sans-serif", "Verdana"], ["'Trebuchet MS', sans-serif", "Trebuchet"], ["Calibri, Carlito, sans-serif", "Calibri"],
   ["'Times New Roman', Times, serif", "Times"], ["Georgia, serif", "Georgia"], ["Garamond, 'EB Garamond', serif", "Garamond"], ["'Courier New', monospace", "Courier"], ["system-ui, sans-serif", "System (varies)"]];
