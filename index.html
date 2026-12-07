@@ -2825,13 +2825,18 @@ function presenceLayer(svg, box, px) {
 }
 function itemDots(it, px, rings) {
   let h = "";
-  if (MAPV.pres.has("green")) for (const p of it.greens || []) { const r = Math.max(Math.sqrt((+p.veg || 0) / Math.PI), 2 * px);
-    h += `<circle cx="${p.x}" cy="${-p.y}" r="${r}" fill="${rings ? "none" : PRES.green[1]}" fill-opacity=".45" stroke="${PRES.green[1]}" stroke-width="${(rings ? 2 : 0.6) * px}"><title>Garden ≈ ${fmt(p.veg)} m²</title></circle>`; }
-  if (MAPV.pres.has("pools")) for (const p of it.pools || []) { const r = Math.max(Math.sqrt((+p.area || 20) / Math.PI), 4 * px);
+  if (MAPV.pres.has("green")) for (const p of it.greens || []) { const r0 = Math.sqrt((+p.veg || 0) / Math.PI), r = Math.max(r0, DOT_MIN * px);
+    h += `<circle cx="${p.x}" cy="${-p.y}" r="${r}" fill="${rings ? "none" : PRES.green[1]}" fill-opacity="${r0 > 2 * DOT_MIN * px ? ".45" : ".85"}" stroke="${PRES.green[1]}" stroke-width="${(rings ? 2 : 0.6) * px}"><title>Garden ≈ ${fmt(p.veg)} m²</title></circle>`; }
+  if (MAPV.pres.has("pools")) for (const p of it.pools || []) { const r = Math.max(Math.sqrt((+p.area || 20) / Math.PI), DOT_MIN * px);
     if (rings) h += `<circle cx="${p.x}" cy="${-p.y}" r="${r + 3 * px}" fill="none" stroke="#fff" stroke-width="${5 * px}" stroke-opacity=".9"/>`;
     h += `<circle cx="${p.x}" cy="${-p.y}" r="${rings ? r + 3 * px : r}" fill="${rings ? "none" : PRES.pools[1]}" stroke="${rings ? PRES.pools[1] : "#fff"}" stroke-width="${(rings ? 2.5 : 1.2) * px}"><title>Detected pool ≈ ${fmt(p.area)} m²</title></circle>`; }
   return h;
 }
+// pool and garden dots: never smaller than this on screen (radius in px), at any zoom, so their colour reads and they can be clicked
+const DOT_MIN = 5;
+// map units per screen pixel for the view box being drawn: the SVG fits the box inside its on-screen size (xMidYMid meet), so the
+// tighter of width and height sets the scale (right whether the map is limited by its width or its height)
+const svgPx = (svg, box) => { const r = svg.getBoundingClientRect(); if (!r.width || !r.height) return box[2] / 800; return 1 / Math.min(r.width / box[2], r.height / box[3]); };
 function presenceCells(svg, box, px, step, only = { pools: true, green: true }) {
   const regs = studyRegions().filter(([, g]) => g.suburbs.some((s) => Array.isArray(s.geom) && inView(bboxOf(s), box, 0)));
   const cells = [];
@@ -2846,8 +2851,8 @@ function presenceCells(svg, box, px, step, only = { pools: true, green: true }) 
   if (!cells.length) return "";
   const mg = Math.max(1, ...cells.map((c) => +c.green || 0)), mp = Math.max(1, ...cells.map((c) => +c.pools || 0));
   let h = "";
-  if (MAPV.pres.has("green") && only.green) for (const c of cells) if (+c.green > 0) h += `<circle cx="${c.x}" cy="${-c.y}" r="${Math.max(c._s * 0.5 * Math.sqrt(c.green / mg), 2 * px)}" fill="${PRES.green[1]}" fill-opacity=".5"><title>≈ ${fmt(c.green / 1e4, 2)} ha of garden across ${fmt(c.n)} sections</title></circle>`;
-  if (MAPV.pres.has("pools") && only.pools) for (const c of cells) if (+c.pools > 0) h += `<circle cx="${c.x}" cy="${-c.y}" r="${Math.max(c._s * 0.4 * Math.sqrt(c.pools / mp), 3 * px)}" fill="${PRES.pools[1]}" stroke="#fff" stroke-width="${1 * px}"><title>${fmt(c.pools)} pool${c.pools === 1 ? "" : "s"} (≈ ${fmt(c.pool_m2)} m²) across ${fmt(c.n)} sections</title></circle>`;
+  if (MAPV.pres.has("green") && only.green) for (const c of cells) if (+c.green > 0) h += `<circle cx="${c.x}" cy="${-c.y}" r="${Math.max(c._s * 0.5 * Math.sqrt(c.green / mg), DOT_MIN * px)}" fill="${PRES.green[1]}" fill-opacity="${c._s * 0.5 * Math.sqrt(c.green / mg) > 2 * DOT_MIN * px ? ".5" : ".85"}"><title>≈ ${fmt(c.green / 1e4, 2)} ha of garden across ${fmt(c.n)} sections</title></circle>`;
+  if (MAPV.pres.has("pools") && only.pools) for (const c of cells) if (+c.pools > 0) h += `<circle cx="${c.x}" cy="${-c.y}" r="${Math.max(c._s * 0.4 * Math.sqrt(c.pools / mp), DOT_MIN * px)}" fill="${PRES.pools[1]}" stroke="#fff" stroke-width="${1 * px}"><title>${fmt(c.pools)} pool${c.pools === 1 ? "" : "s"} (≈ ${fmt(c.pool_m2)} m²) across ${fmt(c.n)} sections</title></circle>`;
   MAPV.presStep = step;
   return h;
 }
@@ -2893,7 +2898,7 @@ async function fetchPresence(svg, regs, step) {
 // layers that depend on the view: redrawn once a zoom or pan settles
 function dynLayers(svg, box) {
   const gG = svg.querySelector("#mv-glyph"), gP = svg.querySelector("#mv-pres"), gL = svg.querySelector("#mv-lab"); if (!gG) return;
-  const px = box[2] / Math.max(1, svg.getBoundingClientRect().width || 800);   // metres per screen pixel
+  const px = svgPx(svg, box);   // metres per screen pixel
   gG.innerHTML = glyphs(box, px); const level = zoomLevel(box, px);
   let chips = "";
   if (box[2] <= 2500) {   // full zoom: single pools and gardens, and imagery chips (property-level: editors / labellers)
@@ -3018,8 +3023,8 @@ function symbolSVG(x, y, a, px0, ids, maxPools, maxGreen) {
     axes.forEach((f, i) => { const t = tOf(f[0], a[f[0]]); if (t == null) return; const r = R * (0.22 + 0.78 * t), a0 = (90 - i * 360 / axes.length) * Math.PI / 180, a1 = (90 - (i + 1) * 360 / axes.length) * Math.PI / 180;
       parts.push(`<path d="M${x},${-y}L${x + Math.cos(a0) * r},${-(y + Math.sin(a0) * r)}A${r},${r} 0 0 1 ${x + Math.cos(a1) * r},${-(y + Math.sin(a1) * r)}Z" fill="${AXIS_COL[i % AXIS_COL.length]}" fill-opacity=".9" stroke="#fff" stroke-width="${0.5 * px}"/>`); }); }
   const L = x - R - 9 * px, Rt = x + R + 8 * px;
-  if (P.has("pools") && a.pools > 0) parts.push(`<circle cx="${L}" cy="${-(y + 6 * px)}" r="${Math.max(2.5, 8 * Math.sqrt(a.pools / maxPools)) * px}" fill="${SYM.pools[1]}" stroke="#fff" stroke-width="${0.8 * px}"/>`);
-  if (P.has("green") && a.green > 0) parts.push(`<circle cx="${L}" cy="${-(y - 7 * px)}" r="${Math.max(2.5, 8 * Math.sqrt(a.green / maxGreen)) * px}" fill="${SYM.green[1]}" fill-opacity=".8" stroke="#fff" stroke-width="${0.8 * px}"/>`);
+  if (P.has("pools") && a.pools > 0) parts.push(`<circle cx="${L}" cy="${-(y + 6 * px)}" r="${Math.max(DOT_MIN, 8 * Math.sqrt(a.pools / maxPools)) * px}" fill="${SYM.pools[1]}" stroke="#fff" stroke-width="${0.8 * px}"/>`);
+  if (P.has("green") && a.green > 0) parts.push(`<circle cx="${L}" cy="${-(y - 7 * px)}" r="${Math.max(DOT_MIN, 8 * Math.sqrt(a.green / maxGreen)) * px}" fill="${SYM.green[1]}" fill-opacity=".8" stroke="#fff" stroke-width="${0.8 * px}"/>`);
   if (P.has("rain") && finite(a.rain)) { const t = tOf("rain", a.rain) ?? 0.5, top = -(y + 13 * px), h = 13 * px, cid = `dr${ids[0]}`;
     const drop = `M${Rt},${top} C${Rt + 6 * px},${top + 6 * px} ${Rt + 6 * px},${top + h} ${Rt},${top + h} C${Rt - 6 * px},${top + h} ${Rt - 6 * px},${top + 6 * px} ${Rt},${top}Z`;
     parts.push(`<clipPath id="${cid}"><path d="${drop}"/></clipPath><path d="${drop}" fill="#fff" stroke="${SYM.rain[1]}" stroke-width="${1.1 * px}"/><rect clip-path="url(#${cid})" x="${Rt - 7 * px}" y="${top + h * (1 - (0.15 + 0.85 * t))}" width="${14 * px}" height="${h}" fill="${SYM.rain[1]}"/>`); }
@@ -4883,7 +4888,7 @@ function rgScopeUI() {
 function rgButtonsHTML() {
   const d = rgData(RGV.k), sc = rgScope(RGV.k), loaded = { pimg: rgScopeLoaded(RGV.k, "pimg"), img: rgScopeLoaded(RGV.k, "img"), veg: rgScopeLoaded(RGV.k, "veg"), sec: !!d.secs };
   RGV.loaded = loaded;
-  return RG_BTN.filter(([k]) => k !== "pimg").map(([k, l]) => rgBtn(k, l)).join(" ")
+  return RG_BTN.filter(([k]) => k !== "pimg" && k !== "veg").map(([k, l]) => rgBtn(k, l)).join(" ")
     + (d.err.any ? ` <span class="small" style="color:var(--bad)">${esc(d.err.any)}</span>` : "");
 }
 // one region-map button (load, show / hide, retry); pool images sit in the Pools menu
@@ -5048,7 +5053,7 @@ function rgDensity(k) { const d = rgData(k); if (d.dens) return d.dens; const g 
     for (const [id, v] of ds) f.set(id, Math.max(0.5, Math.min(2, Math.sqrt(med / v)))); }
   return (d.dens = { f }); }
 function rgnLayers(svg, box) {
-  if (!svg || !svg.isConnected) return; const k = RGV.k, d = rgData(k), px = box[2] / Math.max(1, svg.getBoundingClientRect().width || 800), note = $("#rg-note");
+  if (!svg || !svg.isConnected) return; const k = RGV.k, d = rgData(k), px = svgPx(svg, box), note = $("#rg-note");
   const bb = [box[0], -(box[1] + box[3]), box[0] + box[2], -box[1]], inV = (b) => b[0] < bb[2] && b[2] > bb[0] && b[1] < bb[3] && b[3] > bb[1];
   const tileImg = (t, src, op) => `<image href="${src}" x="${t.bb[0]}" y="${-t.bb[3]}" width="${t.bb[2] - t.bb[0]}" height="${t.bb[3] - t.bb[1]}" preserveAspectRatio="none"${op ? ` opacity="${op}"` : ""}/>`;
   const ts = (d.tiles || []).filter((t) => inV(t.bb));
@@ -5063,7 +5068,7 @@ function rgnLayers(svg, box) {
   for (const p of (gardenView ? [] : (d.pools || []))) { const x = +p.x, y = +p.y; if (x < bb[0] - 30 || x > bb[2] + 30 || y < bb[1] - 30 || y > bb[3] + 30) continue;
     const u = MAPV.pchips[p.id];
     if (showChip && u) h += `<image href="${u}" x="${x - chipSide / 2}" y="${-y - chipSide / 2}" width="${chipSide}" height="${chipSide}" preserveAspectRatio="xMidYMid slice" style="pointer-events:none"/><rect data-pz="pool" data-x="${x}" data-y="${-y}" style="cursor:pointer" x="${x - chipSide / 2}" y="${-y - chipSide / 2}" width="${chipSide}" height="${chipSide}" fill="transparent" stroke="${POOL_BLUE}" stroke-width="${2 * px}"><title>Detected pool ≈ ${fmt(p.area)} m²</title></rect>`;
-    else h += `<circle data-pz="pool" data-x="${x}" data-y="${-y}" style="cursor:pointer" cx="${x}" cy="${-y}" r="${dotR * (dens.f.get(p.sub) || 1)}" fill="${POOL_BLUE}" stroke="#fff" stroke-width="${1.2 * px}"><title>Detected pool ≈ ${fmt(p.area)} m²: click to select and zoom in</title></circle>`; }
+    else h += `<circle data-pz="pool" data-x="${x}" data-y="${-y}" style="cursor:pointer" cx="${x}" cy="${-y}" r="${Math.max(dotR * (dens.f.get(p.sub) || 1), DOT_MIN * px)}" fill="${POOL_BLUE}" stroke="#fff" stroke-width="${1.2 * px}"><title>Detected pool ≈ ${fmt(p.area)} m²: click to select and zoom in</title></circle>`; }
   svg.querySelector("#rg-pres").innerHTML = h;
   if (note) note.textContent = d.busy.pools ? "Loading the region's pools and gardens…" : gardenView ? (d.greens && d.greens.length ? `${fmt(d.greens.length)} gardens in the region (green; click one for details).` : d.greens ? (can("editor") ? "No gardens measured in this region." : "Single gardens are visible to editors.") : "")
     : d.pools ? (d.pools.length ? `${fmt(d.pools.length)} pools in the region (blue dots, smaller where pools are denser; click one to select it).` : can("editor") ? "No pools detected in this region." : "Single pools are visible to editors.") : "";
@@ -5143,12 +5148,12 @@ document.addEventListener("click", async (e) => {
 const _rgnLayers = rgnLayers;
 rgnLayers = function (svg, box) {
   _rgnLayers(svg, box);
-  if (!svg || !svg.isConnected) return; const d = rgData(RGV.k), px = box[2] / Math.max(1, svg.getBoundingClientRect().width || 800), g = svg.querySelector("#rg-pres"); if (!g) return;
+  if (!svg || !svg.isConnected) return; const d = rgData(RGV.k), px = svgPx(svg, box), g = svg.querySelector("#rg-pres"); if (!g) return;
   for (const el of g.querySelectorAll('[data-pz="pool"]')) { const p = (d.pools || []).find((q) => Math.abs(+q.x - +el.dataset.x) < 0.01 && Math.abs(-q.y - +el.dataset.y) < 0.01); if (p) el.setAttribute("data-sel", "pool|" + p.id); }
   const bb = [box[0], -(box[1] + box[3]), box[0] + box[2], -box[1]]; let h = "";
   const gardenView = rgTheme(rgMetric()) === "garden";
-  if (gardenView || px < 0.6 || (d.loaded.veg && RGV.show.veg)) for (const gr of (d.greens || [])) { if (gr.id == null || gr.x < bb[0] || gr.x > bb[2] || gr.y < bb[1] || gr.y > bb[3]) continue;
-    const gs = (gardenView ? 4.5 : 3) * px;
+  if (gardenView || RGV.gdots || px < 0.6 || (d.loaded.veg && RGV.show.veg)) for (const gr of (d.greens || [])) { if (gr.id == null || gr.x < bb[0] || gr.x > bb[2] || gr.y < bb[1] || gr.y > bb[3]) continue;
+    const gs = Math.max(gardenView ? 5.5 : DOT_MIN, DOT_MIN) * px;
     h += `<circle data-sel="garden|${gr.id}" style="cursor:pointer" cx="${gr.x}" cy="${-gr.y}" r="${gs}" fill="${PRES.green[1]}" stroke="#fff" stroke-width="${1 * px}"><title>Garden ≈ ${fmt(gr.veg)} m²: click for details</title></circle>`; }
   // garden chips cut for the item pane stay on the map (with the vegetation overlay when garden area is shown)
   let gimg = ""; for (const c of Object.values(d.gchips || {})) { if (c.bb[2] < bb[0] || c.bb[0] > bb[2] || c.bb[3] < bb[1] || c.bb[1] > bb[3]) continue;
@@ -5315,7 +5320,7 @@ rgButtonsHTML = function () {
   const item = (inner) => `<div style="padding:3px 0">${inner}</div>`;
   const menu = [item(rgBtn("pimg", "pool images")),
     can("labeller") ? item(`<button class="btn ${PT.on ? "primary" : ""}" type="button" id="pt-add" aria-pressed="${PT.on}" title="Click the map where a pool was missed (the imagery there is analysed again), or on a detected pool to validate it as a pool">${PT.on ? "Adding pools… (Esc to stop; middle-drag pans)" : "+ Add pool"}</button>${tags.length ? ` <span class="small muted">${tags.length} added${waiting ? `, ${waiting} waiting` : ""}</span>` : ""}`) : "",
-    can("labeller") ? item(`<button class="btn ${SELV.tab === "review" ? "primary" : ""}" type="button" id="rv-open" title="Label the region's pools one by one with the arrow keys (re-search finds first)">Validate pools${rv ? ` (${rv.length})` : ""}</button>`) : "",
+    can("labeller") ? item(`<button class="btn ${SELV.tab === "review" && RV.task === "pool" ? "primary" : ""}" type="button" id="rv-open" data-rvtask="pool" title="Label the region's pools one by one with the arrow keys (re-search finds first)">Validate pools${rv && RV.task === "pool" ? ` (${rv.length})` : ""}</button>`) : "",
     can("editor") ? item(`<button class="btn" type="button" id="pt-retune" ${running && (PT.jobs[k] || []).some((j) => j.type === "pool_retune" && !j.finished_at) ? "disabled" : ""} title="Re-search ${esc(rgScope(k).label)} for pools with detection tuned to the pools validated as pools (queues a job)">Find more pools like these</button>`) : ""].join("");
   const badge = PT.on ? " · adding" : running ? " · working…" : "";
   h += ` <details id="pt-menu" style="display:inline-block;position:relative" ${PT.menu ? "open" : ""}><summary class="btn" style="list-style:none;cursor:pointer" aria-label="Pool actions">Pools${badge} ▾</summary>
@@ -5323,6 +5328,25 @@ rgButtonsHTML = function () {
   return h + ptProgHTML();
 };
 document.addEventListener("toggle", (e) => { if (e.target && e.target.id === "pt-menu") PT.menu = e.target.open; }, true);
+// the Gardens menu, the pools menu's equivalent: garden area tiles, garden dots at every zoom, Validate gardens (labellers:
+// over / about right / under, the review queue of the region's garden items) and Re-search garden area (editors: a refresh
+// job that measures the gardens again from the imagery, pools kept)
+const GM = { menu: false };
+{ const f = rgButtonsHTML; rgButtonsHTML = function () { const h = f(), p = ptProgHTML(), body = p && h.endsWith(p) ? h.slice(0, h.length - p.length) : h, k = RGV.k, rv = RV.items[k];
+    const item = (inner) => `<div style="padding:3px 0">${inner}</div>`, n = (rgData(k).greens || []).length;
+    const menu = [item(rgBtn("veg", "garden area")),
+      item(`<button class="btn ${RGV.gdots ? "primary" : ""}" type="button" id="gd-dots" aria-pressed="${!!RGV.gdots}" title="Garden dots are otherwise shown when zoomed in, in the garden view, or with the garden area">${RGV.gdots ? "Hide" : "Show"} gardens at every zoom</button>${n ? ` <span class="small muted">${fmt(n)} in the region</span>` : ""}`),
+      can("labeller") ? item(`<button class="btn ${SELV.tab === "review" && RV.task === "garden" ? "primary" : ""}" type="button" id="rv-open" data-rvtask="garden" title="Label the region's gardens one by one with the arrow keys: is the measured garden area over, about right or under?">Validate gardens${rv && RV.task === "garden" ? ` (${rv.length})` : ""}</button>`) : "",
+      can("editor") ? item(`<button class="btn" type="button" id="gd-rescan" title="Measure ${esc(regLabel(k))}'s gardens again from the imagery (queues a job; pools are kept)">Re-search garden area</button>`) : ""].join("");
+    return body + ` <details id="gd-menu" style="display:inline-block;position:relative" ${GM.menu ? "open" : ""}><summary class="btn" style="list-style:none;cursor:pointer" aria-label="Garden actions">Gardens ▾</summary>
+      <div class="card" style="position:absolute;z-index:20;min-width:260px;margin-top:4px;padding:8px 10px;box-shadow:0 4px 16px rgba(0,0,0,.15)">${menu}</div></details>` + (body !== h ? p : ""); }; }
+document.addEventListener("toggle", (e) => { if (e.target && e.target.id === "gd-menu") GM.menu = e.target.open; }, true);
+document.addEventListener("click", async (e) => { const t = e.target; if (!t || !t.closest) return;
+  if (t.closest("#gd-dots")) { e.preventDefault(); RGV.gdots = !RGV.gdots; const svg = liveRg(); if (svg) rgnLayers(svg, vbOf(svg)); ptButtons(); return; }
+  if (t.closest("#gd-rescan")) { e.preventDefault(); const k = RGV.k; if (!k || !can("editor")) return;
+    if (!confirm(`Re-search the garden area of ${regLabel(k)}?\n\nThe worker measures the gardens again from the imagery (pools are kept), then republishes the region's figures.`)) return;
+    try { await q(sb.from("jobs").insert({ type: "refresh", region_id: k, params: { steps: ["garden_rescan", "imagery", "publish"] }, status: "queued" })); GM.menu = false; ptButtons(); toastMsg("Garden re-search queued: the worker picks it up on its next run (progress on 3 · Load)"); }
+    catch (err) { toastMsg("Not queued: " + err.message); } } });
 const svgPt = (svg, e) => { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; const m = svg.getScreenCTM(); if (!m) return null; const r = p.matrixTransform(m.inverse()); return [r.x, -r.y]; };
 function ptMode(on) { PT.on = on; if (on) PT.menu = false; const svg = liveRg(); if (svg) svg.style.cursor = on ? "crosshair" : ""; ptButtons(); }
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && PT.on) ptMode(false); });
@@ -5340,9 +5364,9 @@ async function validateAsPool(id) {
   await selectItem("pool", id);
 }
 document.addEventListener("click", async (e) => {
-  const t = e.target; if (!t || !t.closest) return;
+  const t = e.target; if (!t || !t.closest) return; let b0;
   if (t.closest("#pt-add")) { e.preventDefault(); ptMode(!PT.on); if (PT.on) toastMsg("Click where a pool was missed, or on a detected pool to validate it as a pool; drag (or middle-button drag) to pan"); return; }
-  if (t.closest("#rv-open")) { e.preventDefault(); PT.menu = false; SELV.tab = "review"; store.set("ex-tab", "review"); rvLoad(ptRegion()); selRedraw(); ptButtons(); return; }
+  if ((b0 = t.closest("#rv-open"))) { e.preventDefault(); const task = b0.dataset.rvtask || RV.task; if (task !== RV.task) { RV.task = task; RV.items = {}; RV.pos = 0; RV.err = ""; } PT.menu = false; GM.menu = false; SELV.tab = "review"; store.set("ex-tab", "review"); rvLoad(ptRegion()); selRedraw(); ptButtons(); return; }
   if (t.closest("#pt-retune")) { e.preventDefault(); const k = ptRegion(), subs = rgScopeSuburbs(k);
     if (subs && !subs.length) return toastMsg("No suburbs chosen: choose suburbs under Load images for, or choose All suburbs");
     if (!confirm(`Find more pools like these in ${subs ? `${subs.length} suburb${subs.length === 1 ? "" : "s"} (${rgScope(k).label})` : `the whole of ${regLabel(k)}`}?\n\nDetection is tuned to the pools validated as pools (those in the chosen suburbs when there are 5 or more), the imagery is searched again for pools only, and new finds are flagged for review. This queues a job (tune → re-search → learned check → flag for review → publish) and uses the daily imagery budget.`)) return;
@@ -5366,12 +5390,13 @@ document.addEventListener("click", async (e) => {
 }, true);
 
 // ---- Review tab: validate the region's pools one by one
-const RV = { items: {}, pos: 0, chip: null, busy: false, err: "" };
+const RV = { items: {}, pos: 0, chip: null, busy: false, err: "", task: "pool" };
+const rvNoun = () => RV.task === "garden" ? "gardens" : "pools";
 const RV_ORDER = { retune: 0, tag: 1, uncertain: 2, map: 3 };
 const RV_GRP = { retune: "found by the re-search", tag: "added by hand", uncertain: "the learned check is unsure", map: "selected on the map" };
 async function rvLoad(k) {
   if (!can("labeller") || !k || RV.busy) return; RV.busy = true; RV.err = "";
-  try { const items = await q(sb.from("validation_items").select("id,task,grp,x,y,cog_url,outline,capture_id,candidate_id,tool_verdict").eq("region_id", k).eq("task", "pool").order("id"));
+  try { const items = await q(sb.from("validation_items").select("id,task,grp,x,y,cog_url,outline,capture_id,candidate_id,tool_verdict").eq("region_id", k).eq("task", RV.task).order("id"));
     const mine = await inChunks(items.map((i) => i.id), 200, (c) => q(sb.from("validation_labels").select("item_id").eq("user_id", SESSION.user.id).in("item_id", c)));
     const done = new Set(mine.map((m) => m.item_id));
     RV.items[k] = items.filter((i) => !done.has(i.id)).sort((a, b) => (RV_ORDER[a.grp] ?? 9) - (RV_ORDER[b.grp] ?? 9) || a.id - b.id); RV.pos = 0; }
@@ -5396,17 +5421,17 @@ async function rvLabel(label) {
 }
 function reviewHTML() {
   const k = ptRegion(), list = RV.items[k];
-  if (!can("labeller")) return `<p class="small muted">Validating pools is for labellers.</p>`;
-  if (RV.err) return `<p class="small">Pools to validate unavailable: ${esc(RV.err)} <button class="btn" type="button" id="rv-open">Try again</button></p>`;
-  if (list == null) return `<p class="small muted">${RV.busy ? "Loading the pools to validate…" : `<button class="btn primary" type="button" id="rv-open">Load pools to validate</button>`}</p>`;
+  if (!can("labeller")) return `<p class="small muted">Validating ${rvNoun()} is for labellers.</p>`;
+  if (RV.err) return `<p class="small">${RV.task === "garden" ? "Gardens" : "Pools"} to validate unavailable: ${esc(RV.err)} <button class="btn" type="button" id="rv-open">Try again</button></p>`;
+  if (list == null) return `<p class="small muted">${RV.busy ? `Loading the ${rvNoun()} to validate…` : `<button class="btn primary" type="button" id="rv-open" data-rvtask="${RV.task}">Load ${rvNoun()} to validate</button>`}</p>`;
   const flagged = list.filter((i) => i.grp === "retune").length;
-  if (!list.length) return `<h3 style="margin:0 0 4px">Validate pools</h3><p class="small">Nothing left for you to validate in ${esc(regLabel(k))}. Use <b>Pools ▾ → Find more pools like these</b> to search again, or <b>+ Add pool</b> for one that was missed.</p>`;
+  if (!list.length) return `<h3 style="margin:0 0 4px">Validate ${rvNoun()}</h3><p class="small">Nothing left for you to validate in ${esc(regLabel(k))}. ${RV.task === "garden" ? "Use <b>Gardens ▾ → Re-search garden area</b> to measure them again." : "Use <b>Pools ▾ → Find more pools like these</b> to search again, or <b>+ Add pool</b> for one that was missed."}</p>`;
   const it = list[RV.pos];
-  const chip = RV.chip && RV.chip.img ? `<div style="position:relative;max-width:300px"><img src="${RV.chip.img}" alt="Pool candidate" style="width:100%;border-radius:8px;display:block"><span style="position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border:2px solid #ff3b30;border-radius:50%"></span></div>`
+  const chip = RV.chip && RV.chip.img ? `<div style="position:relative;max-width:300px"><img src="${RV.chip.img}" alt="${RV.task === "garden" ? "Garden" : "Pool candidate"}" style="width:100%;border-radius:8px;display:block"><span style="position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border:2px solid #ff3b30;border-radius:50%"></span></div>`
     : RV.chip && RV.chip.none ? `<p class="small muted">No aerial image for this item.</p>` : `<p class="small muted">Image loading…</p>`;
-  return `<div class="row" style="justify-content:space-between;align-items:baseline;gap:6px;flex-wrap:wrap"><h3 style="margin:0">Validate pools</h3><span class="small muted">${RV.pos + 1} of ${list.length} left${flagged ? ` · ${flagged} found by the re-search` : ""}</span></div>
-    <p class="small muted" style="margin:2px 0 6px">Item #${it.id} · ${esc(RV_GRP[it.grp] || "sampled for review")} · tool says ${esc(it.tool_verdict === "pool" ? "pool" : it.tool_verdict === "uncertain" ? "unsure" : "not a pool")} · candidate in the red circle; the map shows it</p>
-    ${chip}${quickKeysHTML("pool", "rvlab")}
+  return `<div class="row" style="justify-content:space-between;align-items:baseline;gap:6px;flex-wrap:wrap"><h3 style="margin:0">Validate ${rvNoun()}</h3><span class="small muted">${RV.pos + 1} of ${list.length} left${flagged ? ` · ${flagged} found by the re-search` : ""}</span></div>
+    <p class="small muted" style="margin:2px 0 6px">Item #${it.id} · ${esc(RV_GRP[it.grp] || "sampled for review")} · ${RV.task === "garden" ? "is the garden area measured about right? (the garden in the red circle; the map shows it)" : `tool says ${esc(it.tool_verdict === "pool" ? "pool" : it.tool_verdict === "uncertain" ? "unsure" : "not a pool")} · candidate in the red circle; the map shows it`}</p>
+    ${chip}${quickKeysHTML(RV.task, "rvlab")}
     <p class="small muted" style="margin:4px 0 0">Arrow keys label and move to the next; Backspace goes back; Ctrl+Z (⌘Z) undoes the last label. <button type="button" class="btn" style="padding:0 6px" id="rv-skip">Skip</button>${undoBtnHTML()}</p>`;
 }
 document.addEventListener("click", (e) => { const t = e.target; if (!t || !t.closest) return;
@@ -5418,7 +5443,7 @@ document.addEventListener("keydown", (e) => {
   if (stage === "validate" && typeof LIVE === "object" && LIVE.labelling) return;   // the capture's labelling has the keys
   if (!$("#ex-compare") && !$("#sel-pane")) return;
   if (SELV.tab === "review") { const it = rvCur(); if (!it) return;
-    const v = KEYMAP.pool[e.key]; if (v) { e.preventDefault(); rvLabel(v); }
+    const v = KEYMAP[RV.task][e.key]; if (v) { e.preventDefault(); rvLabel(v); }
     else if (e.key === "Backspace" && RV.pos > 0) { e.preventDefault(); RV.pos--; rvShow(); } return; }
   if (SELV.tab === "item" && SELV.sel && SELV.info && (SELV.sel.task === "pool" || SELV.sel.task === "garden") && can("labeller")) {
     const v = KEYMAP[SELV.sel.task][e.key]; if (!v) return; e.preventDefault();
@@ -5426,7 +5451,7 @@ document.addEventListener("keydown", (e) => {
 });
 // tabs of the right-hand pane: Compare suburbs (Explore), Selected item, Validate pools
 const selTabsHTML = (compare) => { const tab = (id, l) => `<button type="button" role="tab" class="btn ${SELV.tab === id ? "primary" : ""}" aria-selected="${SELV.tab === id}" data-extab="${id}">${l}</button>`, rv = RV.items[ptRegion()];
-  return `<div class="row" role="tablist" style="gap:4px;margin-bottom:6px;flex-wrap:wrap">${compare ? tab("compare", "Compare suburbs") : ""}${tab("item", `Selected item${SELV.sel ? `: ${SELV.sel.task} ${SELV.sel.id}` : ""}`)}${can("labeller") ? tab("review", `Validate pools${rv ? ` (${rv.length})` : ""}`) : ""}</div>`; };
+  return `<div class="row" role="tablist" style="gap:4px;margin-bottom:6px;flex-wrap:wrap">${compare ? tab("compare", "Compare suburbs") : ""}${tab("item", `Selected item${SELV.sel ? `: ${SELV.sel.task} ${SELV.sel.id}` : ""}`)}${can("labeller") ? tab("review", `Validate ${rvNoun()}${rv ? ` (${rv.length})` : ""}`) : ""}</div>`; };
 exScatterHTML = function () {
   if (SELV.tab === "review") return `<div class="card" id="ex-compare">${selTabsHTML(true)}${reviewHTML()}</div>`;
   if (SELV.tab === "item") return `<div class="card" id="ex-compare">${selTabsHTML(true)}${itemPaneHTML()}</div>`;
@@ -5447,11 +5472,11 @@ rgnLayers = function (svg, box) {
   if (!svg || !svg.isConnected) return; const g = svg.querySelector("#rg-pres"); if (!g) return;
   if (can("labeller") && PT.tags[RGV.k] === undefined) { PT.tags[RGV.k] = []; ptLoad(RGV.k, true); ptJobs(RGV.k); }
   svg.style.cursor = PT.on ? "crosshair" : "";
-  const px = box[2] / Math.max(1, svg.getBoundingClientRect().width || 800), r = 9 * px; let h = "";
+  const px = svgPx(svg, box), r = 9 * px; let h = "";
   for (const t of PT.tags[RGV.k] || []) { const c = TAG_COL[t.status] || "#8a8a8a", sel = SELV.sel && SELV.sel.tag === t.id;
     h += `<g data-pt="${t.id}" style="cursor:pointer"><circle cx="${t.x}" cy="${-t.y}" r="${r}" fill="rgba(255,255,255,.15)" stroke="${c}" stroke-width="${(sel ? 3.5 : 2.5) * px}" ${t.status === "queued" ? `stroke-dasharray="${3 * px} ${2 * px}"` : ""}/>`
       + `<path d="M${t.x - r * 0.5} ${-t.y}h${r}M${t.x} ${-t.y - r * 0.5}v${r}" stroke="${c}" stroke-width="${2 * px}"/><title>Added pool: ${esc(TAG_TXT[t.status] || t.status)}${t.verified ? " (validated)" : ""}</title></g>`; }
-  const it = SELV.tab === "review" && rvCur(); if (it) h += `<circle cx="${it.x}" cy="${-it.y}" r="${12 * px}" fill="none" stroke="#ff3b30" stroke-width="${3 * px}" style="pointer-events:none"><title>Pool to validate (item #${it.id})</title></circle>`;
+  const it = SELV.tab === "review" && rvCur(); if (it) h += `<circle cx="${it.x}" cy="${-it.y}" r="${12 * px}" fill="none" stroke="#ff3b30" stroke-width="${3 * px}" style="pointer-events:none"><title>${RV.task === "garden" ? "Garden" : "Pool"} to validate (item #${it.id})</title></circle>`;
   g.insertAdjacentHTML("beforeend", h);
 };
 // item pane: an added pool still waiting (or with nothing found) shows its state; one with a candidate shows the candidate,
