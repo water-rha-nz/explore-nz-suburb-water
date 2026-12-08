@@ -1615,3 +1615,13 @@ Export settings → **Exploded regions**, or *Exploded* in the Display panel's S
 
 - **Suburb names:** the font size is set in the label's style, so the page's CSS can't shrink the text to a halo. Their size is their own: *Suburb names (map view), px* in Export settings → Text (default 12 px on screen). The territory labels' *Territory label size ×* (no-map view) no longer applies to them. Names that would overlap one already placed are left out, larger suburbs first.
 - **Pool and garden dots:** in views up to 15 km wide (below the 2.5 km full-zoom level), every pool and garden of the regions in view is drawn as its own dot. They come from the region's full lists, loaded once per region as in the region view, and the note says how many are in view. Until the lists load, the grid cells are shown.
+
+## 114. Exploded regions: blow-up and readable symbols
+
+- **Ghost:** the ghost under moved regions is the base map only (outlines and fills), so symbols no longer show faintly at their original places.
+- **Symbols at region edges:** each region's symbols, dots, names and territory overlays are kept inside a widened outline (a mask stroked about 35 screen px wide), so symbols near a region's edge aren't cut. The base map stays clipped to the exact outline.
+- **Blow-up** (regional council pieces): this study's area is duplicated from where it is drawn in the exploded map, scaled and offset, every object in its place.
+  - Display panel → More settings → *Exploded*: Blow-up on/off, *Scale ×* (default 4, relative to its region as drawn), and *Offset →* and *↓* in New Zealand widths and heights (default 0.6 and 0).
+  - The same row also has *Regions apart ×* and *size ×*.
+  - The blow-up is framed on a background, at least ¾ as wide as tall. A leader line runs from the study area, which is outlined in its region.
+  - The map's symbols are drawn to read at the blow-up's scale.

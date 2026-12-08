@@ -687,7 +687,7 @@ document.addEventListener("click", async (e) => { const t = e.target; if (!t || 
 // panel with a background and frame. The map's own content moves into <defs> (#mv-all) so the layers keep drawing into it; the
 // national map stays in place (or as a faint ghost), with leader lines from where each piece is and its name. While exploded the
 // copies don't take clicks; the export keeps the same markup.
-Object.assign(MSTYLE_DEFAULT, { subLabelPx: 12, explode: false, exPieces: "regions", exPlace: "radial", exShape: "outline", exDist: 0.35, exCentre: "nz", exScale: 1, exEqual: 0, exInsetH: 0.5,
+Object.assign(MSTYLE_DEFAULT, { subLabelPx: 12, exBlow: true, exBlowScale: 4, exBlowDx: 0.6, exBlowDy: 0, explode: false, exPieces: "regions", exPlace: "radial", exShape: "outline", exDist: 0.35, exCentre: "nz", exScale: 1, exEqual: 0, exInsetH: 0.5,
   exGhost: 0.15, exLeaders: true, exLabels: true, exLabelSize: 1, exLabelColour: "#333333", exOnly: "all", exOutline: "#5b6470", exOutlineW: 1, exSizeBy: "none" });
 for (const [k, v] of Object.entries(MSTYLE_DEFAULT)) if (MSTYLE[k] === undefined && /^ex[A-Z]|^explode$|^subLabelPx$/.test(k)) MSTYLE[k] = v;
 const exOn = () => !!MSTYLE.explode && MAPV.layout === "geo";
@@ -724,36 +724,57 @@ function exRegions() { const st = studyOf_(), inStudy = (c) => st && (st.ta_code
     r.s = Math.min(MSTYLE.exPieces === "study" ? 40 : 6, K * Math.pow(med / r.area, E / 2) * (r.sf || 1)); const dx = (r.cx - c[0]) * D, dy = (r.cy - c[1]) * D;
     r.tx = (1 - r.s) * r.cx + dx; r.ty = (1 - r.s) * r.cy + dy; r.nb = [r.pb[0] * r.s + r.tx, r.pb[1] * r.s + r.ty, r.pb[2] * r.s, r.pb[3] * r.s]; }
   for (const r of R) if (!r.moves) { r.s = 1; r.tx = 0; r.ty = 0; r.nb = r.pb; }
+  // blow-up (regional council pieces): this study's area duplicated from where its region is drawn, scaled and offset (More settings)
+  if (MSTYLE.exPieces !== "study" && MSTYLE.exBlow !== false) { const subs = allSubs(), stT = tasAll.filter((t) => inStudy(t.code));
+    if (subs.length || stT.length) { const b0 = subs.length ? mapBox(subs.map(({ s }) => s.geom)) : mapBox(stT.map((t) => t.geom.coordinates)), pb0 = pad(b0, 0.15), cx = b0[0] + b0[2] / 2, cy = b0[1] + b0[3] / 2, wd = Math.max(pb0[2], pb0[3] * 0.75), ht = Math.max(pb0[3], pb0[2] * 0.75), pb = [cx - wd / 2, cy - ht / 2, wd, ht];   // not too narrow
+      const host = R.filter((r) => r.study).sort((a, b) => b.tas.filter((t) => inStudy(t.code)).length - a.tas.filter((t) => inStudy(t.code)).length)[0] || R[0];
+      const c1 = [cx * host.s + host.tx, cy * host.s + host.ty], sb = Math.max(0.2, +MSTYLE.exBlowScale || 4) * host.s, c2 = [c1[0] + nzB[2] * (+MSTYLE.exBlowDx || 0), c1[1] + nzB[3] * (+MSTYLE.exBlowDy || 0)];
+      R.blow = { name: st ? st.name : "Study area", pb, c1, s: sb, tx: c2[0] - sb * cx, ty: c2[1] - sb * cy, nb: [c2[0] - pb[2] * sb / 2, c2[1] - pb[3] * sb / 2, pb[2] * sb, pb[3] * sb],
+        at: [pb[0] * host.s + host.tx, pb[1] * host.s + host.ty, pb[2] * host.s, pb[3] * host.s] }; } }
   R.nzB = nzB; return R; }
-const exBox = (R) => { const B = R.map((r) => r.nb).concat(R.nzB ? [R.nzB] : []), x0 = Math.min(...B.map((b) => b[0])), y0 = Math.min(...B.map((b) => b[1])), x1 = Math.max(...B.map((b) => b[0] + b[2])), y1 = Math.max(...B.map((b) => b[1] + b[3])), p = Math.max(x1 - x0, y1 - y0) * 0.04; return [x0 - p, y0 - p, x1 - x0 + 2 * p, y1 - y0 + 2 * p]; };
-const exKey = () => ["exPieces", "exPlace", "exShape", "exDist", "exCentre", "exScale", "exEqual", "exOnly", "exSizeBy", "exInsetH"].map((k) => MSTYLE[k]).join("|") + "|" + MAPV.sizeBy + "|" + (studyOf_() || {}).id;
+const exBox = (R) => { const B = R.map((r) => r.nb).concat(R.nzB ? [R.nzB] : [], R.blow ? [R.blow.nb] : []), x0 = Math.min(...B.map((b) => b[0])), y0 = Math.min(...B.map((b) => b[1])), x1 = Math.max(...B.map((b) => b[0] + b[2])), y1 = Math.max(...B.map((b) => b[1] + b[3])), p = Math.max(x1 - x0, y1 - y0) * 0.04; return [x0 - p, y0 - p, x1 - x0 + 2 * p, y1 - y0 + 2 * p]; };
+const exKey = () => ["exBlow", "exBlowScale", "exBlowDx", "exBlowDy", "exPieces", "exPlace", "exShape", "exDist", "exCentre", "exScale", "exEqual", "exOnly", "exSizeBy", "exInsetH"].map((k) => MSTYLE[k]).join("|") + "|" + MAPV.sizeBy + "|" + (studyOf_() || {}).id;
 function exApply() { const svg = $("#mv-map svg"); if (!svg) return;
   if (!exOn()) { MAPV.exS = 1; if (MAPV.exKey) { MAPV.exKey = ""; const full = (svg.getAttribute("data-full") || "").split(" ").map(Number); if (full.length === 4) setView(svg, full); } return; }
   const R = exRegions(); if (!R.length) return;
   const NS = "http://www.w3.org/2000/svg", mk = (tag, attrs) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, v); return n; };
   let defs = svg.querySelector("#mvx-defs"); if (!defs) { defs = mk("defs", { id: "mvx-defs" }); svg.insertBefore(defs, svg.firstChild); }
   let all = svg.querySelector("#mv-all"); if (!all) { all = mk("g", { id: "mv-all" }); defs.appendChild(all); }
-  for (const n of [...svg.childNodes]) if (n !== defs && !(n.id && /^(ms-|mv-tg|mvx-)/.test(n.id))) all.appendChild(n);   // the map's content (and the layers drawn into it later)
+  // the map's content: the base map (#mv-base: outlines and fills) and the layers drawn on it (#mv-over: territories, glyphs, dots,
+  // names), so the ghost can be the base map only and each region's symbols aren't cut at its outline
+  let base = all.querySelector("#mv-base"), over = all.querySelector("#mv-over"); if (!base) { base = mk("g", { id: "mv-base" }); all.appendChild(base); } if (!over) { over = mk("g", { id: "mv-over" }); all.appendChild(over); }
+  for (const n of [...svg.childNodes]) if (n !== defs && !(n.id && /^(ms-|mv-tg|mvx-)/.test(n.id))) (n.nodeName === "path" ? base : over).appendChild(n);
   const W = exBox(R)[2], fs = W * 0.016 * (+MSTYLE.exLabelSize || 1), boxed = MSTYLE.exShape === "box", ink = MSTYLE.exLabelColour || "#333", line = MSTYLE.exOutline || "#5b6470", lw = +MSTYLE.exOutlineW;
   const M = R.filter((r) => r.moves), stay = R.filter((r) => !r.moves), study = MSTYLE.exPieces === "study";
   let clips = "", h = "";
-  R.forEach((r, i) => { clips += `<clipPath id="mvx-c${i}">${boxed && r.moves ? `<rect x="${r.pb[0]}" y="${r.pb[1]}" width="${r.pb[2]}" height="${r.pb[3]}"/>` : r.tas.map((t) => `<path d="${pathD(t.geom.coordinates)}"/>`).join("")}</clipPath>`; });
+  const nzB = R.nzB, sw = 70 * svgPx(svg, BATCH.view && BATCH.view.id === "ovw" ? BATCH.view.box : exBox(R));   // symbols near a region's edge: kept inside a widened outline (a mask, stroked)
+  R.forEach((r, i) => { const d = r.tas.map((t) => pathD(t.geom.coordinates)).join("");
+    clips += `<clipPath id="mvx-c${i}">${boxed && r.moves ? `<rect x="${r.pb[0]}" y="${r.pb[1]}" width="${r.pb[2]}" height="${r.pb[3]}"/>` : `<path d="${d}"/>`}</clipPath>`
+      + `<mask id="mvx-m${i}" maskUnits="userSpaceOnUse" x="${nzB[0] - nzB[2]}" y="${nzB[1] - nzB[3]}" width="${nzB[2] * 3}" height="${nzB[3] * 3}">${boxed && r.moves ? `<rect x="${r.pb[0]}" y="${r.pb[1]}" width="${r.pb[2]}" height="${r.pb[3]}" fill="#fff"/>` : `<path d="${d}" fill="#fff" stroke="#fff" stroke-width="${sw}" stroke-linejoin="round"/>`}</mask>`; });
+  if (R.blow) clips += `<clipPath id="mvx-cb"><rect x="${R.blow.pb[0]}" y="${R.blow.pb[1]}" width="${R.blow.pb[2]}" height="${R.blow.pb[3]}"/></clipPath>`;
   // in place: the whole map (study inset), or a ghost under the moved regions, and the regions that stay
-  if (study) h += `<use href="#mv-all"/>`; else if (+MSTYLE.exGhost > 0) h += `<use href="#mv-all" opacity="${+MSTYLE.exGhost}" style="pointer-events:none"/>`;
-  if (!study) R.forEach((r, i) => { if (!r.moves) h += `<g clip-path="url(#mvx-c${i})"><use href="#mv-all"/></g>`; });
+  if (study) h += `<use href="#mv-all"/>`; else if (+MSTYLE.exGhost > 0) h += `<use href="#mv-base" opacity="${+MSTYLE.exGhost}" style="pointer-events:none"/>`;   // the ghost: base map only
+  const piece = (i) => `<g clip-path="url(#mvx-c${i})"><use href="#mv-base"/></g><g mask="url(#mvx-m${i})"><use href="#mv-over"/></g>`;
+  if (!study) R.forEach((r, i) => { if (!r.moves) h += piece(i); });
   // leader lines: from where the piece is to the nearest point of where it's drawn (an inset: also its outline in place)
   if (MSTYLE.exLeaders !== false) for (const r of M) { const nb = r.nb, px = Math.max(nb[0], Math.min(r.cx, nb[0] + nb[2])), py = Math.max(nb[1], Math.min(r.cy, nb[1] + nb[3]));
     if (Math.hypot(px - r.cx, py - r.cy) > nb[2] * 0.02) h += `<line x1="${r.cx}" y1="${r.cy}" x2="${px}" y2="${py}" stroke="${ink}" stroke-opacity=".6" stroke-width="${study || boxed ? 2 : 1}" ${study || boxed ? "" : 'stroke-dasharray="4 3"'} vector-effect="non-scaling-stroke"/>`;
     if (boxed) h += `<rect x="${r.pb[0]}" y="${r.pb[1]}" width="${r.pb[2]}" height="${r.pb[3]}" fill="none" stroke="${ink}" stroke-opacity=".6" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`; }
   R.forEach((r, i) => { if (!r.moves) return; const tr = `translate(${r.tx.toFixed(1)},${r.ty.toFixed(1)}) scale(${r.s.toFixed(5)})`;
-    h += `<g transform="${tr}">${boxed ? `<rect x="${r.pb[0]}" y="${r.pb[1]}" width="${r.pb[2]}" height="${r.pb[3]}" fill="${MSTYLE.bg || "#fff"}"/>` : ""}<g clip-path="url(#mvx-c${i})"><use href="#mv-all"/></g>`
+    h += `<g transform="${tr}">${boxed ? `<rect x="${r.pb[0]}" y="${r.pb[1]}" width="${r.pb[2]}" height="${r.pb[3]}" fill="${MSTYLE.bg || "#fff"}"/>` : ""}${piece(i)}`
       + (lw > 0 ? boxed ? `<rect x="${r.pb[0]}" y="${r.pb[1]}" width="${r.pb[2]}" height="${r.pb[3]}" fill="none" stroke="${line}" stroke-width="${lw}" vector-effect="non-scaling-stroke"/>`
         : `<g fill="none" stroke="${line}" stroke-width="${lw}" style="pointer-events:none">${r.tas.map((t) => `<path d="${pathD(t.geom.coordinates)}" vector-effect="non-scaling-stroke"/>`).join("")}</g>` : "") + `</g>`; });
+  // the blow-up: framed, on a background, with a leader from the study area in its (exploded) region and that area outlined there
+  const B = R.blow; if (B) { const nb = B.nb, px = Math.max(nb[0], Math.min(B.c1[0], nb[0] + nb[2])), py = Math.max(nb[1], Math.min(B.c1[1], nb[1] + nb[3]));
+    h += `<rect x="${B.at[0]}" y="${B.at[1]}" width="${B.at[2]}" height="${B.at[3]}" fill="none" stroke="${ink}" stroke-opacity=".7" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`
+      + (MSTYLE.exLeaders !== false ? `<line x1="${B.c1[0]}" y1="${B.c1[1]}" x2="${px}" y2="${py}" stroke="${ink}" stroke-opacity=".6" stroke-width="2" vector-effect="non-scaling-stroke"/>` : "")
+      + `<g transform="translate(${B.tx.toFixed(1)},${B.ty.toFixed(1)}) scale(${B.s.toFixed(5)})"><rect x="${B.pb[0]}" y="${B.pb[1]}" width="${B.pb[2]}" height="${B.pb[3]}" fill="${MSTYLE.bg || "#fff"}"/><g clip-path="url(#mvx-cb)"><use href="#mv-all"/></g><rect x="${B.pb[0]}" y="${B.pb[1]}" width="${B.pb[2]}" height="${B.pb[3]}" fill="none" stroke="${line}" stroke-width="${Math.max(1, lw)}" vector-effect="non-scaling-stroke"/></g>`
+      + (MSTYLE.exLabels !== false ? svgText(nb[0] + nb[2] / 2, nb[1] - fs * 0.4, fs, B.name, 'text-anchor="middle"', `fill:${ink};font-family:${MSTYLE.labelFont || "sans-serif"};font-weight:700;paint-order:stroke;stroke:${MSTYLE.bg || "#fff"};stroke-width:12px`) : ""); }
   if (MSTYLE.exLabels !== false) for (const r of M) h += svgText(r.nb[0] + r.nb[2] / 2, r.nb[1] - fs * 0.4, fs, r.name, 'text-anchor="middle"', `fill:${ink};font-family:${MSTYLE.labelFont || "sans-serif"};font-weight:700;paint-order:stroke;stroke:${MSTYLE.bg || "#fff"};stroke-width:12px`);
   let cl = defs.querySelector("#mvx-clips"); if (!cl) { cl = mk("g", { id: "mvx-clips" }); defs.appendChild(cl); } cl.innerHTML = clips;
   let g = svg.querySelector("#mvx-view"); if (!g) { g = mk("g", { id: "mvx-view" }); defs.after(g); } g.innerHTML = h;
   const box = exBox(R); svg.setAttribute("data-full", box.join(" "));
-  const exS = study && M[0] ? M[0].s : 1, was = MAPV.exS || 1; MAPV.exS = exS;
+  const exS = study && M[0] ? M[0].s : B ? B.s : 1, was = MAPV.exS || 1; MAPV.exS = exS;
   if (MAPV.exKey !== exKey()) { MAPV.exKey = exKey(); setView(svg, box); } else if (Math.abs(was - exS) > 1e-6 && BATCH.view) dynLayers(svg, BATCH.view.box); }
 { const f = drawDataMap; drawDataMap = async function () { await f(); try { exApply(); } catch (err) { console.warn("explode:", err); } }; }
 document.addEventListener("click", (e) => { const b = e.target && e.target.closest && e.target.closest("[data-mvexplode]"); if (!b) return; e.preventDefault(); MSTYLE.explode = !MSTYLE.explode; msSave(); legendHTML(); });
@@ -798,3 +819,5 @@ document.addEventListener("click", (e) => { const b = e.target && e.target.close
   try { const where = b.dataset.htmlexport, html = interactiveHTML(where), a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([html], { type: "text/html" }));
     a.download = (where === "region" ? "nz-region-map-" : "nz-water-map-") + new Date().toISOString().slice(0, 10) + ".html"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); toastMsg("Interactive HTML saved"); }
   catch (err) { toastMsg("Export failed: " + err.message); } });
+document.addEventListener("change", (e) => { const t = e.target; if (!t || !t.dataset || t.dataset.exset === undefined) return; const k = t.dataset.exset;
+  MSTYLE[k] = t.type === "checkbox" ? t.checked : t.type === "number" ? (t.value === "" ? MSTYLE_DEFAULT[k] : +t.value) : t.value; msSave(); });

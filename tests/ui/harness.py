@@ -222,6 +222,7 @@ with sync_playwright() as p:
             js2(f"(() => {{ const demo = JSON.parse({json.dumps('__K__')}); }})()".replace("__K__", "[]"))
             js2(f"BATCH.tas.push(...JSON.parse({json.dumps(keep_tas)}).map((t) => ({{ ...t, rc: 'Waikato Region' }})))")
             js2("drawDataMap()"); pg.wait_for_timeout(2500)
+            errors.append("explode blow-up: " + str(js2("(() => { const s = document.querySelector('#mv-map svg'), R = exRegions(); return 'blow ' + !!R.blow + (R.blow ? ' scale x' + R.blow.s.toFixed(1) : '') + ', masks ' + s.querySelectorAll('mask').length + ', ghost is base only ' + !!s.querySelector('#mvx-view > use[href=\"#mv-base\"]') + ', symbols in overlay ' + !!s.querySelector('#mv-over #mv-glyph') + ', More settings row ' + !!document.querySelector('[data-exset=exBlowScale]') + ', symbol scale ' + MAPV.exS.toFixed(1); })()")))
             errors.append("explode: " + str(js2("(() => { const s = document.querySelector('#mv-map svg'); return 'regions ' + exRegions().length + ', content in defs ' + !!s.querySelector('defs #mv-all') + ', copies ' + s.querySelectorAll('#mvx-view use').length + ', clips ' + s.querySelectorAll('clipPath').length + ', labels ' + s.querySelectorAll('#mvx-view text').length + ', view ' + s.getAttribute('viewBox').split(' ').map((v) => Math.round(v / 1000)).join(','); })()")))
             el = pg.query_selector("#datamap"); el and el.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_exploded.png"))
             open(os.path.join(OUT, "exploded-default.svg"), "w").write(js2("mapSVGText()"))
