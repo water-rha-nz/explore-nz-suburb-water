@@ -228,12 +228,23 @@ with sync_playwright() as p:
             el = pg.query_selector("#datamap"); el and el.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_exploded_zoom.png"))
             errors.append("explode several blow-ups: " + str(js2("""(() => { BATCH.tas.push({ code: 'X1', rc: 'Waikato Region', geom: { coordinates: [] } }, { code: 'X2', rc: 'Bay of Plenty Region', geom: { coordinates: [] } }, { code: 'X3', rc: 'Hawke\\'s Bay Region', geom: { coordinates: [] } });
               const keep = taOfSub; let n = 0; taOfSub = (s) => ['X1', 'X2', 'X3'][n++ % 3]; MAPV.exKey = ''; exApply(); taOfSub = keep; const R = MAPV.exR, nz = R.nzB;
-              const out = R.blows.map((b) => b.name + ' x' + b.s.toFixed(1) + (b.nb[0] > nz[0] + nz[2] * 0.6 ? ' right' : ' NOT right')).join('; '); const ov = R.blows.some((a, i) => R.blows.some((b, j) => j > i && a.nb[1] < b.nb[1] + b.nb[3] && b.nb[1] < a.nb[1] + a.nb[3]));
-              BATCH.tas = BATCH.tas.filter((t) => !/^X/.test(t.code)); return out + ', overlapping ' + ov; })()""")))
+              const ex = R.filter((r) => r.moves), lx = Math.min(...ex.map((r) => r.nb[0])), rx = Math.max(...ex.map((r) => r.nb[0] + r.nb[2]));
+              const out = R.blows.map((b) => b.name + ' x' + b.s.toFixed(1) + ' w' + Math.round(b.nb[2] / 1000) + 'km' + (b.nb[0] >= rx ? ' right' : b.nb[0] + b.nb[2] <= lx ? ' left' : ' OVER THE MAP')).join('; '); const ov = R.blows.some((a, i) => R.blows.some((b, j) => j > i && a.nb[0] < b.nb[0] + b.nb[2] && b.nb[0] < a.nb[0] + a.nb[2] && a.nb[1] < b.nb[1] + b.nb[3] && b.nb[1] < a.nb[1] + a.nb[3]));
+              BATCH.tas = BATCH.tas.filter((t) => !/^X/.test(t.code)); return out + ', overlapping ' + ov + ' | ' + R.blows.map((b) => b.name + ' nb ' + b.nb.map((v) => Math.round(v / 1000)).join(',') + ' pb ' + b.pb.map((v) => Math.round(v / 1000)).join(',')).join(' ; ') + ' | box ' + exBox(R).map((v) => Math.round(v / 1000)).join(','); })()""")))
             js2("(() => { const svg = document.querySelector('#mv-map svg'); setView(svg, exBox(MAPV.exR)); dynLayers(svg, BATCH.view.box); })()"); pg.wait_for_timeout(1200)
             el = pg.query_selector("#datamap"); el and el.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_exploded_multi.png"))
             open(os.path.join(OUT, "exploded-multi.svg"), "w").write(js2("mapSVGText()"))
             js2("(() => { MAPV.exKey = ''; })()"); js2("drawDataMap()"); pg.wait_for_timeout(1500)
+            # drag a blow-up with Export settings open
+            js2("openExport()"); pg.wait_for_timeout(1200)
+            g = pg.query_selector("#mv-map [data-exdrag^='b|']")
+            if g:
+                bb = js2("(() => { const svg = document.querySelector('#mv-map svg'), m = svg.getScreenCTM(), B = MAPV.exR.blows[0].nb, p = svg.createSVGPoint(); p.x = B[0] + B[2] / 2; p.y = B[1] + B[3] / 2; const q = p.matrixTransform(m); return { x: q.x - 5, y: q.y - 5, width: 10, height: 10 }; })()")
+                pg.mouse.move(bb["x"] + bb["width"] / 2, bb["y"] + bb["height"] / 2); pg.mouse.down(); pg.mouse.move(bb["x"] + bb["width"] / 2 - 60, bb["y"] + bb["height"] / 2 + 30, steps=6); pg.mouse.up(); pg.wait_for_timeout(1500)
+                errors.append("explode drag: handles " + str(js2("document.querySelectorAll('#mv-map [data-exdrag]').length")) + ", saved " + str(js2("JSON.stringify(Object.keys(MSTYLE.exPos || {}))")) + ", reset button " + str(js2("!!document.querySelector('[data-exposreset]')")))
+                js2("document.querySelector('[data-exposreset]') && document.querySelector('[data-exposreset]').click()"); pg.wait_for_timeout(800)
+            else: errors.append("explode drag: no handles")
+            js2("document.querySelector('[data-msclose]') && document.querySelector('[data-msclose]').click()"); pg.wait_for_timeout(800)
             errors.append("explode: " + str(js2("(() => { const s = document.querySelector('#mv-map svg'); return 'regions ' + exRegions().length + ', content in defs ' + !!s.querySelector('defs #mv-all') + ', copies ' + s.querySelectorAll('#mvx-view use').length + ', clips ' + s.querySelectorAll('clipPath').length + ', labels ' + s.querySelectorAll('#mvx-view text').length + ', view ' + s.getAttribute('viewBox').split(' ').map((v) => Math.round(v / 1000)).join(','); })()")))
             el = pg.query_selector("#datamap"); el and el.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_exploded.png"))
             open(os.path.join(OUT, "exploded-default.svg"), "w").write(js2("mapSVGText()"))

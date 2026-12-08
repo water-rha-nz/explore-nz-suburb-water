@@ -61,6 +61,7 @@ let exportDialogHTML = function () {
         ${msField("exLeaders", "Leader lines from where each piece is", "check")}${msField("exLabels", "Names", "check")}
         <div>${msField("exLabelSize", "Name size ×", "num", 'min="0.2" max="4" step="0.1"')}${msField("exLabelColour", "Names and lines", "colour")}</div>
         <div>${msField("exOutline", "Outline / frame", "colour")}${msField("exOutlineW", "width (0: none)", "num", 'min="0" max="10" step="0.5"')}</div>
+        <p class="small muted" style="margin:2px 0">While this panel is open, drag a region or a blow-up on the map to move it. <button type="button" class="btn" data-exposreset style="padding:0 6px;font-size:11px">Reset positions</button></p>
         <p class="small muted" style="margin:2px 0">Each piece keeps every layer; suburbs can't be clicked while exploded. Reset zoom frames the exploded map.</p>` : ""}</div>
       <div><b class="small">Colours and lines</b><div>${msField("bg", "Background", "colour")}${msField("stroke", "Suburb outlines", "colour")}${msField("strokeW", "width (0: none)", "num", 'min="0" max="10" step="0.1"')}</div>
         <div>${msField("taStroke", "Territory outlines", "colour")}${msField("taStrokeW", "width", "num", 'min="0" max="10" step="0.1"')}</div>
@@ -76,7 +77,7 @@ let exportDialogHTML = function () {
     <div class="row" style="gap:6px;margin-top:10px;position:sticky;bottom:0;background:var(--panel);padding:6px 0"><button class="btn primary" type="button" data-msdownload>Download SVG</button><button class="btn" type="button" data-htmlexport="map" title="The same map as one HTML file with zoom, pan and hover details">Interactive HTML</button><button class="btn" type="button" data-msreset>Reset settings</button></div></div>`;
 };
 const MSP = { open: false };
-function openExport() { if (typeof TGP === "object") TGP.open = false; if (typeof TBP === "object" && TBP.open) tbClose(); MSP.open = true; msPanel(true); setTimeout(() => { try { drawDecor(); } catch (_) {} }, 0); const m = $("#datamap"); if (m && m.scrollIntoView) m.scrollIntoView({ block: "start", behavior: "smooth" }); }
+function openExport() { if (typeof TGP === "object") TGP.open = false; if (typeof TBP === "object" && TBP.open) tbClose(); MSP.open = true; msPanel(true); setTimeout(() => { try { drawDecor(); if (typeof exOn === "function" && exOn()) exApply(); } catch (_) {} }, 0); const m = $("#datamap"); if (m && m.scrollIntoView) m.scrollIntoView({ block: "start", behavior: "smooth" }); }
 function msPanel(force) { const el = $("#mv-legend"); if (!el) return; if (!force && el.querySelector("#ms-panel")) return; el.innerHTML = exportDialogHTML(); }
 // while the panel is open the legend column shows it (and isn't re-rendered under the cursor while settings change)
 { const f = legendHTML; legendHTML = function () { if (MSP.open) return msPanel(false); return f(); }; }
@@ -86,7 +87,7 @@ for (const ev of ["input", "change"]) document.addEventListener(ev, (e) => { con
   const v = t.type === "checkbox" ? t.checked : t.type === "number" ? (t.value === "" ? "" : +t.value) : t.value; if (MSTYLE[k] === v) return; MSTYLE[k] = v; msSave(); if (["explode", "exPieces", "exPlace"].includes(k) && ev === "change") msPanel(true); });
 document.addEventListener("click", (e) => { const t = e.target; if (!t || !t.closest) return;
   if (t.closest("[data-msopen]")) { e.preventDefault(); return openExport(); }
-  if (t.closest("[data-msclose]")) { MSP.open = false; MCROP.edit = false; drawCrop(); drawDecor(); legendHTML(); return; }
+  if (t.closest("[data-msclose]")) { MSP.open = false; MCROP.edit = false; drawCrop(); drawDecor(); legendHTML(); if (exOn()) exApply(); return; }
   if (t.closest("[data-msreset]")) { delete MSTYLE.schemes; delete MSTYLE.nulls; const crop = MSTYLE.crop; for (const k of Object.keys(MSTYLE)) delete MSTYLE[k]; Object.assign(MSTYLE, MSTYLE_DEFAULT); if (crop) MSTYLE.crop = crop; msSave(); msPanel(true); return; }
   if (t.closest("[data-msdownload]")) { try { downloadSVG(); } catch (err) { toastMsg("Export failed: " + err.message); } } });
 // toolbar button
@@ -724,6 +725,7 @@ function exRegions() { const st = studyOf_(), inStudy = (c) => st && (st.ta_code
     r.s = Math.min(MSTYLE.exPieces === "study" ? 40 : 6, K * Math.pow(med / r.area, E / 2) * (r.sf || 1)); const dx = (r.cx - c[0]) * D, dy = (r.cy - c[1]) * D;
     r.tx = (1 - r.s) * r.cx + dx; r.ty = (1 - r.s) * r.cy + dy; r.nb = [r.pb[0] * r.s + r.tx, r.pb[1] * r.s + r.ty, r.pb[2] * r.s, r.pb[3] * r.s]; }
   for (const r of R) if (!r.moves) { r.s = 1; r.tx = 0; r.ty = 0; r.nb = r.pb; }
+  for (const r of M) { const o = (MSTYLE.exPos || {})["r|" + r.name]; if (o) { r.tx += o[0]; r.ty += o[1]; r.nb = [r.nb[0] + o[0], r.nb[1] + o[1], r.nb[2], r.nb[3]]; } }   // dragged (Export settings open)
   // blow-ups (regional council pieces): this study's area in each of its regions, duplicated from where that region is drawn, scaled
   // and offset (More settings). One region: offset from its place; several: a column beside the exploded map, north to south.
   R.blows = [];
@@ -737,14 +739,26 @@ function exRegions() { const st = studyOf_(), inStudy = (c) => st && (st.ta_code
       const host = R.find((r) => r.name === rc) || { s: 1, tx: 0, ty: 0 }, c1 = [cx * host.s + host.tx, cy * host.s + host.ty];
       list.push({ name: n > 1 ? rc.replace(/ Region$/, "") : (st ? st.name : rc), pb, cx, cy, c1, host, at: [pb[0] * host.s + host.tx, pb[1] * host.s + host.ty, pb[2] * host.s, pb[3] * host.s] }); }
     if (n === 1) { const B = list[0], sb = K0 * B.host.s, c2 = [B.c1[0] + nzB[2] * (+MSTYLE.exBlowDx || 0), B.c1[1] + nzB[3] * (+MSTYLE.exBlowDy || 0)]; Object.assign(B, { s: sb, tx: c2[0] - sb * B.cx, ty: c2[1] - sb * B.cy }); }
-    else { const H = bottom - top, slot = H / n, x0 = right + nzB[2] * (0.08 + (+MSTYLE.exBlowDx || 0) - 0.6), y0 = top + nzB[3] * (+MSTYLE.exBlowDy || 0);
-      list.sort((a, b) => a.c1[1] - b.c1[1]).forEach((B, i) => { const sb = Math.min(K0 * B.host.s, slot * 0.82 / B.pb[3], nzB[2] * 0.7 / B.pb[2]), w = B.pb[2] * sb, h = B.pb[3] * sb, y = y0 + slot * i + (slot - h) / 2;
-        Object.assign(B, { s: sb, tx: x0 - B.pb[0] * sb, ty: y - B.pb[1] * sb }); }); }
+    else {   // several: columns on both sides of the exploded map (each area on its own side), widths set so the whole fills the view's
+      // shape; in a column the blow-ups stack at one width, as large as the column's height allows (each kept to its own shape)
+      const left = Math.min(...R.map((r) => r.nb[0])), H = bottom - top, mid = (left + right) / 2, el = $("#mv-map svg"), rr = el && el.getBoundingClientRect(), A = rr && rr.width && rr.height ? rr.width / rr.height : 1.4;
+      const sides = { L: [], R: [] }; for (const B of list.sort((a, b) => a.c1[0] - b.c1[0])) sides[B.c1[0] < mid ? "L" : "R"].push(B);
+      while (sides.L.length > sides.R.length + 1) sides.R.unshift(sides.L.pop()); while (sides.R.length > sides.L.length + 1) sides.L.push(sides.R.shift());
+      const gap = nzB[2] * 0.06, nS = (sides.L.length ? 1 : 0) + (sides.R.length ? 1 : 0), colW = Math.max(nzB[2] * 0.35, (A * H - (right - left)) / Math.max(1, nS) - gap);
+      const dx = nzB[2] * ((+MSTYLE.exBlowDx || 0) - 0.6), dy = nzB[3] * (+MSTYLE.exBlowDy || 0);
+      for (const [side, col] of Object.entries(sides)) { if (!col.length) continue; col.sort((a, b) => a.c1[1] - b.c1[1]);
+        const hs = col.map((B) => colW * B.pb[3] / B.pb[2]), sum = hs.reduce((a, b) => a + b, 0) + gap * 0.5 * (col.length - 1), k = Math.min(1, H / sum), w = colW * k;
+        let y = top + (H - sum * k) / 2 + dy; const x = (side === "R" ? right + gap + dx : left - gap - w - dx);
+        col.forEach((B, q) => { const sb = Math.min(w / B.pb[2], K0 * 6 * B.host.s); Object.assign(B, { s: sb, tx: x + (w - B.pb[2] * sb) / 2 - B.pb[0] * sb, ty: y - B.pb[1] * sb }); y += hs[q] * k + gap * 0.5 * k; }); } }
+    for (const B of list) { const o = (MSTYLE.exPos || {})["b|" + B.name]; if (o) { B.tx += o[0]; B.ty += o[1]; } }
     for (const B of list) B.nb = [B.pb[0] * B.s + B.tx, B.pb[1] * B.s + B.ty, B.pb[2] * B.s, B.pb[3] * B.s];
     R.blows = list; }
   R.nzB = nzB; return R; }
 const exBox = (R) => { const B = R.map((r) => r.nb).concat(R.nzB ? [R.nzB] : [], (R.blows || []).map((b) => b.nb)), x0 = Math.min(...B.map((b) => b[0])), y0 = Math.min(...B.map((b) => b[1])), x1 = Math.max(...B.map((b) => b[0] + b[2])), y1 = Math.max(...B.map((b) => b[1] + b[3])), p = Math.max(x1 - x0, y1 - y0) * 0.04; return [x0 - p, y0 - p, x1 - x0 + 2 * p, y1 - y0 + 2 * p]; };
 const exKey = () => ["exBlow", "exBlowScale", "exBlowDx", "exBlowDy", "exPieces", "exPlace", "exShape", "exDist", "exCentre", "exScale", "exEqual", "exOnly", "exSizeBy", "exInsetH"].map((k) => MSTYLE[k]).join("|") + "|" + MAPV.sizeBy + "|" + (studyOf_() || {}).id;
+// a piece's move and scale (p → s·p + t), written about its own centre c: translate(s·c + t) scale(s) translate(−c), so no step goes past
+// the ~16.7 million that browsers draw SVG transforms with (NZTM metres × a scale do; the piece then isn't drawn at all)
+const exTr = (p, cx, cy) => `translate(${(p.s * cx + p.tx).toFixed(1)},${(p.s * cy + p.ty).toFixed(1)}) scale(${p.s.toFixed(5)}) translate(${(-cx).toFixed(1)},${(-cy).toFixed(1)})`;
 const exRawPx = (svg, box) => { const keep = MAPV.exPx; MAPV.exPx = 0; try { return svgPx(svg, box); } finally { MAPV.exPx = keep; } };
 function exApply() { const svg = $("#mv-map svg"); if (!svg) return;
   if (!exOn()) { MAPV.exPx = 0; MAPV.exR = null; if (MAPV.exKey) { MAPV.exKey = ""; const full = (svg.getAttribute("data-full") || "").split(" ").map(Number); if (full.length === 4) setView(svg, full); } return; }
@@ -777,15 +791,16 @@ function exApply() { const svg = $("#mv-map svg"); if (!svg) return;
   if (MSTYLE.exLeaders !== false) for (const r of M) { const [px, py] = near(r.nb, r.cx, r.cy);
     if (Math.hypot(px - r.cx, py - r.cy) > r.nb[2] * 0.02) h += `<line x1="${r.cx}" y1="${r.cy}" x2="${px}" y2="${py}" stroke="${ink}" stroke-opacity=".6" stroke-width="${study || boxed ? 2 : 1}" ${study || boxed ? "" : 'stroke-dasharray="4 3"'} vector-effect="non-scaling-stroke"/>`;
     if (boxed) h += `<rect x="${r.pb[0]}" y="${r.pb[1]}" width="${r.pb[2]}" height="${r.pb[3]}" fill="none" stroke="${ink}" stroke-opacity=".6" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`; }
-  R.forEach((r, i) => { if (!r.moves) return; const tr = `translate(${r.tx.toFixed(1)},${r.ty.toFixed(1)}) scale(${r.s.toFixed(5)})`;
-    h += `<g transform="${tr}">${boxed ? `<rect x="${r.pb[0]}" y="${r.pb[1]}" width="${r.pb[2]}" height="${r.pb[3]}" fill="${bg}"/>` : ""}${piece(i)}`
+  const drag = (key) => MSP.open ? ` data-exdrag="${esc(key)}" style="cursor:move"` : "";
+  R.forEach((r, i) => { if (!r.moves) return; const tr = exTr(r, r.cx, r.cy);
+    h += `<g${drag("r|" + r.name)}><g transform="${tr}">${boxed ? `<rect x="${r.pb[0]}" y="${r.pb[1]}" width="${r.pb[2]}" height="${r.pb[3]}" fill="${bg}"/>` : ""}${piece(i)}`
       + (lw > 0 ? boxed ? `<rect x="${r.pb[0]}" y="${r.pb[1]}" width="${r.pb[2]}" height="${r.pb[3]}" fill="none" stroke="${line}" stroke-width="${lw}" vector-effect="non-scaling-stroke"/>`
-        : `<g fill="none" stroke="${line}" stroke-width="${lw}" style="pointer-events:none">${r.tas.map((t) => `<path d="${pathD(t.geom.coordinates)}" vector-effect="non-scaling-stroke"/>`).join("")}</g>` : "") + `</g>`; });
+        : `<g fill="none" stroke="${line}" stroke-width="${lw}" style="pointer-events:none">${r.tas.map((t) => `<path d="${pathD(t.geom.coordinates)}" vector-effect="non-scaling-stroke"/>`).join("")}</g>` : "") + `</g></g>`; });
   // the blow-ups: framed, on the background, with a leader from the study area in its (exploded) region and that area outlined there
   R.blows.forEach((B, j) => { const [px, py] = near(B.nb, B.c1[0], B.c1[1]);
     h += `<rect x="${B.at[0]}" y="${B.at[1]}" width="${B.at[2]}" height="${B.at[3]}" fill="none" stroke="${ink}" stroke-opacity=".7" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`
       + (MSTYLE.exLeaders !== false ? `<line x1="${B.c1[0]}" y1="${B.c1[1]}" x2="${px}" y2="${py}" stroke="${ink}" stroke-opacity=".6" stroke-width="2" vector-effect="non-scaling-stroke"/>` : "")
-      + `<g transform="translate(${B.tx.toFixed(1)},${B.ty.toFixed(1)}) scale(${B.s.toFixed(5)})"><rect x="${B.pb[0]}" y="${B.pb[1]}" width="${B.pb[2]}" height="${B.pb[3]}" fill="${bg}"/><g clip-path="url(#mvx-cb${j})"><use href="#mv-all"/></g><rect x="${B.pb[0]}" y="${B.pb[1]}" width="${B.pb[2]}" height="${B.pb[3]}" fill="none" stroke="${line}" stroke-width="${Math.max(1, lw)}" vector-effect="non-scaling-stroke"/></g>`; });
+      + `<g${drag("b|" + B.name)}><g transform="${exTr(B, B.cx, B.cy)}"><rect x="${B.pb[0]}" y="${B.pb[1]}" width="${B.pb[2]}" height="${B.pb[3]}" fill="${bg}"/><g clip-path="url(#mvx-cb${j})"><use href="#mv-all"/></g><rect x="${B.pb[0]}" y="${B.pb[1]}" width="${B.pb[2]}" height="${B.pb[3]}" fill="none" stroke="${line}" stroke-width="${Math.max(1, lw)}" vector-effect="non-scaling-stroke"/></g></g>`; });
   let cl = defs.querySelector("#mvx-clips"); if (!cl) { cl = mk("g", { id: "mvx-clips" }); defs.appendChild(cl); } cl.innerHTML = clips;
   let g = svg.querySelector("#mvx-view"); if (!g) { g = mk("g", { id: "mvx-view" }); defs.after(g); } g.innerHTML = h;
   if (!svg.querySelector("#mvx-labs")) svg.appendChild(mk("g", { id: "mvx-labs", style: "pointer-events:none" }));
@@ -860,3 +875,11 @@ document.addEventListener("click", (e) => { const b = e.target && e.target.close
   catch (err) { toastMsg("Export failed: " + err.message); } });
 document.addEventListener("change", (e) => { const t = e.target; if (!t || !t.dataset || t.dataset.exset === undefined) return; const k = t.dataset.exset;
   MSTYLE[k] = t.type === "checkbox" ? t.checked : t.type === "number" ? (t.value === "" ? MSTYLE_DEFAULT[k] : +t.value) : t.value; msSave(); });
+// Export settings open: drag a blow-up or an exploded region to move it (saved in MSTYLE.exPos, in map units); Reset in the panel
+{ let D = null;
+  document.addEventListener("pointerdown", (e) => { if (e.button !== 0 || !MSP.open || !exOn()) return; const g = e.target && e.target.closest && e.target.closest("#mv-map [data-exdrag]"); if (!g) return;
+    const svg = g.ownerSVGElement; e.stopPropagation(); e.preventDefault(); D = { g, svg, p: svgPoint(svg, e.clientX, e.clientY), d: [0, 0] }; try { svg.setPointerCapture(e.pointerId); } catch (_) {} }, true);
+  document.addEventListener("pointermove", (e) => { if (!D) return; const p = svgPoint(D.svg, e.clientX, e.clientY); D.d = [p[0] - D.p[0], p[1] - D.p[1]]; D.g.setAttribute("transform", `translate(${D.d[0]},${D.d[1]})`); e.stopPropagation(); }, true);
+  document.addEventListener("pointerup", (e) => { if (!D) return; const { g, d } = D; D = null; e.stopPropagation(); if (Math.hypot(d[0], d[1]) < 1) return;
+    const k = g.dataset.exdrag, P = Object.assign({}, MSTYLE.exPos || {}), o = P[k] || [0, 0]; P[k] = [o[0] + d[0], o[1] + d[1]]; MSTYLE.exPos = P; window._dragMoved = true; setTimeout(() => { window._dragMoved = false; }, 0); msSave(); }, true); }
+document.addEventListener("click", (e) => { if (e.target && e.target.closest && e.target.closest("[data-exposreset]")) { e.preventDefault(); MSTYLE.exPos = {}; msSave(); toastMsg("Exploded pieces back in place"); } });

@@ -1640,3 +1640,13 @@ Export settings → **Exploded regions**, or *Exploded* in the Display panel's S
 - **Plain regions:** regions without this study's data are drawn straight from their own territory outlines, styled as the base map. They are not copies of the whole map, and have no clip paths or masks.
 - **Copies:** only regions with study data, the ghost (base map only), study insets and blow-ups use copies. A national exploded map therefore draws the full map content a few times rather than once per region.
 - **Zoomed into one enlarged piece:** when a piece (a blow-up, mostly) fills over half the view, the layers are drawn for that piece alone, so detail and any loading of single pool dots follow it rather than everything the view touches.
+
+## 117. Exploded regions: layout of several blow-ups, dragging, large transforms
+
+- **Several blow-ups:**
+  - Split between columns on both sides of the exploded map, each on the side its area is on (rebalanced so neither side has more than one extra).
+  - The columns' widths make the whole picture match the map view's shape.
+  - In a column the blow-ups stack north to south at one width, as large as the column's height allows, each kept to its own shape (scale capped at 6 × *Scale ×*).
+  - *Offset →* / *↓* shift the columns.
+- **Dragging (Export settings open):** each exploded region and each blow-up can be dragged on the map to move it. Moves are saved (MSTYLE.exPos, in map units, per piece), kept in the SVG export, and cleared with *Reset positions* in Exploded regions. Leader lines and names follow on release.
+- **Large transforms:** each piece's move and scale is written about its own centre (translate · scale · translate back). Browsers draw SVG transforms with limited precision, and a piece whose translation in NZTM metres times its scale passed about 16.7 million wasn't drawn at all.
