@@ -36,6 +36,7 @@ function msField(k, label, type, extra) {
   if (type === "font") return `<label class="small" style="display:block">${label} <select data-ms="${k}">${FONTS.map(([f, l]) => `<option value="${esc(f)}" ${f === v ? "selected" : ""}>${l}</option>`).join("")}${FONTS.some(([f]) => f === v) ? "" : `<option selected value="${esc(v)}">${esc(v)}</option>`}</select></label>`;
   if (type === "colour") return `<label class="small" style="display:inline-flex;gap:4px;align-items:center;margin-right:10px">${label} <input type="color" data-ms="${k}" value="${esc(v)}"></label>`;
   if (type === "check") return `<label class="small" style="display:block"><input type="checkbox" data-ms="${k}" ${v ? "checked" : ""}> ${label}</label>`;
+  if (type === "sel") return `<label class="small" style="display:block;margin:2px 0">${label} <select data-ms="${k}">${extra.map(([o, l]) => `<option value="${esc(o)}" ${String(v) === o ? "selected" : ""}>${l}</option>`).join("")}</select></label>`;
   if (type === "text") return `<label class="small" style="display:block">${label} <input type="text" data-ms="${k}" value="${esc(v)}" style="width:100%"></label>`;
   return `<label class="small" style="display:inline-flex;gap:4px;align-items:center;margin-right:10px">${label} <input type="number" data-ms="${k}" value="${esc(v)}" ${extra || ""} style="width:70px"></label>`;
 }
@@ -48,6 +49,19 @@ let exportDialogHTML = function () {
         ${msField("labelFont", "Area label font", "font")}${msField("labelSize", "Label size ×", "num", 'min="0.2" max="4" step="0.1"')}${msField("minLabel", "Smallest label × (smaller areas: label outside, with a line)", "num", 'min="0.2" max="4" step="0.1"')}${msField("labelColour", "Label colour", "colour")}
         ${msField("islandLabelSize", "Island label size ×", "num", 'min="0.2" max="4" step="0.1"')}${msField("islandLabelColour", "Island label colour", "colour")}
         ${msField("legendFont", "Legend font", "font")}${msField("legendSize", "Legend size", "num", 'min="6" max="48"')}${msField("legend", "Include legend", "check")}</div>
+      <div><b class="small">Exploded regions</b> <span class="small muted">(map view)</span>${msField("explode", "Explode pieces of the map out of New Zealand", "check")}
+        ${MSTYLE.explode ? `${MAPV.layout !== "geo" ? '<p class="small muted" style="margin:2px 0">Shown in the map view (Show: + Map).</p>' : ""}
+        ${msField("exPieces", "Pieces", "sel", [["regions", "Each regional council"], ["study", "This study's area (one inset)"]])}
+        ${msField("exPlace", "Placement", "sel", [["radial", "Out from the centre"], ["right", "In a column to the right"], ["left", "In a column to the left"]])}
+        ${msField("exShape", "Shape", "sel", [["outline", "The region's outline"], ["box", "A rectangular panel (background and frame)"]])}
+        <div>${msField("exDist", MSTYLE.exPlace === "radial" ? "Distance ×" : "Gap ×", "num", 'min="0" max="3" step="0.05"')}${msField("exScale", "Size ×", "num", 'min="0.2" max="40" step="0.1"')}${MSTYLE.exPlace !== "radial" ? msField("exInsetH", "Height (× NZ)", "num", 'min="0.05" max="1" step="0.05"') : ""}</div>
+        ${MSTYLE.exPieces === "regions" ? `${msField("exSizeBy", "Region size by", "sel", [["none", "Their real area"], ["map", `As the suburbs are sized (Size by: ${esc((SIZES.find((x) => x[0] === MAPV.sizeBy) || SIZES[0])[1])})`], ...SIZES.filter((x) => x[2]).map((x) => [x[0], x[1] + " (total over the region's suburbs)"])])}
+        <div>${msField("exEqual", "Enlarge small regions (0–1)", "num", 'min="0" max="1" step="0.05"')}${msField("exGhost", "Ghost in place (opacity, 0: none)", "num", 'min="0" max="1" step="0.05"')}</div>
+        ${MSTYLE.exPlace === "radial" ? msField("exCentre", "Out from", "sel", [["nz", "New Zealand's centre"], ["island", "Each island's centre"]]) : ""}${msField("exOnly", "Regions that move", "sel", [["all", "All regional councils"], ["study", "Only this study's (others stay in place)"]])}` : ""}
+        ${msField("exLeaders", "Leader lines from where each piece is", "check")}${msField("exLabels", "Names", "check")}
+        <div>${msField("exLabelSize", "Name size ×", "num", 'min="0.2" max="4" step="0.1"')}${msField("exLabelColour", "Names and lines", "colour")}</div>
+        <div>${msField("exOutline", "Outline / frame", "colour")}${msField("exOutlineW", "width (0: none)", "num", 'min="0" max="10" step="0.5"')}</div>
+        <p class="small muted" style="margin:2px 0">Each piece keeps every layer; suburbs can't be clicked while exploded. Reset zoom frames the exploded map.</p>` : ""}</div>
       <div><b class="small">Colours and lines</b><div>${msField("bg", "Background", "colour")}${msField("stroke", "Suburb outlines", "colour")}${msField("strokeW", "width (0: none)", "num", 'min="0" max="10" step="0.1"')}</div>
         <div>${msField("taStroke", "Territory outlines", "colour")}${msField("taStrokeW", "width", "num", 'min="0" max="10" step="0.1"')}</div>
         <div>${msField("island", "Island outlines", "colour")}${msField("islandW", "width", "num", 'min="0" max="10" step="0.1"')}</div>
@@ -59,7 +73,7 @@ let exportDialogHTML = function () {
         <p class="small muted" style="margin:2px 0">Each area's own figure (territory figures, or the mean over its suburbs), written by its number; never per suburb. Small areas: outside, with a line.</p>
         <div style="max-height:160px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:3px 6px">${[...MAPV.cats].map((g) => { const items = FILLS.filter((x) => x[3] && FILL_GROUP(x) === g); return items.length ? `<div class="muted small" style="margin-top:3px">${esc(g)}</div>${items.map((x) => `<label class="small" style="display:block"><input type="checkbox" data-msannot="${x[0]}" ${(MSTYLE.annot || []).includes(x[0]) ? "checked" : ""}> ${esc(x[1])}</label>`).join("")}` : ""; }).join("")}</div>
         <b class="small" style="display:block;margin-top:8px">File</b>${msField("width", "Width (px)", "num", 'min="200" max="10000" step="50"')}</div></div>
-    <div class="row" style="gap:6px;margin-top:10px;position:sticky;bottom:0;background:var(--panel);padding:6px 0"><button class="btn primary" type="button" data-msdownload>Download SVG</button><button class="btn" type="button" data-msreset>Reset settings</button></div></div>`;
+    <div class="row" style="gap:6px;margin-top:10px;position:sticky;bottom:0;background:var(--panel);padding:6px 0"><button class="btn primary" type="button" data-msdownload>Download SVG</button><button class="btn" type="button" data-htmlexport="map" title="The same map as one HTML file with zoom, pan and hover details">Interactive HTML</button><button class="btn" type="button" data-msreset>Reset settings</button></div></div>`;
 };
 const MSP = { open: false };
 function openExport() { if (typeof TGP === "object") TGP.open = false; if (typeof TBP === "object" && TBP.open) tbClose(); MSP.open = true; msPanel(true); setTimeout(() => { try { drawDecor(); } catch (_) {} }, 0); const m = $("#datamap"); if (m && m.scrollIntoView) m.scrollIntoView({ block: "start", behavior: "smooth" }); }
@@ -69,7 +83,7 @@ function msPanel(force) { const el = $("#mv-legend"); if (!el) return; if (!forc
 let msT = 0;
 const msSave = () => { store.set("map-style", JSON.stringify(MSTYLE)); applyRamp(); clearTimeout(msT); msT = setTimeout(() => drawDataMap(), 120); };
 for (const ev of ["input", "change"]) document.addEventListener(ev, (e) => { const t = e.target; if (!t || !t.dataset || !t.dataset.ms) return; const k = t.dataset.ms;
-  const v = t.type === "checkbox" ? t.checked : t.type === "number" ? (t.value === "" ? "" : +t.value) : t.value; if (MSTYLE[k] === v) return; MSTYLE[k] = v; msSave(); });
+  const v = t.type === "checkbox" ? t.checked : t.type === "number" ? (t.value === "" ? "" : +t.value) : t.value; if (MSTYLE[k] === v) return; MSTYLE[k] = v; msSave(); if (["explode", "exPieces", "exPlace"].includes(k) && ev === "change") msPanel(true); });
 document.addEventListener("click", (e) => { const t = e.target; if (!t || !t.closest) return;
   if (t.closest("[data-msopen]")) { e.preventDefault(); return openExport(); }
   if (t.closest("[data-msclose]")) { MSP.open = false; MCROP.edit = false; drawCrop(); drawDecor(); legendHTML(); return; }
@@ -118,11 +132,12 @@ function exportDecor(b, W) {
         x += (bw + gap) * u; } }); }
   return { top, bottom, head, leg, u };
 }
+let EXPORT_TITLES = false;   // keep the hover texts (<title>) in the export: the interactive HTML
 let mapSVGText = function () {
   const src = $("#mv-map svg"); if (!src) throw new Error("no map to export");
   const vb = src.getAttribute("viewBox").split(/[ ,]+/).map(Number), W = +MSTYLE.width || 1600, D = exportDecor(vb, W), u = D.u;
   const vb2 = [vb[0], vb[1] - D.top * u, vb[2], vb[3] + (D.top + D.bottom) * u], H = Math.round(W * vb2[3] / vb2[2]);
-  const c = src.cloneNode(true); c.removeAttribute("style"); c.removeAttribute("role"); c.querySelectorAll("title,[data-zoom],#ms-decor,#ms-crop").forEach((n) => n.remove());
+  const c = src.cloneNode(true); c.removeAttribute("style"); c.removeAttribute("role"); c.querySelectorAll(EXPORT_TITLES ? "[data-zoom],#ms-decor,#ms-crop" : "title,[data-zoom],#ms-decor,#ms-crop").forEach((n) => n.remove());
   for (const n of c.querySelectorAll("*")) { for (const a of [...n.attributes]) if (/^data-|^aria-/.test(a.name)) n.removeAttribute(a.name); if (n.style) { n.style.cursor = ""; n.style.pointerEvents = ""; } }
   let out = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb2.join(" ")}" width="${W}" height="${H}" font-family="${esc(MSTYLE.labelFont)}"><rect x="${vb2[0]}" y="${vb2[1]}" width="${vb2[2]}" height="${vb2[3]}" fill="${MSTYLE.bg}"/>${D.head}${c.innerHTML}${D.leg}</svg>`;
   const cs = getComputedStyle(document.documentElement);   // CSS variables are not available outside the page: resolve them
@@ -439,6 +454,7 @@ async function copyText(txt, what) { let ok = false; try { await navigator.clipb
 function exportMenu(where) { const it = (inner) => `<div style="padding:2px 0">${inner}</div>`, hd = (t) => `<div class="muted small" style="margin:6px 0 2px">${t}</div>`;
   return `<details class="mv-export" style="display:inline-block;position:relative"><summary class="btn" style="list-style:none;cursor:pointer">Export ▾</summary><div class="card" style="position:absolute;z-index:20;right:0;min-width:260px;margin-top:4px;padding:6px 10px;box-shadow:0 4px 16px rgba(0,0,0,.15);text-align:left">
     ${where === "map" ? hd("Image") + it(`<button class="btn" type="button" data-msopen style="width:100%" title="Export this view as an SVG file, with fonts, colours and layout settings">SVG image…</button>`) + it(`<button class="btn" type="button" data-tgopen style="width:100%" title="A target chart of the water service areas: a wedge per statistic, with its own settings and preview">Target chart…</button>`) : ""}
+    ${hd("Interactive")}${it(`<button class="btn" type="button" data-htmlexport="${where}" style="width:100%" title="A single HTML file: the map with zoom, pan and hover details, its title, legend and description; opens in any browser, offline">Interactive HTML</button>`)}
     ${hd("Data")}${it(`<button class="btn" type="button" data-tbopen="${where}" style="width:100%" title="The data shown as an SVG table with databars: settings, preview and download">SVG table…</button>`)}${it(`<button class="btn" type="button" data-texcopy="${where}" style="width:100%" title="Copy the data shown as a LaTeX table description (caption, layout, tab-separated rows, notes)">Copy LaTeX table</button>`)}
     ${hd("Sources (BibTeX)")}${it(`<button class="btn" type="button" data-bibcopy="${where}|shown" style="width:100%">Copy sources of the data shown</button>`)}${it(`<button class="btn" type="button" data-bibcopy="${where}|all" style="width:100%">Copy all sources in the database</button>`)}</div></details>`; }
 { const f = rgButtonsHTML; rgButtonsHTML = function () { const h = f(), p = typeof ptProgHTML === "function" ? ptProgHTML() : "", m = " " + exportMenu("region");
@@ -664,3 +680,121 @@ document.addEventListener("click", async (e) => { const t = e.target; if (!t || 
   if (t.closest("[data-tbmapsave]")) { try { downloadSVG(); } catch (err) { toastMsg("Export failed: " + err.message); } return; }
   if (t.closest("[data-tbcopy]")) { let ok = false; try { await navigator.clipboard.writeText(tbSVG()); ok = true; } catch (_) {} toastMsg(ok ? "SVG copied" : "Copy failed: the browser blocked clipboard access"); return; }
   if (t.closest("[data-tbreset]")) { for (const k of Object.keys(TSTYLE)) delete TSTYLE[k]; Object.assign(TSTYLE, TSTYLE_DEFAULT); store.set("table-style", "{}"); tbPanel(); } });
+
+// ---- exploded regions (geographic map; docs/SPEC.md §111): pieces of the map drawn as clipped copies of the whole map (every layer:
+// territories, suburbs, glyphs, dots, labels), moved out from the centre (New Zealand's or its island's) or into a column beside it,
+// and enlarged. Pieces: each regional council, or this study's area as one inset. Shape: the region's outline, or a rectangular
+// panel with a background and frame. The map's own content moves into <defs> (#mv-all) so the layers keep drawing into it; the
+// national map stays in place (or as a faint ghost), with leader lines from where each piece is and its name. While exploded the
+// copies don't take clicks; the export keeps the same markup.
+Object.assign(MSTYLE_DEFAULT, { explode: false, exPieces: "regions", exPlace: "radial", exShape: "outline", exDist: 0.35, exCentre: "nz", exScale: 1, exEqual: 0, exInsetH: 0.5,
+  exGhost: 0.15, exLeaders: true, exLabels: true, exLabelSize: 1, exLabelColour: "#333333", exOnly: "all", exOutline: "#5b6470", exOutlineW: 1, exSizeBy: "none" });
+for (const [k, v] of Object.entries(MSTYLE_DEFAULT)) if (MSTYLE[k] === undefined && /^ex[A-Z]|^explode$/.test(k)) MSTYLE[k] = v;
+const exOn = () => !!MSTYLE.explode && MAPV.layout === "geo";
+const exBoxOf = (pts) => { const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)]; };
+// the pieces, with where each goes: r.b its box (svg units, y down), r.nb where it is drawn, r.s its scale
+function exRegions() { const st = studyOf_(), inStudy = (c) => st && (st.ta_codes || []).includes(c), tasAll = (BATCH.tas || []).filter((t) => t.geom && t.geom.coordinates && t.geom.coordinates.length && !["067", "999"].includes(t.code));
+  const nzB = mapBox(tasAll.map((t) => t.geom.coordinates)), piece = (name, tas, b, study) => { const cx = b[0] + b[2] / 2, cy = b[1] + b[3] / 2;
+    return { name, tas, b, cx, cy, area: Math.max(1, b[2] * b[3]), north: -cy > 5500000 || (cx > 1720000 && -cy > 5350000 && cx < 2100000), study }; };
+  let R = [];
+  if (MSTYLE.exPieces === "study") { const tas = tasAll.filter((t) => inStudy(t.code)), subs = allSubs(); if (!tas.length && !subs.length) return [];
+    const b0 = subs.length ? mapBox(subs.map(({ s }) => s.geom)) : mapBox(tas.map((t) => t.geom.coordinates)); R = [piece(st ? st.name : "Study area", tas, b0, true)]; }
+  else { const by = new Map(); for (const t of tasAll) if (t.rc) (by.get(t.rc) || by.set(t.rc, []).get(t.rc)).push(t);
+    R = [...by.entries()].map(([name, tas]) => piece(name, tas, mapBox(tas.map((t) => t.geom.coordinates)), tas.some((t) => inStudy(t.code)))); }
+  if (!R.length) return [];
+  const all = MSTYLE.exPieces === "study" ? [piece("NZ", tasAll, nzB, false)] : R, cen = (L) => { const w = L.reduce((t, r) => t + r.area, 0) || 1; return [L.reduce((t, r) => t + r.cx * r.area, 0) / w, L.reduce((t, r) => t + r.cy * r.area, 0) / w]; };
+  const C = { nz: cen(all), N: cen(all.filter((r) => r.north).length ? all.filter((r) => r.north) : all), S: cen(all.filter((r) => !r.north).length ? all.filter((r) => !r.north) : all) };
+  const med = R.map((r) => r.area).sort((a, b) => a - b)[Math.floor(R.length / 2)], D = +MSTYLE.exDist || 0, K = Math.max(0.1, +MSTYLE.exScale || 1), E = Math.max(0, Math.min(1, +MSTYLE.exEqual || 0));
+  // size by a characteristic (the suburbs' Size by, or one chosen here): each region's drawn area in proportion to its total over its
+  // suburbs, the densest region at full size (as the suburbs are sized); regions without suburbs loaded keep their real size
+  const szKey = MSTYLE.exSizeBy === "map" ? MAPV.sizeBy : MSTYLE.exSizeBy, sz = MSTYLE.exPieces !== "study" && SIZES.find((x) => x[0] === szKey && x[2]);
+  if (sz) { const rcOf = new Map((BATCH.tas || []).map((t) => [t.code, t.rc])), tot = new Map();
+    for (const { s, g } of allSubs()) { const rc = rcOf.get(taOfSub(s, g)); if (rc) tot.set(rc, (tot.get(rc) || 0) + Math.max(0, +sz[2](s) || 0)); }
+    for (const r of R) { const v = tot.get(r.name); r.dens = v > 0 ? Math.sqrt(v / r.area) : null; }
+    const mx = Math.max(0, ...R.map((r) => r.dens || 0)); for (const r of R) r.sf = r.dens && mx ? Math.max(0.12, r.dens / mx) : 1; }
+  const pad = (b, k) => [b[0] - b[2] * k, b[1] - b[3] * k, b[2] * (1 + 2 * k), b[3] * (1 + 2 * k)], boxed = MSTYLE.exShape === "box";
+  for (const r of R) { r.moves = MSTYLE.exPieces === "study" || MSTYLE.exOnly !== "study" || r.study; r.pb = boxed ? pad(r.b, 0.06) : r.b; }
+  const M = R.filter((r) => r.moves);
+  if (MSTYLE.exPlace === "right" || MSTYLE.exPlace === "left") {   // a column beside New Zealand, in north-to-south order, each fitted to its slot
+    const H = nzB[3], slot = H / Math.max(1, M.length), hh = Math.min(slot * 0.92, H * Math.max(0.05, +MSTYLE.exInsetH || 0.5)), gap = nzB[2] * Math.max(0, D) * 0.3 + nzB[2] * 0.06;
+    M.slice().sort((a, b) => a.cy - b.cy).forEach((r, i) => { r.s = Math.min(hh / r.pb[3], (nzB[2] * 1.2) / r.pb[2]) * K * (r.sf || 1); const w = r.pb[2] * r.s, h = r.pb[3] * r.s, y = nzB[1] + slot * i + (slot - h) / 2;
+      const x = MSTYLE.exPlace === "right" ? nzB[0] + nzB[2] + gap : nzB[0] - gap - w; r.nb = [x, y, w, h]; r.tx = x - r.pb[0] * r.s; r.ty = y - r.pb[1] * r.s; }); }
+  else for (const r of M) { const c = MSTYLE.exCentre === "island" ? C[r.north ? "N" : "S"] : C.nz;
+    // out from the centre: the same size factor for all, small regions enlarged toward the median area, and the characteristic's
+    r.s = Math.min(MSTYLE.exPieces === "study" ? 40 : 6, K * Math.pow(med / r.area, E / 2) * (r.sf || 1)); const dx = (r.cx - c[0]) * D, dy = (r.cy - c[1]) * D;
+    r.tx = (1 - r.s) * r.cx + dx; r.ty = (1 - r.s) * r.cy + dy; r.nb = [r.pb[0] * r.s + r.tx, r.pb[1] * r.s + r.ty, r.pb[2] * r.s, r.pb[3] * r.s]; }
+  for (const r of R) if (!r.moves) { r.s = 1; r.tx = 0; r.ty = 0; r.nb = r.pb; }
+  R.nzB = nzB; return R; }
+const exBox = (R) => { const B = R.map((r) => r.nb).concat(R.nzB ? [R.nzB] : []), x0 = Math.min(...B.map((b) => b[0])), y0 = Math.min(...B.map((b) => b[1])), x1 = Math.max(...B.map((b) => b[0] + b[2])), y1 = Math.max(...B.map((b) => b[1] + b[3])), p = Math.max(x1 - x0, y1 - y0) * 0.04; return [x0 - p, y0 - p, x1 - x0 + 2 * p, y1 - y0 + 2 * p]; };
+const exKey = () => ["exPieces", "exPlace", "exShape", "exDist", "exCentre", "exScale", "exEqual", "exOnly", "exSizeBy", "exInsetH"].map((k) => MSTYLE[k]).join("|") + "|" + MAPV.sizeBy + "|" + (studyOf_() || {}).id;
+function exApply() { const svg = $("#mv-map svg"); if (!svg) return;
+  if (!exOn()) { MAPV.exS = 1; if (MAPV.exKey) { MAPV.exKey = ""; const full = (svg.getAttribute("data-full") || "").split(" ").map(Number); if (full.length === 4) setView(svg, full); } return; }
+  const R = exRegions(); if (!R.length) return;
+  const NS = "http://www.w3.org/2000/svg", mk = (tag, attrs) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, v); return n; };
+  let defs = svg.querySelector("#mvx-defs"); if (!defs) { defs = mk("defs", { id: "mvx-defs" }); svg.insertBefore(defs, svg.firstChild); }
+  let all = svg.querySelector("#mv-all"); if (!all) { all = mk("g", { id: "mv-all" }); defs.appendChild(all); }
+  for (const n of [...svg.childNodes]) if (n !== defs && !(n.id && /^(ms-|mv-tg|mvx-)/.test(n.id))) all.appendChild(n);   // the map's content (and the layers drawn into it later)
+  const W = exBox(R)[2], fs = W * 0.016 * (+MSTYLE.exLabelSize || 1), boxed = MSTYLE.exShape === "box", ink = MSTYLE.exLabelColour || "#333", line = MSTYLE.exOutline || "#5b6470", lw = +MSTYLE.exOutlineW;
+  const M = R.filter((r) => r.moves), stay = R.filter((r) => !r.moves), study = MSTYLE.exPieces === "study";
+  let clips = "", h = "";
+  R.forEach((r, i) => { clips += `<clipPath id="mvx-c${i}">${boxed && r.moves ? `<rect x="${r.pb[0]}" y="${r.pb[1]}" width="${r.pb[2]}" height="${r.pb[3]}"/>` : r.tas.map((t) => `<path d="${pathD(t.geom.coordinates)}"/>`).join("")}</clipPath>`; });
+  // in place: the whole map (study inset), or a ghost under the moved regions, and the regions that stay
+  if (study) h += `<use href="#mv-all"/>`; else if (+MSTYLE.exGhost > 0) h += `<use href="#mv-all" opacity="${+MSTYLE.exGhost}" style="pointer-events:none"/>`;
+  if (!study) R.forEach((r, i) => { if (!r.moves) h += `<g clip-path="url(#mvx-c${i})"><use href="#mv-all"/></g>`; });
+  // leader lines: from where the piece is to the nearest point of where it's drawn (an inset: also its outline in place)
+  if (MSTYLE.exLeaders !== false) for (const r of M) { const nb = r.nb, px = Math.max(nb[0], Math.min(r.cx, nb[0] + nb[2])), py = Math.max(nb[1], Math.min(r.cy, nb[1] + nb[3]));
+    if (Math.hypot(px - r.cx, py - r.cy) > nb[2] * 0.02) h += `<line x1="${r.cx}" y1="${r.cy}" x2="${px}" y2="${py}" stroke="${ink}" stroke-opacity=".6" stroke-width="${study || boxed ? 2 : 1}" ${study || boxed ? "" : 'stroke-dasharray="4 3"'} vector-effect="non-scaling-stroke"/>`;
+    if (boxed) h += `<rect x="${r.pb[0]}" y="${r.pb[1]}" width="${r.pb[2]}" height="${r.pb[3]}" fill="none" stroke="${ink}" stroke-opacity=".6" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`; }
+  R.forEach((r, i) => { if (!r.moves) return; const tr = `translate(${r.tx.toFixed(1)},${r.ty.toFixed(1)}) scale(${r.s.toFixed(5)})`;
+    h += `<g transform="${tr}">${boxed ? `<rect x="${r.pb[0]}" y="${r.pb[1]}" width="${r.pb[2]}" height="${r.pb[3]}" fill="${MSTYLE.bg || "#fff"}"/>` : ""}<g clip-path="url(#mvx-c${i})"><use href="#mv-all"/></g>`
+      + (lw > 0 ? boxed ? `<rect x="${r.pb[0]}" y="${r.pb[1]}" width="${r.pb[2]}" height="${r.pb[3]}" fill="none" stroke="${line}" stroke-width="${lw}" vector-effect="non-scaling-stroke"/>`
+        : `<g fill="none" stroke="${line}" stroke-width="${lw}" style="pointer-events:none">${r.tas.map((t) => `<path d="${pathD(t.geom.coordinates)}" vector-effect="non-scaling-stroke"/>`).join("")}</g>` : "") + `</g>`; });
+  if (MSTYLE.exLabels !== false) for (const r of M) h += svgText(r.nb[0] + r.nb[2] / 2, r.nb[1] - fs * 0.4, fs, r.name, 'text-anchor="middle"', `fill:${ink};font-family:${MSTYLE.labelFont || "sans-serif"};font-weight:700;paint-order:stroke;stroke:${MSTYLE.bg || "#fff"};stroke-width:12px`);
+  let cl = defs.querySelector("#mvx-clips"); if (!cl) { cl = mk("g", { id: "mvx-clips" }); defs.appendChild(cl); } cl.innerHTML = clips;
+  let g = svg.querySelector("#mvx-view"); if (!g) { g = mk("g", { id: "mvx-view" }); defs.after(g); } g.innerHTML = h;
+  const box = exBox(R); svg.setAttribute("data-full", box.join(" "));
+  const exS = study && M[0] ? M[0].s : 1, was = MAPV.exS || 1; MAPV.exS = exS;
+  if (MAPV.exKey !== exKey()) { MAPV.exKey = exKey(); setView(svg, box); } else if (Math.abs(was - exS) > 1e-6 && BATCH.view) dynLayers(svg, BATCH.view.box); }
+{ const f = drawDataMap; drawDataMap = async function () { await f(); try { exApply(); } catch (err) { console.warn("explode:", err); } }; }
+document.addEventListener("click", (e) => { const b = e.target && e.target.closest && e.target.closest("[data-mvexplode]"); if (!b) return; e.preventDefault(); MSTYLE.explode = !MSTYLE.explode; msSave(); legendHTML(); });
+
+// ---- interactive HTML export (docs/SPEC.md §112): the map as exported (data map: with the export settings, title, legend, table,
+// mini targets, exploded regions; region view: the region map as shown) in one self-contained HTML file: zoom (wheel, buttons,
+// pinch-free double-click), pan (drag), hover details from each feature's text, and the description and sources under it
+function interactiveHTML(where) {
+  let svg;
+  if (where === "region") { const src = $("#rg-map svg"); if (!src) throw new Error("no region map open"); const c = src.cloneNode(true); c.removeAttribute("style"); c.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    const cs = getComputedStyle(document.documentElement); svg = c.outerHTML.replace(/var\((--[a-z0-9-]+)\)/gi, (m, v) => cs.getPropertyValue(v).trim() || "#888888"); }
+  else { EXPORT_TITLES = true; try { svg = mapSVGText(); } finally { EXPORT_TITLES = false; } }
+  svg = svg.replace(/^<\?xml[^>]*>\s*/, "").replace(/<svg\b/, '<svg id="map"').replace(/\s(width|height)="[^"]*"/, "").replace(/\s(width|height)="[^"]*"/, "");
+  const title = (where === "map" ? (MSTYLE.titleShow !== false && MSTYLE.title) : "") || (where === "region" ? "Region map: " + (typeof regLabel === "function" ? regLabel(RGV.k) : "") : "NZ suburb water map");
+  const desc = where === "map" ? footnote() : "";
+  const e = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(title)}</title>
+<style>html,body{margin:0;height:100%;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#1a1a1a;background:#fff}
+#wrap{position:relative;height:calc(100% - var(--foot,0px));min-height:320px}#map{width:100%;height:100%;display:block;cursor:grab;touch-action:none;user-select:none}#map.drag{cursor:grabbing}
+.bar{position:absolute;top:10px;right:10px;display:flex;gap:4px}.bar button{font:inherit;font-size:14px;padding:4px 10px;border:1px solid #c9ced6;border-radius:6px;background:#fff;cursor:pointer}
+.bar button:hover{background:#f1f4f8}#tip{position:fixed;pointer-events:none;max-width:320px;background:#fff;border:1px solid #c9ced6;border-radius:6px;padding:5px 8px;font-size:13px;box-shadow:0 4px 14px rgba(0,0,0,.15);display:none;z-index:5}
+footer{padding:8px 14px;font-size:12px;color:#444;line-height:1.45;border-top:1px solid #e3e6ea}footer p{margin:4px 0}[data-tip]:hover{filter:brightness(1.08)}</style></head>
+<body><div id="wrap">${svg}<div class="bar"><button id="zi" aria-label="Zoom in">+</button><button id="zo" aria-label="Zoom out">&minus;</button><button id="rs">Reset</button></div></div><div id="tip"></div>
+<footer>${desc ? `<p>${e(desc)}</p>` : ""}<p>Made with NZ Suburb Water Profiles on ${new Date().toISOString().slice(0, 10)}. Scroll or use + / &minus; to zoom, drag to pan, hover for details.${desc.includes(BIB_URL) ? "" : ` Sources: ${e(BIB_URL)}`}</p></footer>
+<script>(() => { const svg = document.getElementById("map"), tip = document.getElementById("tip"), f = document.querySelector("footer");
+  document.documentElement.style.setProperty("--foot", f.offsetHeight + "px");
+  for (const t of [...svg.querySelectorAll("title")]) { const p = t.parentNode; if (p && p !== svg && t.textContent.trim()) p.setAttribute("data-tip", t.textContent.trim()); t.remove(); }
+  const vb0 = svg.getAttribute("viewBox").split(/[ ,]+/).map(Number); let vb = vb0.slice();
+  const set = () => svg.setAttribute("viewBox", vb.join(" ")), pt = (x, y) => { const r = svg.getBoundingClientRect(), k = Math.max(vb[2] / r.width, vb[3] / r.height); return [vb[0] + vb[2] / 2 + (x - r.left - r.width / 2) * k, vb[1] + vb[3] / 2 + (y - r.top - r.height / 2) * k]; };
+  const zoom = (k, c) => { c = c || [vb[0] + vb[2] / 2, vb[1] + vb[3] / 2]; const w = Math.min(vb0[2] * 4, Math.max(vb0[2] / 400, vb[2] * k)), h = w * vb[3] / vb[2], kk = w / vb[2]; vb = [c[0] - (c[0] - vb[0]) * kk, c[1] - (c[1] - vb[1]) * kk, w, h]; set(); };
+  svg.addEventListener("wheel", (e) => { e.preventDefault(); zoom(Math.exp(e.deltaY * 0.0015), pt(e.clientX, e.clientY)); }, { passive: false });
+  svg.addEventListener("dblclick", (e) => zoom(0.5, pt(e.clientX, e.clientY)));
+  let d = null; svg.addEventListener("pointerdown", (e) => { d = { x: e.clientX, y: e.clientY, vb: vb.slice() }; svg.classList.add("drag"); svg.setPointerCapture(e.pointerId); });
+  svg.addEventListener("pointermove", (e) => { if (d) { const r = svg.getBoundingClientRect(), k = Math.max(d.vb[2] / r.width, d.vb[3] / r.height); vb = [d.vb[0] - (e.clientX - d.x) * k, d.vb[1] - (e.clientY - d.y) * k, d.vb[2], d.vb[3]]; set(); tip.style.display = "none"; return; }
+    const el = e.target.closest && e.target.closest("[data-tip]"); if (!el) { tip.style.display = "none"; return; } tip.textContent = el.getAttribute("data-tip"); tip.style.display = "block";
+    const w = tip.offsetWidth, h = tip.offsetHeight; tip.style.left = Math.min(innerWidth - w - 8, e.clientX + 14) + "px"; tip.style.top = Math.min(innerHeight - h - 8, e.clientY + 14) + "px"; });
+  const end = () => { d = null; svg.classList.remove("drag"); }; svg.addEventListener("pointerup", end); svg.addEventListener("pointercancel", end); svg.addEventListener("pointerleave", () => { tip.style.display = "none"; });
+  document.getElementById("zi").onclick = () => zoom(0.7); document.getElementById("zo").onclick = () => zoom(1 / 0.7); document.getElementById("rs").onclick = () => { vb = vb0.slice(); set(); }; })();<\/script>
+</body></html>`; }
+document.addEventListener("click", (e) => { const b = e.target && e.target.closest && e.target.closest("[data-htmlexport]"); if (!b) return; e.preventDefault();
+  try { const where = b.dataset.htmlexport, html = interactiveHTML(where), a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+    a.download = (where === "region" ? "nz-region-map-" : "nz-water-map-") + new Date().toISOString().slice(0, 10) + ".html"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); toastMsg("Interactive HTML saved"); }
+  catch (err) { toastMsg("Export failed: " + err.message); } });

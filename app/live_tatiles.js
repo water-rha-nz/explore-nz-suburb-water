@@ -283,7 +283,7 @@ const CARTO_GAP = { spacing: 0.1, maxGap: 0.35, islandGap: 1.2, islandPad: 0.2 }
 function taOnMap(svg) {
   if (!svg || !svg.isConnected) return; let g = svg.querySelector("#mv-ta");
   if (!MAPV.layers.has("territories")) { if (g) g.remove(); return; }
-  if (!g) { g = document.createElementNS("http://www.w3.org/2000/svg", "g"); g.id = "mv-ta"; g.style.pointerEvents = "none"; const gl = svg.querySelector("#mv-glyph"); svg.insertBefore(g, MAPV.layers.has("suburbs") ? null : gl); }
+  if (!g) { g = document.createElementNS("http://www.w3.org/2000/svg", "g"); g.id = "mv-ta"; g.style.pointerEvents = "none"; const gl = svg.querySelector("#mv-glyph"); (gl ? gl.parentNode : svg).insertBefore(g, MAPV.layers.has("suburbs") ? null : gl); }   // beside the glyphs (inside #mv-all when exploded)
   const C = carto(), cl = C.f[3] ? scaleFor(C.f) : null, byCode = new Map(C.cells.map((c) => [c.code, c]));
   g.innerHTML = (BATCH.tas || []).filter((t) => byCode.has(t.code) && t.geom && t.geom.coordinates).map((t) => { const c = byCode.get(t.code);
     const e2 = f2() ? col2(c.v2) : null;   // the territory's aggregate of the second statistic (its suburbs' edges show their own)
