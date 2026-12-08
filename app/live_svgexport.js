@@ -46,8 +46,8 @@ let exportDialogHTML = function () {
     <div style="display:flex;flex-direction:column;gap:10px">
       <div><b class="small">Text</b>${msField("title", "Header (title)", "text")}${msField("titleShow", "Show the header", "check")}${msField("subtitle", "Subheader (subtitle)", "text")}${msField("subtitleShow", "Show the subheader", "check")}
         ${msField("titleFont", "Title font", "font")}${msField("titleSize", "Title size", "num", 'min="8" max="96"')}${msField("subtitleSize", "Subtitle size", "num", 'min="6" max="64"')}${msField("titleColour", "Title colour", "colour")}
-        ${msField("labelFont", "Area label font", "font")}${msField("labelSize", "Label size ×", "num", 'min="0.2" max="4" step="0.1"')}${msField("minLabel", "Smallest label × (smaller areas: label outside, with a line)", "num", 'min="0.2" max="4" step="0.1"')}${msField("labelColour", "Label colour", "colour")}
-        ${msField("islandLabelSize", "Island label size ×", "num", 'min="0.2" max="4" step="0.1"')}${msField("islandLabelColour", "Island label colour", "colour")}
+        ${msField("labelFont", "Area label font", "font")}${msField("labelSize", "Territory label size ×", "num", 'min="0.2" max="4" step="0.1"')}${msField("minLabel", "Smallest label × (smaller areas: label outside, with a line)", "num", 'min="0.2" max="4" step="0.1"')}${msField("labelColour", "Label colour", "colour")}
+        ${msField("subLabelPx", "Suburb names (map view), px", "num", 'min="6" max="40" step="1"')}${msField("islandLabelSize", "Island label size ×", "num", 'min="0.2" max="4" step="0.1"')}${msField("islandLabelColour", "Island label colour", "colour")}
         ${msField("legendFont", "Legend font", "font")}${msField("legendSize", "Legend size", "num", 'min="6" max="48"')}${msField("legend", "Include legend", "check")}</div>
       <div><b class="small">Exploded regions</b> <span class="small muted">(map view)</span>${msField("explode", "Explode pieces of the map out of New Zealand", "check")}
         ${MSTYLE.explode ? `${MAPV.layout !== "geo" ? '<p class="small muted" style="margin:2px 0">Shown in the map view (Show: + Map).</p>' : ""}
@@ -687,9 +687,9 @@ document.addEventListener("click", async (e) => { const t = e.target; if (!t || 
 // panel with a background and frame. The map's own content moves into <defs> (#mv-all) so the layers keep drawing into it; the
 // national map stays in place (or as a faint ghost), with leader lines from where each piece is and its name. While exploded the
 // copies don't take clicks; the export keeps the same markup.
-Object.assign(MSTYLE_DEFAULT, { explode: false, exPieces: "regions", exPlace: "radial", exShape: "outline", exDist: 0.35, exCentre: "nz", exScale: 1, exEqual: 0, exInsetH: 0.5,
+Object.assign(MSTYLE_DEFAULT, { subLabelPx: 12, explode: false, exPieces: "regions", exPlace: "radial", exShape: "outline", exDist: 0.35, exCentre: "nz", exScale: 1, exEqual: 0, exInsetH: 0.5,
   exGhost: 0.15, exLeaders: true, exLabels: true, exLabelSize: 1, exLabelColour: "#333333", exOnly: "all", exOutline: "#5b6470", exOutlineW: 1, exSizeBy: "none" });
-for (const [k, v] of Object.entries(MSTYLE_DEFAULT)) if (MSTYLE[k] === undefined && /^ex[A-Z]|^explode$/.test(k)) MSTYLE[k] = v;
+for (const [k, v] of Object.entries(MSTYLE_DEFAULT)) if (MSTYLE[k] === undefined && /^ex[A-Z]|^explode$|^subLabelPx$/.test(k)) MSTYLE[k] = v;
 const exOn = () => !!MSTYLE.explode && MAPV.layout === "geo";
 const exBoxOf = (pts) => { const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)]; };
 // the pieces, with where each goes: r.b its box (svg units, y down), r.nb where it is drawn, r.s its scale
