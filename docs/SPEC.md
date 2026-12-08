@@ -1625,3 +1625,12 @@ Export settings → **Exploded regions**, or *Exploded* in the Display panel's S
   - The same row also has *Regions apart ×* and *size ×*.
   - The blow-up is framed on a background, at least ¾ as wide as tall. A leader line runs from the study area, which is outlined in its region.
   - The map's symbols are drawn to read at the blow-up's scale.
+
+## 115. Exploded regions: one blow-up per region, detail when zoomed, region names
+
+- **Blow-ups per region:** this study's suburbs are grouped by their regional council, with one blow-up per group.
+  - One group: offset from where its area is (*Offset →* / *↓*).
+  - Several groups: a column to the right of the exploded map, north to south. Each is scaled by *Scale ×* but fitted to its slot (at most 82% of the slot's height, 70% of New Zealand's width). *Offset →* / *↓* shift the column (0.6 → is the default gap).
+  - Each blow-up is named by its region and outlined in its region, with a leader line.
+- **Detail when zoomed:** the layers (fills, symbols, dots, territory overlays) are drawn for what the view shows through each piece: the view mapped back by each piece's move and scale. Symbols are sized for the most enlarged piece in view. Zooming into a blow-up or an exploded region therefore shows its colours and symbols, and pool dots break up as they do when zooming the plain map.
+- **Region names:** drawn at screen size (12 px × *Name size*), largest pieces first. Each goes above its piece, else below, left, right or inside, whichever is clear of names already placed and of the blow-ups. Names are hidden once the view is under half the exploded map's width.
