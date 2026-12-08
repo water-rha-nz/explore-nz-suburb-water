@@ -367,7 +367,7 @@ function dynLayers(svg, box) {
   if (MAPV.labels && box[2] < 80000) { const G = MAPV.layout === "tiles" ? tileGrid() : null;
     // the font size goes in the style (the page's CSS would otherwise set it, leaving only the halo); names that would overlap one
     // already placed are left out (larger suburbs first), so zoomed out the map shows fewer, readable names
-    const ms = typeof MSTYLE === "object" ? MSTYLE : null, ls = ms ? +ms.labelSize || 1 : 1, fsz = 14 * px * ls, placed = [];
+    const ms = typeof MSTYLE === "object" ? MSTYLE : null, spx = Math.max(6, Math.min(40, ms ? +ms.subLabelPx || 12 : 12)), ls = spx / 14, fsz = spx * px, placed = [];   // their own size (px on screen), not the territory labels' ×
     const cand = allSubs().map(({ s }) => { const [x, y] = G ? G.pos.get(s.linz_id) || centroid(s) : centroid(s); return { s, x, y, a: +s.area_km2 || +s.sections || 0 }; })
       .filter(({ x, y }) => !(x < box[0] || x > box[0] + box[2] || -y < box[1] || -y > box[1] + box[3])).sort((p, q) => q.a - p.a);
     for (const { s, x, y } of cand) { const ty = -y + (G ? G.L * 0.46 + 12 * px : 16 * px), w = s.name.length * fsz * 0.58 + 6 * px, bb = [x - w / 2, ty - fsz, x + w / 2, ty + fsz * 0.3];
