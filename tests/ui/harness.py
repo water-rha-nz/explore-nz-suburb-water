@@ -281,6 +281,14 @@ with sync_playwright() as p:
             errors.append("interactive html: " + str(r))
             pg.screenshot(path=os.path.join(OUT, "interactive-map.png")); js2("document.getElementById('ihtml').remove()")
             js2(f"(() => {{ if (!{json.dumps(keep_layout)}) MAPV.layers.delete('map'); syncLayout(); }})()"); js2("drawDataMap()"); pg.wait_for_timeout(1500)
+            errors.append("in-study statistic: " + str(js2("""(() => { const keepF = MAPV.fill, keepScope = MAPV.taScope, st = studyOf_(), keepTA = st.ta_codes.slice(); st.ta_codes = st.ta_codes.slice(0, 1); MAPV.taScope = 'study';
+              const before = carto().cells.length; MAPV.fill = 'in_study'; const C = carto(), vals = C.cells.map((c) => c.v), on = studyStatOn(); const row = /Population/.test((() => { legendHTML(); return document.querySelector('#mv-legend').innerText; })());
+              const grp = FILL_GROUP(fillOf('in_study')), inPal = [...MAPV.cats].includes('Study'), cols = new Set(C.cells.map((c) => colourOf(c.v, scaleFor(fillOf('in_study'))))).size;
+              MAPV.fill = keepF; MAPV.taScope = keepScope; st.ta_codes = keepTA; legendHTML();
+              return 'on ' + on + ', territories ' + before + ' -> ' + C.cells.length + ', in study ' + vals.filter((v) => v === 1).length + ', others ' + vals.filter((v) => v === 0).length + ', colours ' + cols + ', group ' + grp + ' in palette ' + inPal + ', population row ' + row; })()""")))
+            js2("(() => { MAPV._kf = MAPV.fill; MAPV.fill = 'in_study'; })()"); js2("restyle(true)"); pg.wait_for_timeout(2000)
+            el = pg.query_selector("#datamap"); el and el.screenshot(path=os.path.join(OUT, f"{i + 1:02d}_{st}_in_study.png"))
+            js2("(() => { MAPV.fill = MAPV._kf; })()"); js2("restyle(true)"); pg.wait_for_timeout(1500)
             errors.append("map tex: " + json.dumps(js2("(() => { const T = mapTable(); return texTable(T.caption, T.head, T.rows, T.nums, T.notes).split('\\n').slice(4, 9).join(' ⏎ ').slice(0, 400); })()")) + " | bib shown: " + str(js2("(bibOf(false, mapTable()).match(/^@misc\\{[^,]+/gm) || []).join(' ')")) + " | bib all: " + str(js2("(bibOf(true, {}).match(/^@misc/gm) || []).length")) + " | buttons " + str(js2("document.querySelectorAll('[data-texcopy],[data-bibcopy]').length")))
             errors.append("sources: " + str(js2("(() => { const o = document.querySelector('#ex-sources'); const c = o && o.nextElementSibling; return c ? c.querySelectorAll('li').length + ' items, bib link ' + !!c.querySelector('a[href$=\"citations.bib\"]') + ', region lines ' + c.querySelectorAll('[id^=src-rate-]').length : 'none'; })()")) + "; description cites bib: " + str(js2("autoFootnote().includes('citations.bib')")))
             errors.append("periods: " + str(js2("(() => { const k = MAPV.fill2; MAPV.fill2 = 'rain'; const t = periodsNote(false, statsInUse(), new Set(['imagery', 'rates'])); MAPV.fill2 = k; return t; })()")))

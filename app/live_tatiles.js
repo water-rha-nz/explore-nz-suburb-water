@@ -3,7 +3,8 @@
 // information are tabs added additively (Census, Property, Imagery, Climate, Water services). Water services are territory-level:
 // smart meter deployments (grade A values) and the current charging scheme; each suburb takes its territory's value.
 "use strict";
-MAPV.cats = new Set(jget("map-cats", ["Census", "Property (LINZ)", "Imagery", "Climate", "Water services"]));
+MAPV.cats = new Set(jget("map-cats", ["Study", "Census", "Property (LINZ)", "Imagery", "Climate", "Water services"]));
+if (!store.get("map-cats-study", "")) { MAPV.cats.add("Study"); store.set("map-cats", JSON.stringify([...MAPV.cats])); store.set("map-cats-study", "1"); }
 MAPV.taScope = store.get("map-tascope", "study"); MAPV.taSize = store.get("map-tasize", "sections");
 // ---- territory-level water service statistics
 const today_ = () => new Date().toISOString().slice(0, 10);
@@ -29,6 +30,13 @@ const WS = [
   ["c_vol", "Volumetric water charge ($/m³)", 2, (c) => (taCharge(c) || {}).vol, "The current residential per-m³ water charge (drinking water only)."],
   ["c_thr", "Water threshold (L/day)", 0, (c) => (taCharge(c) || {}).thr, "The current residential water threshold in litres per day: depending on the provider, the per-m³ charge applies above it, or the per-m³ rate applies up to it (see the provider's charging rule)."],
   ["c_volumetric", "Charged by volume (1 = yes)", 0, (c) => { const r = taCharge(c); return r ? r.volumetric : null; }, "1 where households pay for the water they use (volumetric or two-part charging); 0 for fixed charges only."]];
+// "In this study": 1 for the study's territories (and their suburbs), 0 for the rest. On any level (colour, boundary, area, size), the map
+// shows the population: every territory, and the suburbs of every region loaded; the study's are then at the high end of the scheme
+const inStudyTA = (c) => { const st = studyOf_(); return st ? ((st.ta_codes || []).includes(c) ? 1 : 0) : 1; };
+const IN_STUDY = "in_study";
+function studyStatOn() { const k = IN_STUDY; try { return [MAPV.fill, MAPV.fill2, MAPV.fill3, MAPV.taSize, MAPV.sizeBy].includes(k) || ["fill", "edge", "wsa"].some((id) => lvOn(id) && LV(id).get() === k); } catch (_) { return false; } }
+FILLS.push([IN_STUDY, "In this study (1 = yes)", 0, (s) => { const c = s.__ta !== undefined ? s.__ta : subTa(s); return c ? inStudyTA(c) : null; }, ["study"]]); WS_TA[IN_STUDY] = inStudyTA;
+INFO[IN_STUDY] = "1 where the suburb's territory is one of this study's, 0 elsewhere. With it on any level, the map shows every territory and the suburbs of every region loaded, with the study's highlighted (Load all suburbs in the Display panel adds the rest of New Zealand's).";
 for (const [k, l, d, f, info] of WS) { if (FILLS.some((x) => x[0] === k)) continue; FILLS.push([k, l, d, (s) => { const c = subTa(s); return c ? f(c) : null; }, [k.startsWith("m_") ? "meters" : "rates"]]); WS_TA[k] = f; INFO[k] = info; }
 
 if (MD.rows == null && typeof mdLoad === "function") mdLoad().then(() => { if (typeof restyle === "function" && $("#mv-map")) restyle(true); });
@@ -82,7 +90,7 @@ const scaleW = (w) => MAPV.taScale === "log" ? Math.max(0.05, Math.log10(1 + Mat
 const svgText = (x, y, size, txt, attrs, css) => `<text transform="translate(${x},${y}) scale(${size / 100})" style="pointer-events:none;font-size:100px;${css || ""}" ${attrs || ""}>${esc(txt)}</text>`;
 function carto() {
   const f = fillOf(MAPV.fill), st = studyOf_(), inStudy = (c) => st && (st.ta_codes || []).includes(c);
-  const tas = (BATCH.tas || []).filter((t) => MAPV.taScope === "all" || inStudy(t.code));
+  const tas = (BATCH.tas || []).filter((t) => MAPV.taScope === "all" || studyStatOn() || inStudy(t.code));
   const subsBy = new Map(); for (const x of allSubs()) { if (!resident(x.s)) continue; const c = taOfSub(x.s, x.g); if (!c) continue; (subsBy.get(c) || subsBy.set(c, []).get(c)).push(x); }
   const loadedSec = [...subsBy.values()].flat().reduce((t, x) => t + (+x.s.sections || 0), 0), loadedSa2 = tas.filter((t) => subsBy.has(t.code)).reduce((t, x) => t + (+x.sa2 || 0), 0);
   const perSa2 = loadedSa2 ? loadedSec / loadedSa2 : 400;
@@ -456,3 +464,11 @@ document.addEventListener("change", (e) => { const t = e.target; if (!t || !t.ma
   MSTYLE.annotSize = t.value === "" ? 1 : Math.max(0.2, Math.min(5, +t.value)); store.set("map-style", JSON.stringify(MSTYLE)); restyle(true); });
 document.addEventListener("click", (e) => { const b = e.target && e.target.closest && e.target.closest("#mv-legend [data-mvannotshow]"); if (!b) return; e.preventDefault();
   MSTYLE.annotShow = MSTYLE.annotShow === false; store.set("map-style", JSON.stringify(MSTYLE)); restyle(true); });
+
+// with "In this study" on: how much of the population is loaded, and a button to load every region's suburbs
+function popRowHTML() { if (!studyStatOn()) return ""; const idx = (D.index || []).map((r) => r.id), have = idx.filter((id) => D.regions[id] && Array.isArray(D.regions[id].suburbs)).length;
+  return `<div class="small" style="margin:4px 0"><b>Population</b>: every territory; suburbs of ${fmt(have)} of ${fmt(idx.length)} regions loaded${have < idx.length ? ` <button type="button" class="btn" data-mvpopload style="padding:0 6px;font-size:11px" title="Loads the published figures of every region (once), so all of New Zealand's suburbs are shown">${MAPV.popBusy ? esc(MAPV.popBusy) : "Load all suburbs"}</button>` : ""}</div>`; }
+document.addEventListener("click", async (e) => { const b = e.target && e.target.closest && e.target.closest("[data-mvpopload]"); if (!b || MAPV.popBusy) return; e.preventDefault();
+  const ids = (D.index || []).map((r) => r.id).filter((id) => !(D.regions[id] && Array.isArray(D.regions[id].suburbs)));
+  try { await ensureRegions(ids, (i, n, name) => { MAPV.popBusy = `Loading ${i}/${n}: ${name}`; const el = $("[data-mvpopload]"); if (el) el.textContent = MAPV.popBusy; }); toastMsg("All regions' suburbs loaded"); }
+  catch (err) { toastMsg("Not all loaded: " + err.message); } MAPV.popBusy = ""; restyle(true); });
