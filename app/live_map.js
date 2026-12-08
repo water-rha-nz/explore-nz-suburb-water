@@ -282,8 +282,8 @@ function itemDots(it, px, rings) {
 const DOT_MIN = 5;
 // map units per screen pixel for the view box being drawn: the SVG fits the box inside its on-screen size (xMidYMid meet), so the
 // tighter of width and height sets the scale (right whether the map is limited by its width or its height)
-// with a study inset (exploded map), the data map's symbols are drawn at the inset's scale so they read normally there
-const svgPx = (svg, box) => { const r = svg.getBoundingClientRect(), k = svg.closest && svg.closest("#mv-map") && MAPV.exS > 1 ? MAPV.exS : 1; if (!r.width || !r.height) return box[2] / 800 / k; return 1 / Math.min(r.width / box[2], r.height / box[3]) / k; };
+// exploded map: the px for the layers is set from the pieces in view (MAPV.exPx, live_svgexport.js)
+const svgPx = (svg, box) => { if (MAPV.exPx && svg.closest && svg.closest("#mv-map")) return MAPV.exPx; const r = svg.getBoundingClientRect(); if (!r.width || !r.height) return box[2] / 800; return 1 / Math.min(r.width / box[2], r.height / box[3]); };
 function presenceCells(svg, box, px, step, only = { pools: true, green: true }) {
   const regs = studyRegions().filter(([, g]) => g.suburbs.some((s) => Array.isArray(s.geom) && inView(bboxOf(s), box, 0)));
   const cells = [];
