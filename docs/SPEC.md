@@ -1567,3 +1567,51 @@ Each About diagram has **Edit text** beside Copy SVG and Download SVG. This cove
 ## 110. Temporal chevrons without crossing marks
 
 The temporal chevrons (compact, codes-only and vertical codes-only) no longer carry × marks or the "× crosses; nested" note. How the segments combine is stated in the surrounding text instead.
+
+## 111. Exploded regions (map view)
+
+Export settings → **Exploded regions**, or *Exploded* in the Display panel's Show row (map view only).
+
+**Pieces:**
+- Each regional council (its territories), or this study's area as one inset.
+- A piece is a copy of the whole map, with every layer: territories, suburbs, glyphs, dots and labels. It is clipped to the region's outline, or to a rectangular panel with a background and frame.
+
+**Placement:**
+- **Out from the centre:** from New Zealand's centre or each island's. *Distance ×* is the fraction of each piece's distance from the centre that it moves.
+- **In a column** to the right or left of New Zealand, north to south. *Height (× NZ)* sets each piece's height, and *Gap ×* the space from New Zealand.
+
+**Size** (regional council pieces):
+- *Size ×*: a factor for every piece.
+- *Enlarge small regions* (0–1): moves each region's area toward the median.
+- *Region size by:*
+  - Their real area; or
+  - As the suburbs are sized (the Size by setting); or
+  - Sections, titles or pools totalled over the region's suburbs.
+
+  With a characteristic, a region's drawn area is in proportion to its total, the densest region at full size. Regions without suburbs loaded keep their real size.
+- *Regions that move:* all, or only this study's, with the others staying in place.
+
+**In place:**
+- With regional council pieces: a ghost of the map (opacity, 0 for none).
+- With the study inset: the whole map.
+- Optional leader lines from where each piece is (an inset also gets its outline in place), the pieces' names (size and colour), and an outline or frame (colour and width).
+
+**Study inset symbols:** the data map's symbols and dots are drawn at the inset's scale, so they read normally there (and small on the national map).
+
+**Notes:**
+- While exploded, the copies don't take clicks.
+- Reset zoom frames the exploded map.
+- The SVG export keeps the same markup: a `<defs>` group used by each piece, with clip paths.
+
+## 112. Interactive HTML export
+
+*Export → Interactive HTML* (data map and region view), and *Interactive HTML* beside Download SVG in Export settings, saves one self-contained HTML file. It works offline in any browser.
+- **Content:** the map as exported, with the export settings, title, legend, table, mini targets and exploded regions. In the region view, the region map as shown.
+- **Navigation:** zoom (wheel, + / −, double-click), pan (drag) and Reset.
+- **Hover details:** from each feature's text.
+- **Footer:** the description and sources.
+
+## 113. Suburb names and pool dots in the map view
+
+- **Suburb names:** the font size is set in the label's style, so the page's CSS can't shrink the text to a halo. Names that would overlap one already placed are left out, larger suburbs first.
+- **Pool and garden dots:** in views up to 15 km wide (below the 2.5 km full-zoom level), every pool and garden of the regions in view is drawn as its own dot. They come from the region's full lists, loaded once per region as in the region view, and the note says how many are in view. Until the lists load, the grid cells are shown.

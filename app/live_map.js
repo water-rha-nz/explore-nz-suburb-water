@@ -257,8 +257,18 @@ function presenceLayer(svg, box, px) {
     const noP = !it.pools.length, noG = !(it.greens || []).length;
     return (noP || noG ? presenceCells(svg, box, px, 100, { pools: noP, green: noG }) : "") + itemDots(it, px, box[2] <= IMG_ZOOM);
   }
+  // zoomed in (a view up to DOT_ITEMS_W wide): every pool and garden of the regions in view as its own dot, from the region's full
+  // lists (loaded once per region, as the region view does), so their spread shows; until loaded, the grid cells
+  if (box[2] <= DOT_ITEMS_W && typeof rgData === "function") { const regs = studyRegions().filter(([, g]) => g.suburbs.some((s) => Array.isArray(s.geom) && inView(bboxOf(s), box, 0))).map(([k]) => k);
+    const ds = regs.map((k) => [k, rgData(k)]), wait = ds.filter(([, d]) => !d.pools || (MAPV.pres.has("green") && !d.greens));
+    for (const [k, d] of wait) if (!d.busy.pools) rgLoadPools(k).then(() => { const sv = liveSvg(svg); if (sv && BATCH.view && BATCH.view.id === "ovw") dynLayers(sv, BATCH.view.box); });
+    if (!wait.length) { const b = [box[0], -(box[1] + box[3]), box[0] + box[2], -box[1]], m = 10 * DOT_MIN * px, inB = (p) => +p.x > b[0] - m && +p.x < b[2] + m && +p.y > b[1] - m && +p.y < b[3] + m;
+      const P = MAPV.pres.has("pools") ? ds.flatMap(([, d]) => d.pools || []).filter(inB) : [], Gs = MAPV.pres.has("green") ? ds.flatMap(([, d]) => d.greens || []).filter(inB) : [];
+      MAPV.note = `Each pool and garden as its own dot: ${fmt(P.length)} pools, ${fmt(Gs.length)} gardens in view.`;
+      return itemDots({ pools: MAPV.pres.has("pools") ? ds.flatMap(([, d]) => d.pools || []).filter(inB) : [], greens: MAPV.pres.has("green") ? ds.flatMap(([, d]) => d.greens || []).filter(inB) : [] }, px, false); } }
   return presenceCells(svg, box, px, Math.max(100, niceStep(30 * px)));
 }
+const DOT_ITEMS_W = 15000;   // view width (m) below which pools and gardens are drawn one dot each
 function itemDots(it, px, rings) {
   let h = "";
   if (MAPV.pres.has("green")) for (const p of it.greens || []) { const r0 = Math.sqrt((+p.veg || 0) / Math.PI), r = Math.max(r0, DOT_MIN * px);
@@ -272,7 +282,8 @@ function itemDots(it, px, rings) {
 const DOT_MIN = 5;
 // map units per screen pixel for the view box being drawn: the SVG fits the box inside its on-screen size (xMidYMid meet), so the
 // tighter of width and height sets the scale (right whether the map is limited by its width or its height)
-const svgPx = (svg, box) => { const r = svg.getBoundingClientRect(); if (!r.width || !r.height) return box[2] / 800; return 1 / Math.min(r.width / box[2], r.height / box[3]); };
+// with a study inset (exploded map), the data map's symbols are drawn at the inset's scale so they read normally there
+const svgPx = (svg, box) => { const r = svg.getBoundingClientRect(), k = svg.closest && svg.closest("#mv-map") && MAPV.exS > 1 ? MAPV.exS : 1; if (!r.width || !r.height) return box[2] / 800 / k; return 1 / Math.min(r.width / box[2], r.height / box[3]) / k; };
 function presenceCells(svg, box, px, step, only = { pools: true, green: true }) {
   const regs = studyRegions().filter(([, g]) => g.suburbs.some((s) => Array.isArray(s.geom) && inView(bboxOf(s), box, 0)));
   const cells = [];
@@ -354,9 +365,14 @@ function dynLayers(svg, box) {
   gP.innerHTML = photo + chips + (level === "groups" ? "" : `<g style="pointer-events:none">${presenceLayer(svg, box, px)}</g>`) + (level === "items" ? "" : `<g id="mv-sym" style="pointer-events:auto">${symbolLayer(box, px, level)}</g>`);
   let lab = "";
   if (MAPV.labels && box[2] < 80000) { const G = MAPV.layout === "tiles" ? tileGrid() : null;
-    for (const { s } of allSubs()) { const [x, y] = G ? G.pos.get(s.linz_id) || centroid(s) : centroid(s); if (x < box[0] || x > box[0] + box[2] || -y < box[1] || -y > box[1] + box[3]) continue;
-      const ms = typeof MSTYLE === "object" ? MSTYLE : null, ls = ms ? +ms.labelSize || 1 : 1;
-      lab += `<text x="${x}" y="${-y + (G ? G.L * 0.46 + 12 * px : 16 * px)}" font-size="${14 * px * ls}" font-weight="600" text-anchor="middle" style="${ms ? `font-family:${ms.labelFont};` : ""}fill:${ms ? ms.labelColour : "var(--ink)"};paint-order:stroke;stroke:${ms ? ms.bg : "var(--panel)"};stroke-width:${4 * px * ls}px">${esc(s.name)}</text>`; } }
+    // the font size goes in the style (the page's CSS would otherwise set it, leaving only the halo); names that would overlap one
+    // already placed are left out (larger suburbs first), so zoomed out the map shows fewer, readable names
+    const ms = typeof MSTYLE === "object" ? MSTYLE : null, ls = ms ? +ms.labelSize || 1 : 1, fsz = 14 * px * ls, placed = [];
+    const cand = allSubs().map(({ s }) => { const [x, y] = G ? G.pos.get(s.linz_id) || centroid(s) : centroid(s); return { s, x, y, a: +s.area_km2 || +s.sections || 0 }; })
+      .filter(({ x, y }) => !(x < box[0] || x > box[0] + box[2] || -y < box[1] || -y > box[1] + box[3])).sort((p, q) => q.a - p.a);
+    for (const { s, x, y } of cand) { const ty = -y + (G ? G.L * 0.46 + 12 * px : 16 * px), w = s.name.length * fsz * 0.58 + 6 * px, bb = [x - w / 2, ty - fsz, x + w / 2, ty + fsz * 0.3];
+      if (placed.some((q) => bb[0] < q[2] && bb[2] > q[0] && bb[1] < q[3] && bb[3] > q[1])) continue; placed.push(bb);
+      lab += `<text x="${x}" y="${ty}" text-anchor="middle" style="font-size:${fsz}px;font-weight:600;${ms ? `font-family:${ms.labelFont};` : ""}fill:${ms ? ms.labelColour : "var(--ink)"};paint-order:stroke;stroke:${ms ? ms.bg : "var(--panel)"};stroke-width:${3 * px * ls}px;stroke-linejoin:round">${esc(s.name)}</text>`; } }
   gL.innerHTML = lab;
   const n = $("#mv-note"); if (n) n.textContent = MAPV.note;
 }
@@ -391,7 +407,7 @@ function legendHTML() {
   const row = (label, body, title) => `<tr><th scope="row" class="mv-dl" ${title ? `title="${esc(title)}"` : ""}>${label}</th><td class="mv-dc">${body}</td></tr>`;
   const geo = MAPV.layout !== "carto";
   let set = row("Show", `<span class="row" style="gap:3px;flex-wrap:wrap">${LAYERS.map(([k, l, d]) => { const on = MAPV.layers && MAPV.layers.has(k);
-      return `<button type="button" class="btn" data-mvlayer="${k}" aria-pressed="${on}" title="${esc(d)}" style="padding:1px 7px;font-size:12px;${on ? "border-color:var(--accent);background:var(--accent-soft)" : ""}">${on ? "✓ " : "+ "}${l}</button>`; }).join("")}${!geo && typeof MSTYLE === "object" && (MSTYLE.annot || []).length ? (() => { const on = MSTYLE.annotShow !== false;
+      return `<button type="button" class="btn" data-mvlayer="${k}" aria-pressed="${on}" title="${esc(d)}" style="padding:1px 7px;font-size:12px;${on ? "border-color:var(--accent);background:var(--accent-soft)" : ""}">${on ? "✓ " : "+ "}${l}</button>`; }).join("")}${MAPV.layout === "geo" && typeof MSTYLE === "object" ? `<button type="button" class="btn" data-mvexplode aria-pressed="${!!MSTYLE.explode}" title="Explode the regional councils out from the centre (settings: Export → Export settings → Exploded regions)" style="padding:1px 7px;font-size:12px;${MSTYLE.explode ? "border-color:var(--accent);background:var(--accent-soft)" : ""}">${MSTYLE.explode ? "✓ " : "+ "}Exploded</button>` : ""}${!geo && typeof MSTYLE === "object" && (MSTYLE.annot || []).length ? (() => { const on = MSTYLE.annotShow !== false;
         return `<button type="button" class="btn" data-mvannotshow aria-pressed="${on}" title="Show or hide the annotations on the map; the chosen statistics stay selected (tables, description, mini targets)" style="padding:1px 7px;font-size:12px;${on ? "border-color:var(--accent);background:var(--accent-soft)" : ""}">${on ? "✓ " : "+ "}Annotations</button>`; })() : ""}</span>`, "Layers, combined")
     + row("Territories", seg("data-mvscope", MAPV.taScope, [["study", "This study's"], ["all", "All"]]));
   const main = set; set = "";
