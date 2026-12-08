@@ -46,7 +46,7 @@ const FILLS = [
   ["et0", "Annual evapotranspiration ET₀ (mm)", 0, (s) => s.climate_annual && s.climate_annual.et0_mm, ["openmeteo"]],
   ["deficit", "Rainfall − ET₀ (mm/yr)", 0, (s) => s.climate_annual && s.climate_annual.rain_mm - s.climate_annual.et0_mm, ["openmeteo"], true],
 ];
-const FILL_GROUP = (f) => !f[4] ? "" : f[4].some((k) => k === "meters" || k === "rates") ? "Water services" : f[4].some((k) => k.startsWith("cen_")) ? "Census" : f[4].includes("openmeteo") ? "Climate" : f[4].includes("imagery") ? "Imagery" : "Property (LINZ)";
+const FILL_GROUP = (f) => !f[4] ? "" : f[4].includes("study") ? "Study" : f[4].some((k) => k === "meters" || k === "rates") ? "Water services" : f[4].some((k) => k.startsWith("cen_")) ? "Census" : f[4].includes("openmeteo") ? "Climate" : f[4].includes("imagery") ? "Imagery" : "Property (LINZ)";
 const fillOf = (k) => FILLS.find((x) => x[0] === k) || FILLS[0];
 const INFO = {
   hh_size: "Mean number of usual residents per household. Census household composition by size, for each Statistical Area 2 (SA2), apportioned to suburbs by their share of each SA2's residential sections. Why it matters: more people per household means more water used per home (showers, laundry, toilets), but usually less per person, because fixed uses such as gardens, leaks and appliances are shared.",
@@ -84,7 +84,8 @@ const finite = (v) => v != null && isFinite(v);
 
 // the header's study filters the overview to its TAs' regions with data (none if it has none yet)
 const studyOf_ = () => (typeof studyOf === "function" ? studyOf() : null);
-const studyRegions = () => { const st = studyOf_(), all = Object.entries(D.regions || {}); return st ? all.filter(([, g]) => (st.ta_codes || []).includes(g.ta_code)) : all; };
+// the regions on the map: this study's; with the "In this study" statistic on a level, every region loaded (the population)
+const studyRegions = () => { const st = studyOf_(), all = Object.entries(D.regions || {}).filter(([, g]) => Array.isArray(g.suburbs)); return st && !(typeof studyStatOn === "function" && studyStatOn()) ? all.filter(([, g]) => (st.ta_codes || []).includes(g.ta_code)) : all; };
 const allSubs = () => studyRegions().flatMap(([k, g]) => g.suburbs.filter((s) => Array.isArray(s.geom) && s.geom.length).map((s) => ({ s, k, g })));
 const bboxOf = (s) => MAPV.bb[s.linz_id] || (MAPV.bb[s.linz_id] = mapBox([s.geom]));
 function centroid(s) {
@@ -104,6 +105,8 @@ function skewness(v) { const n = v.length; if (n < 3) return 0; const m = v.redu
   return sd ? v.reduce((t, x) => t + ((x - m) / sd) ** 3, 0) / n : 0; }
 function scaleFor(f) {
   if (!f || !f[3]) return null;
+  // "In this study" (0 / 1): the two ends of the scheme, the study's at the dark end, whatever the scale setting
+  if (f[0] === "in_study") return { t: (v) => (v ? 1 : 0), inv: (u) => (u >= 0.5 ? 1 : 0), lo: 0, hi: 1, digits: 0, key: f[0] };
   const v = allSubs().map(({ s }) => f[3](s)).filter(finite); if (!v.length) return null;
   let lo = Math.min(...v), hi = Math.max(...v); const div = !!f[5];
   if (div) { const m = Math.max(Math.abs(lo), Math.abs(hi)) || 1; lo = -m; hi = m; }
@@ -402,14 +405,14 @@ const hd = (t) => `<div class="muted" style="font-size:11px;text-transform:upper
 function legendHTML() {
   const el = $("#mv-legend"); if (!el) return;
   const subs = allSubs(), years = [...new Set(subs.flatMap(({ s }) => Object.keys(s.census || {})))].sort();
-  const allGroups = ["Census", "Property (LINZ)", "Imagery", "Climate", "Water services"], groups = allGroups.filter((g) => MAPV.cats.has(g));
+  const allGroups = ["Study", "Census", "Property (LINZ)", "Imagery", "Climate", "Water services"], groups = allGroups.filter((g) => MAPV.cats.has(g));
   const LAYERS = [["map", "Map", "GIS outlines and places"], ["territories", "Territories", "With the map: their outlines; without: unnamed areas, sized by water service"], ["suburbs", "Suburbs", "With the map: their outlines; without: areas inside their territory"]];
   const row = (label, body, title) => `<tr><th scope="row" class="mv-dl" ${title ? `title="${esc(title)}"` : ""}>${label}</th><td class="mv-dc">${body}</td></tr>`;
   const geo = MAPV.layout !== "carto";
   let set = row("Show", `<span class="row" style="gap:3px;flex-wrap:wrap">${LAYERS.map(([k, l, d]) => { const on = MAPV.layers && MAPV.layers.has(k);
       return `<button type="button" class="btn" data-mvlayer="${k}" aria-pressed="${on}" title="${esc(d)}" style="padding:1px 7px;font-size:12px;${on ? "border-color:var(--accent);background:var(--accent-soft)" : ""}">${on ? "✓ " : "+ "}${l}</button>`; }).join("")}${MAPV.layout === "geo" && typeof MSTYLE === "object" ? `<button type="button" class="btn" data-mvexplode aria-pressed="${!!MSTYLE.explode}" title="Explode the regional councils out from the centre (settings: Export → Export settings → Exploded regions)" style="padding:1px 7px;font-size:12px;${MSTYLE.explode ? "border-color:var(--accent);background:var(--accent-soft)" : ""}">${MSTYLE.explode ? "✓ " : "+ "}Exploded</button>` : ""}${!geo && typeof MSTYLE === "object" && (MSTYLE.annot || []).length ? (() => { const on = MSTYLE.annotShow !== false;
         return `<button type="button" class="btn" data-mvannotshow aria-pressed="${on}" title="Show or hide the annotations on the map; the chosen statistics stay selected (tables, description, mini targets)" style="padding:1px 7px;font-size:12px;${on ? "border-color:var(--accent);background:var(--accent-soft)" : ""}">${on ? "✓ " : "+ "}Annotations</button>`; })() : ""}</span>`, "Layers, combined")
-    + row("Territories", seg("data-mvscope", MAPV.taScope, [["study", "This study's"], ["all", "All"]]));
+    + row("Territories", seg("data-mvscope", MAPV.taScope, [["study", "This study's"], ["all", "All"]]) + (typeof popRowHTML === "function" ? popRowHTML() : ""));
   const main = set; set = "";
   if (!geo && MAPV.layers.has("territories") && typeof MSTYLE === "object") set += row("Territory labels", `${seg("data-mvlabelmode", MSTYLE.labelFixed ? "same" : "scaled", [["scaled", "Scaled to area"], ["same", "Same size"]])}
     <label class="small" style="display:block;margin-top:4px">Annotation size × <input type="number" data-mvannotsize value="${esc(MSTYLE.annotSize || 1)}" min="0.2" max="5" step="0.1" style="width:64px"></label>

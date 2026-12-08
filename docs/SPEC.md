@@ -1650,3 +1650,11 @@ Export settings → **Exploded regions**, or *Exploded* in the Display panel's S
   - *Offset →* / *↓* shift the columns.
 - **Dragging (Export settings open):** each exploded region and each blow-up can be dragged on the map to move it. Moves are saved (MSTYLE.exPos, in map units, per piece), kept in the SVG export, and cleared with *Reset positions* in Exploded regions. Leader lines and names follow on release.
 - **Large transforms:** each piece's move and scale is written about its own centre (translate · scale · translate back). Browsers draw SVG transforms with limited precision, and a piece whose translation in NZTM metres times its scale passed about 16.7 million wasn't drawn at all.
+
+## 118. "In this study" statistic
+
+A statistic in its own **Study** group of the Display panel's statistics: 1 where a suburb's or territory's territory is one of this study's, 0 elsewhere.
+- **Levels:** it can go on any level: area fill, boundary colour, water service area colour, or size.
+- **The population:** while it is on a level, the map shows every territory (the *Territories* scope is overridden) and the suburbs of every region loaded, not only the study's.
+- **Colours:** it always uses the two ends of the level's scheme, the study's at the dark end, whatever the scale setting.
+- **Population row:** the Display panel's Territories row adds a *Population* line (how many regions' suburbs are loaded). *Load all suburbs* loads the published figures of every remaining region (once), so all of New Zealand's suburbs are shown.
