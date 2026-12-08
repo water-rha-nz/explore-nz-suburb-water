@@ -1634,3 +1634,9 @@ Export settings → **Exploded regions**, or *Exploded* in the Display panel's S
   - Each blow-up is named by its region and outlined in its region, with a leader line.
 - **Detail when zoomed:** the layers (fills, symbols, dots, territory overlays) are drawn for what the view shows through each piece: the view mapped back by each piece's move and scale. Symbols are sized for the most enlarged piece in view. Zooming into a blow-up or an exploded region therefore shows its colours and symbols, and pool dots break up as they do when zooming the plain map.
 - **Region names:** drawn at screen size (12 px × *Name size*), largest pieces first. Each goes above its piece, else below, left, right or inside, whichever is clear of names already placed and of the blow-ups. Names are hidden once the view is under half the exploded map's width.
+
+## 116. Exploded regions: performance
+
+- **Plain regions:** regions without this study's data are drawn straight from their own territory outlines, styled as the base map. They are not copies of the whole map, and have no clip paths or masks.
+- **Copies:** only regions with study data, the ghost (base map only), study insets and blow-ups use copies. A national exploded map therefore draws the full map content a few times rather than once per region.
+- **Zoomed into one enlarged piece:** when a piece (a blow-up, mostly) fills over half the view, the layers are drawn for that piece alone, so detail and any loading of single pool dots follow it rather than everything the view touches.
