@@ -1444,7 +1444,7 @@ Configure → 2.2 → *Provider codes in your files*:
 - **Codes:** S0–S5 run in sequence: national (database), island, city / water service area, district / suburb, household / water meter, end use / fixture. City, district, household and end use follow Di Mauro et al. (2021); national and island are stated as added levels.
 - **Suburb vs DMA:** a suburb is described as a statistical area that may coincide with a DMA.
 - **End uses:** shower, bath, faucet, toilet, washing machine, dishwasher, leakage, other (Mazzoni et al. 2023). There is no "CNZ event".
-- **Service area:** the provider's whole service area (every territory with its code) is drawn, with a note that a provider can serve several councils.
+- **Service area:** the provider's whole service area (every territory with its code) is drawn; see section 119 for how a provider serving several councils is shown.
 - **Credit:** "Stats NZ, Territorial Authority 2023 (generalised), CC BY 4.0" (or "Regional Council 2025 (clipped)" as the fallback), and suburbs, parcels and fixtures marked illustrative.
 - **Code table:** gains a Matrix column with the segmentation matrix's codes (S0, SR, S1, S2, S3, SE).
 - **S0 on the spatial map:** a solid S0 frame encloses the whole of New Zealand (both islands): all providers in the database. Inside it, the dashed S1 frame marks the island.
@@ -1658,3 +1658,11 @@ A statistic in its own **Study** group of the Display panel's statistics: 1 wher
 - **The population:** while it is on a level, the map shows every territory (the *Territories* scope is overridden) and the suburbs of every region loaded, not only the study's.
 - **Colours:** it always uses the two ends of the level's scheme, the study's at the dark end, whatever the scale setting.
 - **Population row:** the Display panel's Territories row adds a *Population* line (how many regions' suburbs are loaded). *Load all suburbs* loads the published figures of every remaining region (once), so all of New Zealand's suburbs are shown.
+
+## 119. About spatial (b): a provider serving several councils; clearer zoom lines
+
+- **Overlap fixed:** the New Zealand map is capped at 262 px wide and the service-area panel starts at x = 298, so the S0 frame no longer runs through the panel or its notes. The S0 caption wraps to two lines inside the map's column. Component crops: New Zealand 0–290, Service area 290–522.
+- **Zoom lines:** each zoom (map → service area → suburb → household) is a translucent wedge in the target level's colour with solid edges, from a source box to the enlarged box. Dashed gold lines now mean only the S1 island frame. The map marks the service area with a box.
+- **Several councils:** when signed in, a provider that serves more than one territory is preferred (one at random; currently Tiaki Wai: Wellington, Hutt, Upper Hutt, Porirua). Without one, the random territory's provider is used. In the panel, council boundaries are dark dashes on a white casing (suburbs stay thin white lines). The service area's outer edge is gold, and each council carries a number. Below the panel, a legend gives the gold service-area line ("service area: N councils"), the council-boundary line, and the numbered council names (up to 6; then "and N more"). A one-council provider gets "a provider can serve several councils" instead.
+- **Heading:** "<provider name>: service area", from the `providers` table (loaded with the outlines after sign-in; the provider code if not loaded). The map fills the served territories in the S2 colour (it was S3).
+- **Before sign-in** (regional councils): the heading is the region's name, and the legend reads "regional council outline" and "councils and providers show after sign-in".

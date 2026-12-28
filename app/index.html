@@ -7652,23 +7652,33 @@ function nzRegions() { const R = ((typeof STATIC === "object" && STATIC.nz_regio
 const NORTH = new Set(["01", "02", "03", "04", "05", "06", "07", "08", "09"]);
 const END_USES = ["shower", "bath", "faucet", "toilet", "washing machine", "dishwasher", "leakage", "other"];
 function spatialB() {
-  const W = 760, H = 540, mx = 14, my = 46, mh = 360; let h = "";
+  const W = 760, H = 540, mx = 14, my = 46, mh = 360, mw = 262; let h = "";   // the map fits mh tall and mw wide, clear of the service-area panel
   const regs = nzRegions(), tas = (typeof BATCH === "object" && BATCH.tas) || [], picks = tas.filter((t) => t.geom && t.geom.coordinates && !["067", "999"].includes(t.code));
   let units = [], chosen = null, credit;
-  if (picks.length) { const all = picks.flatMap((t) => t.geom.coordinates.flat(2)), x0 = Math.min(...all.map((p) => p[0])), y1 = Math.max(...all.map((p) => p[1])), y0 = Math.min(...all.map((p) => p[1])), k = mh / (y1 - y0);
+  if (picks.length) { const all = picks.flatMap((t) => t.geom.coordinates.flat(2)), x0 = Math.min(...all.map((p) => p[0])), x1 = Math.max(...all.map((p) => p[0])), y1 = Math.max(...all.map((p) => p[1])), y0 = Math.min(...all.map((p) => p[1])), k = Math.min(mh / (y1 - y0), mw / (x1 - x0));
     const P2 = ([x, y]) => [f1(mx + (x - x0) * k), f1(my + (y1 - y) * k)];
     units = picks.map((t) => { const pts = t.geom.coordinates.flat(2), cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
       return { t, name: t.name, north: cy > 5500000 || (cx > 1720000 && cy > 5350000 && cx < 2100000), rings: t.geom.coordinates.flatMap((poly) => poly.map((r) => r.map(P2))), nztm: t.geom.coordinates }; });
     chosen = units[Math.floor(rnd() * units.length)]; credit = "Boundaries: Stats NZ, Territorial Authority 2023 (generalised), CC BY 4.0"; }
-  else { const B = [166.3, -47.4, 178.7, -34.3], k = mh / (B[3] - B[1]), cosl = Math.cos(41 * Math.PI / 180), P = ([lon, lat]) => [f1(mx + (lon - B[0]) * cosl * k), f1(my + (B[3] - lat) * k)];
+  else { const B = [166.3, -47.4, 178.7, -34.3], cosl = Math.cos(41 * Math.PI / 180), k = Math.min(mh / (B[3] - B[1]), mw / ((B[2] - B[0]) * cosl)), P = ([lon, lat]) => [f1(mx + (lon - B[0]) * cosl * k), f1(my + (B[3] - lat) * k)];
     units = regs.map((r) => ({ name: r.name, north: NORTH.has(r.code), rings: r.rings.map((rg) => rg.map(P)), lonlat: r.rings })); chosen = units.length ? units[Math.floor(rnd() * units.length)] : null;
     credit = "Boundaries: Stats NZ, Regional Council 2025 (clipped), CC BY 4.0"; }
-  // a provider's service area: every territory it serves (a provider can serve several councils)
-  const prov = chosen && chosen.t && (chosen.t.prvdrs || [])[0], served = prov ? units.filter((u) => u.t && (u.t.prvdrs || []).includes(prov)) : chosen ? [chosen] : [];
+  // a provider's service area: every territory it serves. A provider serving several councils is preferred (one at random), so the
+  // figure shows that case; without one, the random territory's provider
+  const provs = (u) => (u && u.t && u.t.prvdrs) || [], count = new Map();
+  for (const u of units) for (const p of provs(u)) count.set(p, (count.get(p) || 0) + 1);
+  const multi = [...count.keys()].filter((p) => count.get(p) > 1);
+  let prov = provs(chosen)[0];
+  if (multi.length) { prov = multi[Math.floor(rnd() * multi.length)]; chosen = units.find((u) => provs(u).includes(prov)); }
+  const served = prov ? units.filter((u) => provs(u).includes(prov)) : chosen ? [chosen] : [];
+  const provName = (p) => ((((typeof BATCH === "object" && BATCH.providers) || []).find((x) => x.prvdr === p)) || {}).name || p;
   const north = chosen ? chosen.north : true, ring = (r) => "M" + r.map((p) => p.join(",")).join("L") + "Z";
+  // a zoom: a translucent wedge from a source box's two corners to the enlarged box's two corners (solid edges; dashes are kept for S1)
+  const wedge = (p1, p2, q1, q2, col) => `<path d="M${f1(p1[0])},${f1(p1[1])}L${f1(q1[0])},${f1(q1[1])}L${f1(q2[0])},${f1(q2[1])}L${f1(p2[0])},${f1(p2[1])}Z" fill="${col}" fill-opacity=".12"/>`
+    + `<path d="M${f1(p1[0])},${f1(p1[1])}L${f1(q1[0])},${f1(q1[1])}M${f1(p2[0])},${f1(p2[1])}L${f1(q2[0])},${f1(q2[1])}" stroke="${col}" stroke-opacity=".7" stroke-width="1" fill="none"/>`;
   h += `<text x="${mx}" y="20" font-size="${FS.l}" font-weight="700" fill="var(--ink)">New Zealand</text>`;
   for (const u of units) { const isl = u.north === north, me = served.includes(u);
-    h += `<path d="${u.rings.map(ring).join("")}" fill="${me ? SP.s3[0] : isl ? "#c9d6e6" : "#e2e5ea"}" stroke="#ffffff" stroke-width=".5"/>`; }
+    h += `<path d="${u.rings.map(ring).join("")}" fill="${me ? SP.s2[0] : isl ? "#c9d6e6" : "#e2e5ea"}" stroke="#ffffff" stroke-width=".5"/>`; }
   { const isl = units.filter((u) => u.north === north).flatMap((u) => u.rings).flat(), xs = isl.map((p) => p[0]), ys = isl.map((p) => p[1]);
     if (xs.length) { const bx = [Math.min(...xs) - 5, Math.min(...ys) - 5, Math.max(...xs) + 5, Math.max(...ys) + 5];
       h += `<rect x="${bx[0]}" y="${bx[1]}" width="${f1(bx[2] - bx[0])}" height="${f1(bx[3] - bx[1])}" rx="10" fill="none" stroke="${SP.s1[1]}" stroke-width="2" stroke-dasharray="6 4"/>` + chip(bx[2] - 26, bx[1] + 18, "S1", SP.s1); } }
@@ -7676,31 +7686,57 @@ function spatialB() {
   { const all = units.flatMap((u) => u.rings).flat(), xs = all.map((p) => p[0]), ys = all.map((p) => p[1]);
     if (xs.length) { const b = [Math.max(2, Math.min(...xs) - 12), Math.max(28, Math.min(...ys) - 12), Math.max(...xs) + 12, Math.min(my + mh + 10, Math.max(...ys) + 12)];
       h += `<rect x="${f1(b[0])}" y="${f1(b[1])}" width="${f1(b[2] - b[0])}" height="${f1(b[3] - b[1])}" rx="14" fill="none" stroke="${SP.s0[1]}" stroke-width="2.5"/>` + chip(b[0] + 8, b[1] + 20, "S0", SP.s0); } }
-  h += chip(mx, my + mh + 24, "S0", SP.s0) + `<text x="${mx + 32}" y="${my + mh + 23}" font-size="${FS.s}" fill="var(--ink)">all providers in the database: the whole of New Zealand</text>`
+  h += chip(mx, my + mh + 24, "S0", SP.s0) + `<text x="${mx + 32}" y="${my + mh + 23}" font-size="${FS.s}" fill="var(--ink)">all providers in the database:</text><text x="${mx + 32}" y="${my + mh + 39}" font-size="${FS.s}" fill="var(--ink)">the whole of New Zealand</text>`
     + `<text x="${mx}" y="${H - 8}" font-size="${FS.s}" fill="var(--muted)">${credit}. Suburbs, parcels and fixtures illustrative.</text>`;
-  // (A) the provider's service area, with illustrative suburbs; one highlighted (S3)
-  const A = [270, 46, 220, 220], Bx = [530, 46, 216, 216], Cx = [530, 296, 216, 196];
+  // (A) the provider's service area: its councils (numbered when several) filled with illustrative suburbs; one suburb highlighted (S3)
+  const A = [298, 46, 212, 220], Bx = [530, 46, 216, 216], Cx = [530, 296, 216, 196];
+  const rr = served.flatMap((u) => u.rings.flat());
+  if (rr.length) { const sx = rr.map((p) => +p[0]), sy = rr.map((p) => +p[1]), sb = [Math.min(...sx) - 3, Math.min(...sy) - 3, Math.max(...sx) + 3, Math.max(...sy) + 3];
+    h += wedge([sb[2], sb[1]], [sb[2], sb[3]], [A[0], A[1]], [A[0], A[1] + A[3]], SP.s2[0])
+      + `<rect x="${f1(sb[0])}" y="${f1(sb[1])}" width="${f1(sb[2] - sb[0])}" height="${f1(sb[3] - sb[1])}" fill="none" stroke="${SP.s2[0]}" stroke-width="1.5"/>`; }
   const polys = served.length && served[0].t ? served.map((u) => u.nztm.map((p) => p[0]).sort((a, b) => b.length - a.length)[0])
     : chosen && chosen.lonlat ? [chosen.lonlat.slice().sort((a, b) => b.length - a.length)[0].map(([lon, lat]) => [lon * Math.cos(41 * Math.PI / 180) * 111, lat * 111])] : [];
-  let hiCell = null;
+  const several = polys.length > 1; let hiCell = null, badges = [];
+  h += `<rect x="${A[0]}" y="${A[1]}" width="${A[2]}" height="${A[3]}" rx="10" fill="#f4f7fb" stroke="${SP.s2[0]}" stroke-width="1.5"/>`;
   if (polys.length) { const ps = polys.flat(), xs = ps.map((p) => p[0]), ys = ps.map((p) => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), s = Math.min((A[2] - 20) / (x1 - x0), (A[3] - 20) / (y1 - y0));
     const T = ([x, y]) => [f1(A[0] + 10 + (x - x0) * s + ((A[2] - 20) - (x1 - x0) * s) / 2), f1(A[1] + 10 + (y1 - y) * s + ((A[3] - 20) - (y1 - y0) * s) / 2)];
-    const pps = polys.map((p) => p.map(T)), d = pps.map((pp) => "M" + pp.map((p) => p.join(",")).join("L") + "Z").join("");
-    h += `<defs><clipPath id="ab-clip"><path d="${d}"/></clipPath></defs><rect x="${A[0]}" y="${A[1]}" width="${A[2]}" height="${A[3]}" rx="10" fill="#f4f7fb" stroke="${SP.s2[0]}" stroke-width="1.5"/>`;
-    const N = 7, gx = (A[2] - 20) / N, G = [];
-    for (let i = 0; i <= N; i++) { G[i] = []; for (let j = 0; j <= N; j++) G[i][j] = [A[0] + 10 + i * gx + (i > 0 && i < N ? (rnd() - 0.5) * gx * 0.55 : 0), A[1] + 10 + j * gx + (j > 0 && j < N ? (rnd() - 0.5) * gx * 0.55 : 0)]; }
+    const pps = polys.map((p) => p.map(T)), d = pps.map(ring).join("");
+    // a council's label point: the sampled inside point farthest from its outline
+    // (badges keep 19 px apart: a small council takes its next-best point)
+    if (several) for (const pp of pps) { const qx = pp.map((p) => p[0]), qy = pp.map((p) => p[1]), a = [Math.min(...qx), Math.min(...qy)], z = [Math.max(...qx), Math.max(...qy)], pts = [];
+      for (let i = 1; i < 14; i++) for (let j = 1; j < 14; j++) { const x = a[0] + (z[0] - a[0]) * i / 14, y = a[1] + (z[1] - a[1]) * j / 14; if (!inPoly(pp, x, y)) continue;
+        pts.push([x, y, Math.min(...pp.map((p) => Math.hypot(p[0] - x, p[1] - y)))]); }
+      pts.sort((u, v) => v[2] - u[2]); const free = pts.find((p) => badges.every((b) => Math.hypot(b[0] - p[0], b[1] - p[1]) >= 19)) || pts[0];
+      badges.push(free ? [free[0], free[1]] : [(a[0] + z[0]) / 2, (a[1] + z[1]) / 2]); }
+    h += `<defs><clipPath id="ab-clip"><path d="${d}"/></clipPath><mask id="ab-out" maskUnits="userSpaceOnUse"><rect x="${A[0]}" y="${A[1]}" width="${A[2]}" height="${A[3]}" fill="#ffffff"/><path d="${d}" fill="#000000"/></mask></defs>`;
+    const N = 7, gx = (A[2] - 20) / N, gy = (A[3] - 20) / N, G = [];
+    for (let i = 0; i <= N; i++) { G[i] = []; for (let j = 0; j <= N; j++) G[i][j] = [A[0] + 10 + i * gx + (i > 0 && i < N ? (rnd() - 0.5) * gx * 0.55 : 0), A[1] + 10 + j * gy + (j > 0 && j < N ? (rnd() - 0.5) * gy * 0.55 : 0)]; }
     let cells = ""; const cands = [], inAny = (x, y) => pps.some((pp) => inPoly(pp, x, y));
     for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { const q = [G[i][j], G[i + 1][j], G[i + 1][j + 1], G[i][j + 1]], cx = q.reduce((t, p) => t + p[0], 0) / 4, cy = q.reduce((t, p) => t + p[1], 0) / 4;
       cells += `<path d="M${q.map((p) => p.map(f1).join(",")).join("L")}Z" fill="${SP.s2[0]}" fill-opacity="${0.55 + 0.3 * ((i * 3 + j * 5) % 4) / 3}" stroke="#ffffff" stroke-width="1"/>`;
-      if (inAny(cx, cy) && q.every((p) => inAny(p[0], p[1]))) cands.push(q); }
+      if (q.every((p) => inAny(p[0], p[1])) && !badges.some((b) => Math.hypot(b[0] - cx, b[1] - cy) < gx * 1.1)) cands.push(q); }
     hiCell = cands.length ? cands[Math.floor(cands.length / 2)] : null;
-    h += `<g clip-path="url(#ab-clip)">${cells}${hiCell ? `<path d="M${hiCell.map((p) => p.map(f1).join(",")).join("L")}Z" fill="${SP.s3[0]}" stroke="${SP.s5[0]}" stroke-width="2.5"/>` : ""}</g><path d="${d}" fill="none" stroke="${SP.s2[1]}" stroke-width="2"/>`;
-    const rr = served.flatMap((u) => u.rings.flat()); if (rr.length) { const rx = Math.max(...rr.map((p) => p[0])), ry0 = Math.min(...rr.map((p) => p[1])), ry1 = Math.max(...rr.map((p) => p[1]));
-      h += `<path d="M${rx},${ry0}L${A[0]},${A[1]}M${rx},${ry1}L${A[0]},${A[1] + A[3]}" stroke="${SP.s2[1]}" stroke-width="1.2" stroke-dasharray="4 4" fill="none"/>`; } }
-  const lab = String(served.length > 1 ? `${served.length} councils` : chosen ? chosen.name : "").replace(/ (District|Region|City)$/, "");
-  h += chip(A[0], A[1] - 9, "S2", SP.s2) + `<text x="${A[0] + 32}" y="${A[1] - 10}" font-size="${FS.s}" fill="var(--ink)">${esc(lab.slice(0, 22))}: service area</text>`
-    + `<text x="${A[0]}" y="${A[1] + A[3] + 17}" font-size="${FS.s}" fill="var(--muted)">on council boundaries; a provider</text><text x="${A[0]}" y="${A[1] + A[3] + 32}" font-size="${FS.s}" fill="var(--muted)">can serve several councils</text>`;
+    h += `<g clip-path="url(#ab-clip)">${cells}${hiCell ? `<path d="M${hiCell.map((p) => p.map(f1).join(",")).join("L")}Z" fill="${SP.s3[0]}" stroke="${SP.s5[0]}" stroke-width="2.5"/>` : ""}</g>`
+      // council boundaries (dark dashes on a white casing: not a suburb line), then the service area's outer edge in gold (masked to the outside half)
+      + (several ? pps.map((pp) => `<path d="${ring(pp)}" fill="none" stroke="#ffffff" stroke-width="3.5" stroke-linejoin="round"/>`).join("") + pps.map((pp) => `<path d="${ring(pp)}" fill="none" stroke="#0f2440" stroke-width="1.6" stroke-dasharray="5 3"/>`).join("") : "")
+      + `<path d="${d}" fill="none" stroke="${SP.s2[1]}" stroke-width="5" stroke-linejoin="round" mask="url(#ab-out)"/>`
+      + badges.map((b, i) => `<circle cx="${f1(b[0])}" cy="${f1(b[1])}" r="8.5" fill="#ffffff" stroke="#0f2440" stroke-width="1.5"/><text x="${f1(b[0])}" y="${f1(b[1] + 4)}" text-anchor="middle" font-size="11" font-weight="700" fill="#0f2440">${i + 1}</text>`).join(""); }
+  // heading and legend: the provider by name, its councils listed against their numbers
+  const fit = (t, w) => { const n = Math.floor(w / (FS.s * 0.52)); return t.length > n ? t.slice(0, n - 1) + "…" : t; };
+  const head = prov ? `${provName(prov)}: service area` : chosen ? chosen.name : "service area";
+  h += chip(A[0], A[1] - 9, "S2", SP.s2) + `<text x="${A[0] + 32}" y="${A[1] - 10}" font-size="${FS.s}" fill="var(--ink)">${esc(fit(head, A[2] - 32))}</text>`;
+  { let y = A[1] + A[3] + 20; const lx = A[0], tx = A[0] + 26, row = (sample, text, col) => { h += sample + `<text x="${tx}" y="${y + 4}" font-size="${FS.s}" fill="${col || "var(--ink)"}">${esc(fit(text, A[2] - 26))}</text>`; y += 18; };
+    const gold = `<line x1="${lx}" y1="${y}" x2="${lx + 20}" y2="${y}" stroke="${SP.s2[1]}" stroke-width="3"/>`;
+    if (!served.length || !served[0].t) { row(gold, "regional council outline"); row("", "councils and providers show", "var(--muted)"); row("", "after sign-in", "var(--muted)"); }
+    else { row(gold, `service area: ${served.length} ${served.length > 1 ? "councils" : "council"}`);
+      if (several) { row(`<line x1="${lx}" y1="${y}" x2="${lx + 20}" y2="${y}" stroke="#ffffff" stroke-width="3.5"/><line x1="${lx}" y1="${y}" x2="${lx + 20}" y2="${y}" stroke="#0f2440" stroke-width="1.6" stroke-dasharray="5 3"/>`, "council boundary");
+        const show = served.length > 6 ? 5 : served.length;
+        served.slice(0, show).forEach((u, i) => row(`<circle cx="${lx + 10}" cy="${y}" r="7.5" fill="#ffffff" stroke="#0f2440" stroke-width="1.3"/><text x="${lx + 10}" y="${y + 3.5}" text-anchor="middle" font-size="10" font-weight="700" fill="#0f2440">${i + 1}</text>`, u.name));
+        if (served.length > show) row("", `and ${served.length - show} more`, "var(--muted)"); }
+      else row("", "a provider can serve several councils", "var(--muted)"); } }
   // (B) one suburb: parcels (households), a meter at each
+  if (hiCell) { const xs = hiCell.map((p) => p[0]), ys = hiCell.map((p) => p[1]);
+    h += wedge([Math.max(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)], [Bx[0], Bx[1]], [Bx[0], Bx[1] + Bx[3]], SP.s3[0]); }
   h += `<rect x="${Bx[0]}" y="${Bx[1]}" width="${Bx[2]}" height="${Bx[3]}" rx="10" fill="#eef4fb" stroke="${SP.s3[0]}" stroke-width="1.5"/>`;
   let hiParcel = null; { const rows = 5, cols = 6, pw = (Bx[2] - 24) / cols, ph = (Bx[3] - 24 - 10) / rows;
     for (let r = 0; r < rows; r++) { const y = Bx[1] + 12 + r * ph + (r >= 2 ? 10 : 0);
@@ -7710,20 +7746,18 @@ function spatialB() {
           + `<circle cx="${f1(x + pw / 2)}" cy="${f1(y + ph - 5)}" r="2.6" fill="${SP.s2[0]}"/>`;
         if (me) hiParcel = [x, y, pw, ph]; } }
     h += `<rect x="${Bx[0] + 8}" y="${Bx[1] + 12 + 2 * ph + 1}" width="${Bx[2] - 16}" height="8" fill="#c7cfd9"/>`; }
-  if (hiCell) { const xs = hiCell.map((p) => p[0]), ys = hiCell.map((p) => p[1]);
-    h += `<path d="M${f1(Math.max(...xs))},${f1(Math.min(...ys))}L${Bx[0]},${Bx[1]}M${f1(Math.max(...xs))},${f1(Math.max(...ys))}L${Bx[0]},${Bx[1] + Bx[3]}" stroke="${SP.s3[0]}" stroke-width="1.2" stroke-dasharray="4 4" fill="none"/>`; }
   h += chip(Bx[0], Bx[1] - 9, "S3", SP.s3) + `<text x="${Bx[0] + 32}" y="${Bx[1] - 10}" font-size="${FS.s}" fill="var(--ink)">one suburb</text>`
     + chip(Bx[0] + 110, Bx[1] - 9, "S4", SP.s4) + `<text x="${Bx[0] + 142}" y="${Bx[1] - 10}" font-size="${FS.s}" fill="var(--ink)">households</text>`;
   // (C) one household's end uses (fixtures)
-  h += `<rect x="${Cx[0]}" y="${Cx[1]}" width="${Cx[2]}" height="${Cx[3]}" rx="10" fill="${SP.s4[0]}" fill-opacity=".35" stroke="${SP.s4[1]}" stroke-width="1.5"/>`
+  if (hiParcel) h += wedge([hiParcel[0], hiParcel[1] + hiParcel[3]], [hiParcel[0] + hiParcel[2], hiParcel[1] + hiParcel[3]], [Cx[0], Cx[1]], [Cx[0] + Cx[2], Cx[1]], SP.s5[1]);
+  h += `<rect x="${Cx[0]}" y="${Cx[1]}" width="${Cx[2]}" height="${Cx[3]}" rx="10" fill="#e9f1fa" stroke="${SP.s4[1]}" stroke-width="1.5"/>`
     + `<path d="M${Cx[0] + 10},${Cx[1] + 34}L${Cx[0] + Cx[2] / 2},${Cx[1] + 8}L${Cx[0] + Cx[2] - 10},${Cx[1] + 34}" fill="none" stroke="${SP.s3[0]}" stroke-width="2"/>`
     + `<rect x="${Cx[0] + 16}" y="${Cx[1] + 30}" width="${Cx[2] - 32}" height="${Cx[3] - 42}" rx="4" fill="#ffffff" stroke="${SP.s3[0]}" stroke-width="1.5"/>`;
   // long names in the wider left column
   ["washing machine", "dishwasher", "shower", "toilet", "bath", "faucet", "leakage", "other"].forEach((n, i) => { const col = i < 4 ? 0 : 1, row = i % 4, x = Cx[0] + 24 + col * 106, y = Cx[1] + 52 + row * 30;
     h += `<circle cx="${x}" cy="${y}" r="7" fill="${SP.s5[0]}" stroke="${SP.s5[1]}" stroke-width="1.5"/><text x="${x + 11}" y="${y + 4.5}" font-size="${n.length > 10 ? 10.5 : FS.s}" fill="#0f2440">${n === "washing machine" ? "washing mach." : n}</text>`; });
-  if (hiParcel) h += `<path d="M${f1(hiParcel[0])},${f1(hiParcel[1] + hiParcel[3])}L${Cx[0]},${Cx[1]}M${f1(hiParcel[0] + hiParcel[2])},${f1(hiParcel[1] + hiParcel[3])}L${Cx[0] + Cx[2]},${Cx[1]}" stroke="${SP.s5[1]}" stroke-width="1.2" stroke-dasharray="4 4" fill="none"/>`;
   h += chip(Cx[0], Cx[1] + Cx[3] + 20, "S5", SP.s5) + `<text x="${Cx[0] + 32}" y="${Cx[1] + Cx[3] + 19}" font-size="${FS.s}" fill="var(--ink)" ${halo}>end uses (fixtures)</text>`;
-  return svgWrap(W, H, "New Zealand's territories, one provider's service area zoomed to one suburb, one household and its end uses", h); }
+  return svgWrap(W, H, `New Zealand's territories; one provider's service area${several ? ` across ${polys.length} councils` : ""}, zoomed to one suburb, one household and its end uses`, h); }
 
 // ---- temporal (a): the recurring categories as crossed factors within the record; weekday nested in day group
 function temporalA() { const W = 620, H = 540; let h = "";
@@ -7829,7 +7863,7 @@ document.addEventListener("click", async (e) => { const t = e.target; if (!t || 
   if ((b = t.closest("[data-svgsave]"))) { const [id, name, comp] = b.dataset.svgsave.split("|"), svg = diagramSVG(id, comp); if (!svg) return; const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" })); a.download = name + ".svg"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); } });
 // a panel with its own copy / download, and its components (crops of the panel) copyable on their own
-const ABOUT_PARTS = { "about-spatial-b": [["map", "New Zealand", [0, 0, 262, 540]], ["provider", "Service area", [262, 24, 252, 300]], ["suburb", "Suburb", [520, 24, 240, 252]], ["household", "Household", [520, 276, 240, 240]]],
+const ABOUT_PARTS = { "about-spatial-b": [["map", "New Zealand", [0, 0, 290, 540]], ["provider", "Service area", [290, 24, 232, 352]], ["suburb", "Suburb", [520, 24, 240, 252]], ["household", "Household", [520, 276, 240, 240]]],
   "about-temporal-b": [["calendar", "Calendar periods", [0, 0, 760, 200]], ["flow", "Recurring categories", [0, 186, 760, 414]]] };
 const compBtns = (id, name) => (ABOUT_PARTS[id] || []).length ? `<div class="row small" style="gap:4px;flex-wrap:wrap;margin-top:4px"><span class="muted">Components:</span>${ABOUT_PARTS[id].map(([k, l]) => `<span class="tag">${esc(l)} <button class="btn" type="button" data-svgcopy="${id}|${k}" style="padding:0 5px;font-size:11px">Copy</button><button class="btn" type="button" data-svgsave="${id}|${name}-${k}|${k}" style="padding:0 5px;font-size:11px">SVG</button></span>`).join("")}</div>` : "";
 const codeBtns = (id, name) => CODE_CHEVRONS[id] ? `<div class="row small" style="gap:6px;align-items:center;margin-top:4px"><span class="muted">Codes only:</span><span data-codeprev="${id}">${CODE_CHEVRONS[id]()}</span><button class="btn" type="button" data-codecopy="${id}" style="padding:0 6px;font-size:11px">Copy</button><button class="btn" type="button" data-codesave="${id}|${name}-codes" style="padding:0 6px;font-size:11px">SVG</button>
@@ -7847,7 +7881,7 @@ V.about = () => `<h1>About</h1>
   <p class="lead">LINZ, Stats NZ and climate data from OpenMeteo compiled in a database for research. The following were also compiled and integrated: residential water charges 2026/27 for each council or water provider; and smart water meter deployment documents.</p>
   <div class="card small" style="border-left:4px solid var(--warn,#c99700)"><b>Vibecoded using Claude Opus 5.5.</b> This tool has been developed with minimal validation and is more a form of guidance than a source of truth. Reference with caution.</div>
   <h2>Spatial segmentation</h2>
-  <p class="small muted">(a) Each level sits inside the one above. City, district, household and end use follow Di Mauro et al. (2021); national and island are added levels. A suburb is a statistical area and may coincide with a district metered area (a hydraulic unit). (b) New Zealand's territories (district and city councils); one provider's service area, chosen at random each visit, zoomed to one suburb, one household and its end uses (Mazzoni et al. 2023).</p>
+  <p class="small muted">(a) Each level sits inside the one above. City, district, household and end use follow Di Mauro et al. (2021); national and island are added levels. A suburb is a statistical area and may coincide with a district metered area (a hydraulic unit). (b) New Zealand's territories (district and city councils); one water provider's service area, zoomed to one suburb, one household and its end uses (Mazzoni et al. 2023). A provider can serve several councils: when one does, it is shown (chosen at random each visit), with its councils numbered and their boundaries dashed inside the service area's gold outline; otherwise a random provider.</p>
   <div class="row" style="gap:12px;align-items:flex-start;flex-wrap:wrap">${panel("about-spatial-a", "nz-spatial-segmentation-a", "a", spatialA())}${panel("about-spatial-b", "nz-spatial-segmentation-b", "b", spatialB())}</div>
   <div style="margin-top:8px">${panel("about-spatial-c", "nz-spatial-levels-chevrons", "compact", spatialChevrons())}</div>${segTable(SEG_ROWS.S, SP.s2[0])}
   <h2>Temporal segmentation</h2>
@@ -7859,8 +7893,10 @@ V.about = () => `<h1>About</h1>
   <p class="small muted">Code: Apache-2.0. Data, exports and labels: CC BY 4.0. LINZ, Stats NZ and Open-Meteo data under CC BY 4.0.</p>
   <p><button class="btn primary" type="button" data-stage-go="region">Go to the Overview →</button></p>`;
 document.addEventListener("click", (e) => { const b = e.target && e.target.closest && e.target.closest("[data-stage-go]"); if (!b) return; stage = b.dataset.stageGo; store.set("stage", stage); render(); scrollTo(0, 0); });
-// the territory outlines (a real place) load once, after sign-in; panel (b) redraws with them
-async function aboutTas() { try { if (typeof BATCH === "object" && !BATCH.tas && typeof user !== "undefined" && user) { BATCH.tas = await q(sb.rpc("ta_outlines", { p_tol: 200 })); const el = $("#about-spatial-b"); if (el && stage === "about") el.innerHTML = spatialB(); } } catch (_) {} }
+// the territory outlines (a real place) and provider names load once, after sign-in; panel (b) redraws with them
+async function aboutTas() { try { if (typeof BATCH === "object" && !BATCH.tas && typeof user !== "undefined" && user) { BATCH.tas = await q(sb.rpc("ta_outlines", { p_tol: 200 }));
+    try { if (!(BATCH.providers || []).length) BATCH.providers = await q(sb.from("providers").select("prvdr,legacy_prvdr,name,aliases,territories").order("prvdr")); } catch (_) {}   // names for the service-area heading
+    const el = $("#about-spatial-b"); if (el && stage === "about") el.innerHTML = spatialB(); } } catch (_) {} }
 { const f = V.about; V.about = (...a) => { setTimeout(aboutTas, 0); return f(...a); }; }
 
 </script>
