@@ -7877,6 +7877,58 @@ document.addEventListener("click", async (e) => { const t = e.target; if (!t || 
 document.addEventListener("input", (e) => { const t = e.target; if (!t || !t.dataset || t.dataset.codefs === undefined || !(+t.value >= 6)) return; CHEV_FS.v = +t.value; try { store.set("chev-fs", String(CHEV_FS.v)); } catch (_) {}
   document.querySelectorAll("[data-codefs]").forEach((i) => { if (i !== t) i.value = t.value; }); document.querySelectorAll("[data-codeprevv]").forEach((el) => { el.innerHTML = CODE_CHEVRONS_V[el.dataset.codeprevv](); }); });
 
+// ---- data in the database: every variable, by source. Suburb columns come from the Context tab's catalogue (CX_COLS), meter fields
+// from the Smart meters table (MD_COLS), sources from the map's source list (SRC), so the list follows the code; census measures
+// are listed once with their years. Each group names the spatial level (S code) its values are held at.
+// a census measure's meaning: the first sentence of the map's description (the sharing-out method is said once, for the group)
+const CENSUS_INFO = { hh_size_mean: "hh_size", income_median: "income", pct_owner_all: "owner", bedrooms_mean_all: "bedrooms", pct_separate: "separate" };
+const censusWhat = (id) => { const f = id.replace(/^c\d{4}_/, ""), t = typeof INFO === "object" && INFO[CENSUS_INFO[f]];
+  return t ? t.split(" Why it matters: ")[0].split(/(?<=\.) /)[0] : f === "pct_joined" ? "Share of households living in a joined dwelling (unit, townhouse or apartment)." : ""; };
+const DATA_CITE = "Council and water provider documents (bibliography, Zenodo)";
+function dataGroups() { const cx = typeof CX_COLS === "object" ? CX_COLS : [], md = typeof MD_COLS === "object" ? MD_COLS : [];
+  const fromCx = (g) => { const seen = new Map();
+    for (const c of cx.filter((x) => x.group === g)) { const key = c.group === "census" ? c.short : c.id;
+      if (seen.has(key)) { seen.get(key).years.push(c.sub); continue; }
+      seen.set(key, { name: c.group === "census" ? c.short : c.label, sub: c.sub, kind: c.kind, calc: c.group === "census" ? censusWhat(c.id) : c.calc, src: c.src, years: c.group === "census" ? [c.sub] : null }); }
+    return [...seen.values()].map((r) => ({ ...r, name: r.years ? `${r.name} (${r.years.join(", ")})` : r.name, sub: r.years ? "Census" : r.sub })); };
+  const mdLab = (keys) => keys.map((k) => (md.find((m) => m[0] === k) || [k, k])[1]).join(", ");
+  return [
+    { title: "Census (Stats NZ)", level: ["S3", "suburb, shared out from SA2 by residential sections"], note: "Each census value is a Stats NZ figure for an SA2 (statistical area 2). Every residential section takes the value of the SA2 it lies in, and the suburb gets the mean over its sections.", rows: fromCx("census") },
+    { title: "Climate (Open-Meteo, ERA5 reanalysis)", level: ["S3", "suburb, from its ~9 km climate grid cell (cells are shared)"], rows: [...fromCx("climate"),
+      { name: "Monthly rain, ET₀, mean and maximum temperature", sub: "Time series", kind: "series", calc: "Each month 2008–2025 for every climate grid cell; the annual and seasonal values above are made from these. Charted per suburb in Context.", src: ["openmeteo"] },
+      { name: "Daily rain, ET₀ and maximum temperature", sub: "Time series", kind: "series", calc: "Each day from July 2024 for every climate grid cell.", src: ["openmeteo"] }] },
+    { title: "LINZ parcels, titles and buildings", level: ["S3", "suburb, from its S4 residential sections"], rows: fromCx("linz") },
+    { title: "Aerial imagery (pools and gardens)", level: ["S3", "suburb, from its S4 residential sections"], rows: [...fromCx("imagery"),
+      { name: "Pool and garden points", sub: "Map items", kind: "points", calc: "Each detected pool (position, area, model score) and vegetated section (position, vegetation) as a point; shown on the map, labelled by users to tune detection.", src: ["imagery"] }] },
+    { title: "Water charges 2026/27", level: ["S2", "provider, per territory it serves"], rows: [
+      { name: "Charging type and class", sub: "Tariff", kind: "category", calc: "The provider's own description, and a fixed class: fixed, volumetric, value-based or a combination.", src: [DATA_CITE] },
+      { name: "Fixed charge (NZD per year)", sub: "Tariff", kind: "value", calc: "The annual fixed water charge for a residential connection.", src: [DATA_CITE] },
+      { name: "Volumetric charge (NZD per m³)", sub: "Tariff", kind: "value", calc: "The price per cubic metre for metered water, where charged.", src: [DATA_CITE] },
+      { name: "Threshold (litres per day)", sub: "Tariff", kind: "value", calc: "An allowance or block threshold, with its rule and meaning (for example, use above it is charged).", src: [DATA_CITE] },
+      { name: "Valid from, estimated date, source link", sub: "Provenance", kind: "text", calc: "When the charge applies, whether the date is estimated, and the document it was taken from; edits keep their history.", src: [DATA_CITE] }] },
+    { title: "Smart water meter deployments", level: ["S2", "provider, by scheme and phase"], rows: [
+      { name: mdLab(["scheme", "phase", "segment", "year_start", "year_end"]), sub: "Programme", kind: "text", calc: "Each deployment's scheme, phase, customer segment and years.", src: [DATA_CITE] },
+      { name: mdLab(["connections_total", "meters_installed", "meters_planned", "coverage_pct"]), sub: "Scale", kind: "count", calc: "Connections served and meters installed or planned, with the share covered.", src: [DATA_CITE] },
+      { name: mdLab(["read_method", "network", "operator", "meter_type", "meter_vendor_model", "integrator_installer", "platform"]), sub: "Technology", kind: "text", calc: "How meters are read and by whom: network, meter type and model, installer and data platform.", src: [DATA_CITE] },
+      { name: mdLab(["read_interval_min", "transmit_interval_h"]), sub: "Data", kind: "value", calc: "How often a meter logs a reading and sends its data: this sets the shortest usable time-of-day slot (T4).", src: [DATA_CITE] },
+      { name: mdLab(["capex_total_nzd", "capex_per_meter_nzd", "opex_per_meter_yr_nzd"]), sub: "Cost", kind: "value", calc: "Capital cost in total and per meter, and running cost per meter per year (NZD).", src: [DATA_CITE] },
+      { name: mdLab(["charging", "purpose"]), sub: "Use", kind: "text", calc: "Whether meters are used for charging, and the purpose the provider states.", src: [DATA_CITE] }] },
+    { title: "Boundaries", level: ["S1–S3", "region, territory and suburb outlines"], rows: [
+      { name: "Suburbs and localities", sub: "S3", kind: "polygon", calc: "Each suburb's outline and land area: the unit every suburb column is held at.", src: ["linz_suburbs"] },
+      { name: "Statistical Area 2 (2023)", sub: "Census unit", kind: "polygon", calc: "The census areas that census values are shared out from.", src: ["sa2"] },
+      { name: "Territorial authorities (2023) and regional councils (2025)", sub: "S2 / S1", kind: "polygon", calc: "District and city councils, with the water providers serving each; regional councils for the island and region view.", src: ["Stats NZ Datafinder (CC BY 4.0)"] }] }]; }
+const dataSrc = (src) => src.map((k) => (typeof SRC === "object" && SRC[k] ? srcLink(k) : esc(k))).join("; ");
+function dataTypesHTML() { const gs = dataGroups(), n = gs.reduce((t, g) => t + g.rows.length, 0);
+  return `<h2 id="about-data">Data in the database</h2>
+  <p class="small muted">${n} kinds of data in ${gs.length} groups. Suburb values (S3) can be explored and charted in Context and downloaded from Export; water charges and smart meters are held per provider (S2).</p>
+  ${gs.map((g) => `<details class="card" style="padding:6px 10px;margin:6px 0" ${g.title.startsWith("Climate") ? "open" : ""}><summary><b>${esc(g.title)}</b> <span class="small muted">${g.rows.length} · held at</span> ${chip0(g.level[0])} <span class="small muted">${esc(g.level[1])}</span></summary>
+    ${g.note ? `<p class="small" style="margin:6px 0 0">${esc(g.note)}</p>` : ""}<div style="overflow-x:auto"><table class="small" style="margin-top:6px;width:100%;min-width:640px;table-layout:fixed"><colgroup><col style="width:24%"><col style="width:7%"><col style="width:46%"><col style="width:23%"></colgroup><thead><tr><th class="l">Data</th><th class="l">Kind</th><th class="l">What it is / how it is made</th><th class="l">Source</th></tr></thead><tbody>
+    ${g.rows.map((r) => `<tr><td class="l" style="white-space:normal;vertical-align:top"><b>${esc(r.name)}</b>${r.sub && r.sub !== "Census" ? `<br><span class="muted">${esc(r.sub)}</span>` : ""}</td><td class="l" style="vertical-align:top">${esc(r.kind)}</td><td class="l" style="white-space:normal;vertical-align:top">${esc(r.calc)}</td><td class="l" style="white-space:normal;vertical-align:top">${dataSrc(r.src)}</td></tr>`).join("")}
+    </tbody></table></div></details>`).join("")}`; }
+// a small level badge in the page's text (not an SVG): the level's colours
+const chip0 = (code) => { const c = SP["s" + String(code).match(/\d/)] || SP.s3; const dark = lum(c[0]) < lum(c[1]), fill = dark ? c[0] : c[1];
+  return `<span style="display:inline-block;padding:0 5px;border-radius:4px;font-size:11px;font-weight:700;background:${fill};color:${onCol(fill)};border:1px solid ${dark ? c[1] : c[0]}">${esc(code)}</span>`; };
+
 V.about = () => `<h1>About</h1>
   <p class="lead">LINZ, Stats NZ and climate data from OpenMeteo compiled in a database for research. The following were also compiled and integrated: residential water charges 2026/27 for each council or water provider; and smart water meter deployment documents.</p>
   <div class="card small" style="border-left:4px solid var(--warn,#c99700)"><b>Vibecoded using Claude Opus 5.5.</b> This tool has been developed with minimal validation and is more a form of guidance than a source of truth. Reference with caution.</div>
@@ -7888,6 +7940,7 @@ V.about = () => `<h1>About</h1>
   <p class="small muted">(a) The recurring categories are crossed: every season contains every weekday and every time of day; only weekday within day group is nested (Xenochristou et al. 2020). (b) Calendar periods (dated) are a separate kind of unit from the recurring categories, shown as a flow from the record to one weekday's slots.</p>
   <div class="row" style="gap:12px;align-items:flex-start;flex-wrap:wrap">${panel("about-temporal-a", "nz-temporal-segmentation-a", "a", temporalA())}${panel("about-temporal-b", "nz-temporal-segmentation-b", "b", temporalB())}</div>
   <div style="margin-top:8px">${panel("about-temporal-c", "nz-temporal-segments-chevrons", "compact", temporalChevrons())}</div>${segTable(SEG_ROWS.T, TP.t2[0])}
+  ${dataTypesHTML()}
   <h2>How to cite</h2>
   <p class="small">Hammond, R. (2026). <i>Explore NZ Suburb Water: source bibliography for New Zealand suburb-level water-demand variables</i> [Data set]. Zenodo. <a href="https://doi.org/10.5281/zenodo.24856529" target="_blank" rel="noopener">https://doi.org/10.5281/zenodo.24856529</a>. Every source used: <a href="https://water-rha-nz.github.io/explore-nz-suburb-water/citations.bib" target="_blank" rel="noopener">citations.bib</a>.</p>
   <p class="small muted">Code: Apache-2.0. Data, exports and labels: CC BY 4.0. LINZ, Stats NZ and Open-Meteo data under CC BY 4.0.</p>
