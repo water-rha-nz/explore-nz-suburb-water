@@ -381,32 +381,52 @@ function dataTypesHTML() { const gs = dataGroups(), n = gs.reduce((t, g) => t + 
 const chip0 = (code) => { const c = SP["s" + String(code).match(/\d/)] || SP.s3; const dark = lum(c[0]) < lum(c[1]), fill = dark ? c[0] : c[1];
   return `<span style="display:inline-block;padding:0 5px;border-radius:4px;font-size:11px;font-weight:700;background:${fill};color:${onCol(fill)};border:1px solid ${dark ? c[1] : c[0]}">${esc(code)}</span>`; };
 
-// ---- the household count: what an occupied private dwelling is, against the other counts of homes (docs/SPEC.md section 122)
-const HH_MEASURES = [
+// ---- the household count: titles on built residential sections, against the other counts of homes, and a check against the
+// connections providers state in their meter documents (docs/SPEC.md section 122)
+const HHC_MEASURES = [
+  ["Titles on built residential sections", "LINZ NZ Property Titles, Primary Parcels and Building Outlines", "A title on a residential section with at least 40 m² of building (each section counts at least once).",
+    "Closest to household meter connections: keeps empty and holiday homes, leaves out vacant lots. A block of flats on one title counts once; units that share one meter count once each.", "Loaded: the household count (all titles until a region is published again)."],
   ["Occupied private dwellings", "Stats NZ Census (CEN23_HOU_020), per SA2; 2013, 2018, 2023", "A private home with people usually living in it at the census; each holds one household.",
-    "Leaves out empty homes, holiday homes and other homes nobody usually lives in, homes being built, and non-private dwellings (rest homes, hostels, motels). Counts are randomly rounded (base 3) by Stats NZ.", "Loaded; shared out to suburbs by titles. The app's household count."],
-  ["Property titles", "LINZ NZ Property Titles", "A legal record of ownership: freehold, unit title or cross-lease, on a residential parcel.",
-    "Counts units and cross-leased flats separately, but also vacant sections, empty and holiday homes; one title can hold several rented flats.", "Loaded; shares the census count out within each SA2, and is the fallback where a suburb has no census count."],
+    "Leaves out empty homes, holiday homes and other homes nobody usually lives in, and homes built since the census. Counts are randomly rounded (base 3) by Stats NZ.", "Loaded: shared out to suburbs by titles."],
+  ["All residential titles", "LINZ NZ Property Titles", "A legal record of ownership: freehold, unit title or cross-lease, on a residential parcel.",
+    "Also counts vacant sections, which have no home to connect.", "Loaded."],
   ["Residential sections", "LINZ NZ Primary Parcels", "A surveyed lot with a residential title.",
-    "One per lot: a block of flats or a cross-leased pair is one section, so it undercounts homes where housing is dense.", "Loaded; the weight that shares census means and shares out to suburbs."],
+    "One per lot: a block of flats or a cross-leased pair is one section, so it undercounts homes where housing is dense.", "Loaded: the weight that shares census means and shares out to suburbs."],
   ["Addresses", "LINZ NZ Addresses", "An official address point: a house, a unit with its own number, or a non-residential site.",
     "Counts any addressed site: shops, businesses and empty lots as well as homes; units without their own number are missed.", "Not loaded in this database: described for comparison."]];
-function householdHTML() {
-  // totals over loaded suburbs that have a census count, so the three loaded counts cover the same suburbs
-  let n = 0, hh = 0, ti = 0, se = 0, yrs = new Set();
+const hhFmt = (v) => Math.round(v).toLocaleString("en-NZ"), hhR2 = (v) => (Math.round(v * 100) / 100).toFixed(2);
+// loaded suburbs' totals, all from the same suburbs (those with the household count from built titles)
+function hhTotals() { const t = { n: 0, hh: 0, cen: 0, ncen: 0, ti: 0, se: 0, bySrc: {} };
   for (const g of Object.values((typeof D === "object" && D && D.regions) || {})) for (const s of g.suburbs || []) {
-    if (!s.hh_count_src || !String(s.hh_count_src).startsWith("census")) continue; n++; hh += +s.hh_count_proxy || 0; ti += +s.titles || 0; se += +s.sections || 0; yrs.add(String(s.hh_count_src).slice(7)); }
-  const fmt0 = (v) => Math.round(v).toLocaleString("en-NZ"), r2 = (v) => (Math.round(v * 100) / 100).toFixed(2);
-  const live = n ? `<p class="small">In the ${fmt0(n)} loaded suburbs with a census count (census ${esc([...yrs].sort().join(", "))}): <b>${fmt0(hh)}</b> occupied private dwellings, ${fmt0(ti)} titles (${r2(ti / hh)} per dwelling) and ${fmt0(se)} residential sections (${r2(se / hh)} per dwelling).</p>`
-    : `<p class="small muted">Totals for the loaded suburbs show here once suburbs with census data are loaded.</p>`;
-  return `<h2 id="about-households">Household count: occupied private dwellings</h2>
-  <p class="small">The household count is the census number of <b>occupied private dwellings</b>: private homes (houses, flats, apartments) with people usually living in them at the census. Stats NZ counts one household per occupied private dwelling, so the count equals households. It is held per SA2 and shared out to suburbs by titles: each residential section's weight is its LINZ titles (at least 1, so a block of units counts for its units), it carries that share of its SA2's count, and a suburb sums its sections, so suburbs add up to their SA2. The latest census year with a value is used; where a suburb has none, LINZ titles stand in. It is the basis of <code>M_SUBURB_HH_COUNT</code> in exports and of the household weights in Context.</p>
-  ${live}
+    if (s.hh_count_src !== "built titles") continue; t.n++; t.hh += +s.hh_count_proxy || 0; t.ti += +s.titles || 0; t.se += +s.sections || 0;
+    const c = s.census || {}, y = Object.keys(c).filter((k) => c[k].households != null).sort().pop(); if (y) { t.cen += +c[y].households; t.ncen++; } }
+  return t; }
+// providers' stated connections (smart meter documents) against the loaded household count of their territories
+function hhCheckRows() { const md = (typeof MD === "object" && MD.rows) || [], provs = (typeof BATCH === "object" && BATCH.providers) || [], regs = Object.values((typeof D === "object" && D && D.regions) || {});
+  const norm = (x) => String(x || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(), out = [];
+  for (const p of provs) { const names = [p.name, ...(p.aliases || [])].map(norm).filter(Boolean);
+    const conn = Math.max(0, ...md.filter((r) => names.includes(norm(r.provider)) && +r.connections_total > 0 && !/non.?resid|commercial/i.test(r.segment || "")).map((r) => +r.connections_total)); if (!conn) continue;
+    const mine = regs.filter((g) => g.provider === p.prvdr); if (!mine.length) continue;
+    let hh = 0, ti = 0, built = true; for (const g of mine) for (const s of g.suburbs || []) { hh += +s.hh_count_proxy || 0; ti += +s.titles || 0; if (s.hh_count_src !== "built titles") built = false; }
+    const tas = new Set(mine.map((g) => g.ta)), all = String(p.territories || "").split(";").map((x) => x.trim()).filter(Boolean).length;
+    out.push({ name: p.name, conn, hh, ti, built, cover: `${tas.size} of ${all || "?"}` }); }
+  return out; }
+function householdHTML() { const t = hhTotals(), chk = hhCheckRows();
+  const live = t.n ? `<p class="small">In the ${hhFmt(t.n)} loaded suburbs with the count: <b>${hhFmt(t.hh)}</b> titles on built sections, against ${hhFmt(t.ti)} titles in all (${hhR2(t.hh / t.ti)} of them built on) and ${hhFmt(t.se)} residential sections${t.ncen ? `; ${hhFmt(t.cen)} occupied private dwellings at the latest census (in ${hhFmt(t.ncen)} of these suburbs)` : ""}.</p>`
+    : `<p class="small muted">Totals and the check below show here for regions that are loaded: load regions from the Overview (or Context), then come back.</p>`;
+  const check = chk.length ? `<p class="small" style="margin-bottom:2px"><b>Check against providers' stated connections</b> (smart meter documents; residential where the document separates it):</p>
+    <div style="overflow-x:auto"><table class="small"><thead><tr><th class="l">Provider</th><th>Stated connections</th><th>Household count, loaded</th><th>Ratio</th><th>All titles</th><th class="l">Territories loaded</th></tr></thead><tbody>
+    ${chk.map((r) => `<tr><td class="l">${esc(r.name)}</td><td>${hhFmt(r.conn)}</td><td>${hhFmt(r.hh)}${r.built ? "" : " *"}</td><td>${hhR2(r.hh / r.conn)}</td><td>${hhFmt(r.ti)}</td><td class="l">${esc(r.cover)}</td></tr>`).join("")}
+    </tbody></table></div><p class="small muted">A ratio below 1 is expected where not all of a provider's territories, or not all of a territory, are loaded. * some suburbs still use all titles (region not yet published again).</p>`
+    : (t.n ? `<p class="small muted">No loaded region belongs to a provider whose smart meter documents state its connections.</p>` : "");
+  return `<h2 id="about-households">Household count: titles on built residential sections</h2>
+  <p class="small">The household count is meant to be as close as the loaded sources allow to <b>residential household water meter connections</b>. A connection serves a property with a home on it, whether anyone lives there or not. So the count is the LINZ titles on residential sections that have at least 40 m² of building outline (a lone shed or a sliver of a neighbour's roof is not a home), each section counting at least once. It leaves out vacant lots, which all titles count, and keeps empty and holiday homes, which the census count of occupied dwellings leaves out. Units with their own title count once each. It is <code>M_SUBURB_HH_COUNT</code> in exports and the household weight in Context.</p>
+  <div id="about-hh-live">${live}${check}</div>
   <div style="overflow-x:auto"><table class="small" style="width:100%;min-width:640px;table-layout:fixed"><colgroup><col style="width:15%"><col style="width:17%"><col style="width:22%"><col style="width:28%"><col style="width:18%"></colgroup>
-  <thead><tr><th class="l">Measure</th><th class="l">Source</th><th class="l">One unit is</th><th class="l">Differs from homes in use</th><th class="l">In this database</th></tr></thead><tbody>
-  ${HH_MEASURES.map(([m, src, unit, diff, here], i) => `<tr><td class="l" style="white-space:normal;vertical-align:top"><b>${esc(m)}</b></td>${[src, unit, diff, here].map((t) => `<td class="l" style="white-space:normal;vertical-align:top${i === 3 && t === here ? ";color:var(--muted)" : ""}">${esc(t)}</td>`).join("")}</tr>`).join("")}
-  </tbody></table></div>
-  <p class="small muted">Titles and addresses usually exceed occupied dwellings (they also count empty and holiday homes and vacant lots); sections fall short where housing is dense.</p>`; }
+  <thead><tr><th class="l">Measure</th><th class="l">Source</th><th class="l">One unit is</th><th class="l">Against meter connections</th><th class="l">In this database</th></tr></thead><tbody>
+  ${HHC_MEASURES.map(([m, src, unit, diff, here], i) => `<tr><td class="l" style="white-space:normal;vertical-align:top">${i === 0 ? "<b>" + esc(m) + "</b>" : esc(m)}</td>${[src, unit, diff, here].map((x) => `<td class="l" style="white-space:normal;vertical-align:top">${esc(x)}</td>`).join("")}</tr>`).join("")}
+  </tbody></table></div>`; }
+const hhRefresh = () => { const el = document.getElementById("about-households"); if (el && stage === "about") { const w = document.createElement("div"); w.innerHTML = householdHTML(); const live = w.querySelector("#about-hh-live"), cur = document.getElementById("about-hh-live"); if (live && cur) cur.innerHTML = live.innerHTML; } };
 
 V.about = () => `<h1>About</h1>
   <p class="lead">LINZ, Stats NZ and climate data from OpenMeteo compiled in a database for research. The following were also compiled and integrated: residential water charges 2026/27 for each council or water provider; and smart water meter deployment documents.</p>
@@ -427,7 +447,11 @@ V.about = () => `<h1>About</h1>
   <p><button class="btn primary" type="button" data-stage-go="region">Go to the Overview →</button></p>`;
 document.addEventListener("click", (e) => { const b = e.target && e.target.closest && e.target.closest("[data-stage-go]"); if (!b) return; stage = b.dataset.stageGo; store.set("stage", stage); render(); scrollTo(0, 0); });
 // the territory outlines (a real place) and provider names load once, after sign-in; panel (b) redraws with them
-async function aboutTas() { try { if (typeof BATCH === "object" && !BATCH.tas && typeof user !== "undefined" && user) { BATCH.tas = await q(sb.rpc("ta_outlines", { p_tol: 200 }));
-    try { if (!(BATCH.providers || []).length) BATCH.providers = await q(sb.from("providers").select("prvdr,legacy_prvdr,name,aliases,territories").order("prvdr")); } catch (_) {}   // names for the service-area heading
-    const el = $("#about-spatial-b"); if (el && stage === "about") el.innerHTML = spatialB(); } } catch (_) {} }
+async function aboutTas() { if (typeof user === "undefined" || !user || typeof BATCH !== "object") return;
+  let redraw = false;
+  try { if (!BATCH.tas) { BATCH.tas = await q(sb.rpc("ta_outlines", { p_tol: 200 })); redraw = true; } } catch (_) {}
+  try { if (!(BATCH.providers || []).length) { BATCH.providers = await q(sb.from("providers").select("prvdr,legacy_prvdr,name,aliases,territories").order("prvdr")); redraw = true; } } catch (_) {}   // names: service-area heading, household check
+  try { if (typeof MD === "object" && !MD.rows) await mdLoad(); } catch (_) {}   // stated connections, for the household check
+  hhRefresh();
+  const el = $("#about-spatial-b"); if (redraw && el && stage === "about") el.innerHTML = spatialB(); }
 { const f = V.about; V.about = (...a) => { setTimeout(aboutTas, 0); return f(...a); }; }

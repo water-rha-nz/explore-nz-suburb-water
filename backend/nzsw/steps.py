@@ -201,6 +201,8 @@ def _apportion(con, region):
 
 # ---------------------------------------------------------------- publish: suburb metrics from section-level results (SQL)
 def publish(con, client, region, log):
+    # building area per section (kept when outlines are dropped), for the household count below
+    con.execute("select section_buildings(%s)", (region,))
     con.execute("""
       with sec as (
         select s.suburb_id, s.parcel_id, s.polygon_m2, coalesce(s.n_titles, 1) n_titles, si.capture_id, si.building_m2, si.unbuilt_m2, si.veg_m2, si.valid_m2,
@@ -221,6 +223,8 @@ def publish(con, client, region, log):
               round(100.0 * count(*) filter (where n_titles > 1) / count(*), 1) shared
             from sec group by suburb_id) a
       where m.linz_id = a.suburb_id""", {"r": region})
+    # household count: titles on built residential sections (the closest to household meter connections; SPEC section 122)
+    con.execute("select suburb_hh_counts(%s)", (region,))
     n = con.execute("select count(*) from suburb_metrics where region_id=%s", (region,)).fetchone()[0]
     # the region's metrics are published: stages after Load open for it (the app reads regions.status)
     if n: con.execute("update regions set status = 'published' where id = %s and status is distinct from 'published'", (region,))

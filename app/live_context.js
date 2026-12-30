@@ -36,7 +36,7 @@ suburb value = sum of share over the suburb's sections
              (suburbs add up to the SA2's count when all its sections are loaded)`;
 const CX_COLS = [
   ...["2013", "2018", "2023"].flatMap((y) => CENSUS_FIELDS.map(([f, l, d, kind]) => ({ id: `c${y}_${f}`, group: "census", sub: y, label: `${l} (${y})`, short: l, d, kind, get: C(y, f), src: [CENSUS_SRC[f], "sa2"],
-    calc: kind === "count" ? `Census ${y} occupied private dwellings for each SA2 (statistical area 2), shared out to suburbs by titles: each residential section (weight = its titles, at least 1) carries its share of its SA2's count, and the suburb sums its sections. The household count used across the app (titles where a suburb has none).`
+    calc: kind === "count" ? `Census ${y} occupied private dwellings for each SA2 (statistical area 2), shared out to suburbs by titles: each residential section (weight = its titles, at least 1) carries its share of its SA2's count, and the suburb sums its sections. Compared with the household count (titles on built sections) on the About page.`
       : `Census ${y} figure for each SA2 (statistical area 2), shared out to suburbs by residential sections: every section takes the value of the SA2 it lies in, and the suburb gets the mean over its sections.`, pseudo: kind === "count" ? CENSUS_COUNT_PSEUDO : CENSUS_PSEUDO }))),
   { id: "rain", group: "climate", sub: "Annual", label: "Annual rain mm (2008–2025)", short: "Annual rain mm", d: 0, kind: "mean", get: (s) => s.climate_annual ? s.climate_annual.rain_mm : null, src: ["openmeteo"],
     calc: "Daily Open-Meteo (ERA5 reanalysis) rain for the suburb's climate grid cell, summed by month, then averaged per calendar year over 2008–2025. Suburbs in the same cell share the value.",
@@ -54,7 +54,12 @@ const CX_COLS = [
   { id: "sections", group: "linz", sub: "Parcels and titles", label: "Residential sections", short: "Sections", d: 0, kind: "count", get: num("sections"), src: ["linz_parcels", "linz_suburbs"],
     calc: "LINZ primary parcels inside the suburb that hold residential titles (roads, reserves and untitled parcels left out).", pseudo: "value = count(primary parcels in suburb where residential title)" },
   { id: "titles", group: "linz", sub: "Parcels and titles", label: "Titles", short: "Titles", d: 0, kind: "count", get: num("titles"), src: ["linz_titles"],
-    calc: "LINZ property titles on the suburb's residential parcels. The household count falls back to titles where a suburb has no census count of occupied private dwellings.", pseudo: "value = count(titles on residential parcels in suburb)" },
+    calc: "LINZ property titles on the suburb's residential parcels, built or not.", pseudo: "value = count(titles on residential parcels in suburb)" },
+  { id: "hhcount", group: "linz", sub: "Parcels and titles", label: "Households (titles on built sections)", short: "Households", d: 0, kind: "count", get: num("hh_count_proxy"), src: ["linz_titles", "linz_buildings"],
+    calc: "The household count: titles on residential sections with at least 40 m² of building (each section at least 1), the closest to residential household meter connections. All titles until the region is published again.",
+    pseudo: "for each residential section s in the suburb:\n    if building area on s >= 40 m²: add max(1, titles on s)\nvalue = that sum" },
+  { id: "built", group: "linz", sub: "Parcels and titles", label: "Built sections", short: "Built sections", d: 0, kind: "count", get: num("built_sections"), src: ["linz_parcels", "linz_buildings"],
+    calc: "Residential sections with at least 40 m² of LINZ building outline.", pseudo: "value = count(sections where building area >= 40 m²)" },
   { id: "density", group: "linz", sub: "Parcels and titles", label: "Titles per km²", short: "Titles per km²", d: 0, kind: "mean", get: num("density_per_km2"), src: ["linz_titles", "linz_suburbs"],
     calc: "Titles divided by the suburb's land area.", pseudo: "value = titles / area_km2" },
   { id: "lot", group: "linz", sub: "Parcels and titles", label: "Median section m²", short: "Median section m²", d: 0, kind: "mean", get: num("LotSize"), src: ["linz_parcels"],

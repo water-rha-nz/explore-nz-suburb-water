@@ -39,7 +39,7 @@ All files are UTF-8. Every file is comma-separated except `nz_urban_rural.csv`, 
 
 | File | Rows | Key columns |
 |---|---|---|
-| `nz_suburb_ref.csv` | one per suburb | `M_SUBURB, SUBURB_LINZ_ID, TYPE` (LINZ feature type), `M_TERRITORY, M_SUBURB_HH_COUNT` |
+| `nz_suburb_ref.csv` | one per suburb | `M_SUBURB, SUBURB_LINZ_ID, TYPE` (LINZ feature type), `M_TERRITORY, M_SUBURB_HH_COUNT` (household count: LINZ titles on residential sections with at least 40 m² of building, the closest loaded measure to household meter connections; all residential titles for a region not yet published again) |
 | `nz_urban_rural.csv` (tab) | one per suburb | `SUBURB, SUBURB_LINZ_ID, TYPE` (urban/rural), `PRVDR, PRVDR_SOURCE, PROVIDER_CODE, NOTE` |
 | `nz_suburb_demographics.csv` | one per residential suburb | `M_SUBURB, SUBURB_LINZ_ID, M_TERRITORY, PRVDR, PRVDR_SOURCE, PROVIDER_CODE`, then the chosen statistics |
 | `nz_household_ref.csv` | one per household | `M_SUBURB, …, SUBURB_LINZ_ID, SA2_CODE, …` |
