@@ -95,6 +95,12 @@ def climate(con, client, region, log):
 
 
 # ---------------------------------------------------------------- census (Stats NZ ADE) -> census_metrics -> suburb_census
+def _has(con, sql, args):
+    """True when the database already has an object a newer migration adds (the worker can run before migrations apply)."""
+    row = con.execute(sql, args).fetchone()
+    return bool(row) and row[0] is not None
+
+
 def _ade_csv(client, df, codes):
     H = {"Ocp-Apim-Subscription-Key": key("statsnz_ade"), "Accept": "application/vnd.sdmx.data+csv;labels=both"}
     k = ".".join("+".join(codes) if d.startswith("CEN23_GEO") else "" for d in ADE_TABLES[df])
@@ -175,6 +181,7 @@ def census(con, client, region, log):
 
 def _apportion(con, region):
     years = [int(y) for y in (timeline(con, region).get("census_years") or [])] or None
+    hh = _has(con, "select 1 from information_schema.columns where table_schema='public' and table_name='suburb_census' and column_name='households'", ())
     with con.cursor() as cur:
         if years:   # only the census years chosen for this region (Configure timeline); all stored years stay shared
             cur.execute("delete from suburb_census where linz_id in (select linz_id from suburbs where region_id=%s) and not (year = any(%s))", (region, years))
@@ -182,27 +189,28 @@ def _apportion(con, region):
         # means and shares: section-weighted means of the SA2 values; households (occupied private dwellings), a count shared by titles:
         # each section (weight = its titles, at least 1) carries its SA2's count x weight / the SA2's total weight, summed per suburb
         # (suburbs add up to the SA2 when it is fully loaded)
-        cur.execute("""insert into suburb_census (linz_id, year, sa2s, sections, hh_size_mean, income_median, bedrooms_mean_all, pct_owner_all,
-                         pct_separate, pct_joined, bedrooms_mean_separate, bedrooms_mean_joined, pct_owner_separate, pct_owner_joined, households)
+        cur.execute(f"""insert into suburb_census (linz_id, year, sa2s, sections, hh_size_mean, income_median, bedrooms_mean_all, pct_owner_all,
+                         pct_separate, pct_joined, bedrooms_mean_separate, bedrooms_mean_joined, pct_owner_separate, pct_owner_joined{', households' if hh else ''})
                        select s.suburb_id, m.year, count(distinct m.sa2_code), count(*),
                          sum(m.hh_size_mean)/count(m.hh_size_mean), sum(m.income_median)/count(m.income_median),
                          avg(m.bedrooms_mean_all), avg(m.pct_owner_all), avg(m.pct_separate), avg(m.pct_joined), avg(m.bedrooms_mean_separate),
-                         avg(m.bedrooms_mean_joined), avg(m.pct_owner_separate), avg(m.pct_owner_joined), sum(m.households * greatest(coalesce(s.n_titles, 0), 1) / t.n)
+                         avg(m.bedrooms_mean_joined), avg(m.pct_owner_separate), avg(m.pct_owner_joined){', sum(m.households * greatest(coalesce(s.n_titles, 0), 1) / t.n)' if hh else ''}
                        from sections s join census_metrics m on m.sa2_code = s.sa2_code
-                         join (select sa2_code, sum(greatest(coalesce(n_titles, 0), 1))::numeric n from sections where sa2_code is not null group by sa2_code) t on t.sa2_code = s.sa2_code
+                         {'join (select sa2_code, sum(greatest(coalesce(n_titles, 0), 1))::numeric n from sections where sa2_code is not null group by sa2_code) t on t.sa2_code = s.sa2_code' if hh else ''}
                        where s.region_id = %s and (%s::int[] is null or m.year = any(%s::int[])) group by s.suburb_id, m.year
                        on conflict (linz_id, year) do update set sa2s=excluded.sa2s, sections=excluded.sections, hh_size_mean=excluded.hh_size_mean,
                          income_median=excluded.income_median, bedrooms_mean_all=excluded.bedrooms_mean_all, pct_owner_all=excluded.pct_owner_all,
                          pct_separate=excluded.pct_separate, pct_joined=excluded.pct_joined, bedrooms_mean_separate=excluded.bedrooms_mean_separate,
-                         bedrooms_mean_joined=excluded.bedrooms_mean_joined, pct_owner_separate=excluded.pct_owner_separate, pct_owner_joined=excluded.pct_owner_joined, households=excluded.households""",
+                         bedrooms_mean_joined=excluded.bedrooms_mean_joined, pct_owner_separate=excluded.pct_owner_separate, pct_owner_joined=excluded.pct_owner_joined{', households=excluded.households' if hh else ''}""",
                     (region, years, years))
 
 
 
 # ---------------------------------------------------------------- publish: suburb metrics from section-level results (SQL)
 def publish(con, client, region, log):
-    # building area per section (kept when outlines are dropped), for the household count below
-    con.execute("select section_buildings(%s)", (region,))
+    # building area per section (kept when outlines are dropped), for the household count below (skipped until migration 0090 applies)
+    hhc = _has(con, "select to_regprocedure('public.suburb_hh_counts(text)')", ())
+    if hhc: con.execute("select section_buildings(%s)", (region,))
     con.execute("""
       with sec as (
         select s.suburb_id, s.parcel_id, s.polygon_m2, coalesce(s.n_titles, 1) n_titles, si.capture_id, si.building_m2, si.unbuilt_m2, si.veg_m2, si.valid_m2,
@@ -224,7 +232,7 @@ def publish(con, client, region, log):
             from sec group by suburb_id) a
       where m.linz_id = a.suburb_id""", {"r": region})
     # household count: titles on built residential sections (the closest to household meter connections; SPEC section 122)
-    con.execute("select suburb_hh_counts(%s)", (region,))
+    if hhc: con.execute("select suburb_hh_counts(%s)", (region,))
     n = con.execute("select count(*) from suburb_metrics where region_id=%s", (region,)).fetchone()[0]
     # the region's metrics are published: stages after Load open for it (the app reads regions.status)
     if n: con.execute("update regions set status = 'published' where id = %s and status is distinct from 'published'", (region,))
