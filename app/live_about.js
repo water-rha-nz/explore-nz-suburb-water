@@ -381,6 +381,33 @@ function dataTypesHTML() { const gs = dataGroups(), n = gs.reduce((t, g) => t + 
 const chip0 = (code) => { const c = SP["s" + String(code).match(/\d/)] || SP.s3; const dark = lum(c[0]) < lum(c[1]), fill = dark ? c[0] : c[1];
   return `<span style="display:inline-block;padding:0 5px;border-radius:4px;font-size:11px;font-weight:700;background:${fill};color:${onCol(fill)};border:1px solid ${dark ? c[1] : c[0]}">${esc(code)}</span>`; };
 
+// ---- the household count: what an occupied private dwelling is, against the other counts of homes (docs/SPEC.md section 122)
+const HH_MEASURES = [
+  ["Occupied private dwellings", "Stats NZ Census (CEN23_HOU_020), per SA2; 2013, 2018, 2023", "A private home with people usually living in it at the census; each holds one household.",
+    "Leaves out empty homes, holiday homes and other homes nobody usually lives in, homes being built, and non-private dwellings (rest homes, hostels, motels). Counts are randomly rounded (base 3) by Stats NZ.", "Loaded; shared out to suburbs by titles. The app's household count."],
+  ["Property titles", "LINZ NZ Property Titles", "A legal record of ownership: freehold, unit title or cross-lease, on a residential parcel.",
+    "Counts units and cross-leased flats separately, but also vacant sections, empty and holiday homes; one title can hold several rented flats.", "Loaded; shares the census count out within each SA2, and is the fallback where a suburb has no census count."],
+  ["Residential sections", "LINZ NZ Primary Parcels", "A surveyed lot with a residential title.",
+    "One per lot: a block of flats or a cross-leased pair is one section, so it undercounts homes where housing is dense.", "Loaded; the weight that shares census means and shares out to suburbs."],
+  ["Addresses", "LINZ NZ Addresses", "An official address point: a house, a unit with its own number, or a non-residential site.",
+    "Counts any addressed site: shops, businesses and empty lots as well as homes; units without their own number are missed.", "Not loaded in this database: described for comparison."]];
+function householdHTML() {
+  // totals over loaded suburbs that have a census count, so the three loaded counts cover the same suburbs
+  let n = 0, hh = 0, ti = 0, se = 0, yrs = new Set();
+  for (const g of Object.values((typeof D === "object" && D && D.regions) || {})) for (const s of g.suburbs || []) {
+    if (!s.hh_count_src || !String(s.hh_count_src).startsWith("census")) continue; n++; hh += +s.hh_count_proxy || 0; ti += +s.titles || 0; se += +s.sections || 0; yrs.add(String(s.hh_count_src).slice(7)); }
+  const fmt0 = (v) => Math.round(v).toLocaleString("en-NZ"), r2 = (v) => (Math.round(v * 100) / 100).toFixed(2);
+  const live = n ? `<p class="small">In the ${fmt0(n)} loaded suburbs with a census count (census ${esc([...yrs].sort().join(", "))}): <b>${fmt0(hh)}</b> occupied private dwellings, ${fmt0(ti)} titles (${r2(ti / hh)} per dwelling) and ${fmt0(se)} residential sections (${r2(se / hh)} per dwelling).</p>`
+    : `<p class="small muted">Totals for the loaded suburbs show here once suburbs with census data are loaded.</p>`;
+  return `<h2 id="about-households">Household count: occupied private dwellings</h2>
+  <p class="small">The household count is the census number of <b>occupied private dwellings</b>: private homes (houses, flats, apartments) with people usually living in them at the census. Stats NZ counts one household per occupied private dwelling, so the count equals households. It is held per SA2 and shared out to suburbs by titles: each residential section's weight is its LINZ titles (at least 1, so a block of units counts for its units), it carries that share of its SA2's count, and a suburb sums its sections, so suburbs add up to their SA2. The latest census year with a value is used; where a suburb has none, LINZ titles stand in. It is the basis of <code>M_SUBURB_HH_COUNT</code> in exports and of the household weights in Context.</p>
+  ${live}
+  <div style="overflow-x:auto"><table class="small" style="width:100%;min-width:640px;table-layout:fixed"><colgroup><col style="width:15%"><col style="width:17%"><col style="width:22%"><col style="width:28%"><col style="width:18%"></colgroup>
+  <thead><tr><th class="l">Measure</th><th class="l">Source</th><th class="l">One unit is</th><th class="l">Differs from homes in use</th><th class="l">In this database</th></tr></thead><tbody>
+  ${HH_MEASURES.map(([m, src, unit, diff, here], i) => `<tr><td class="l" style="white-space:normal;vertical-align:top"><b>${esc(m)}</b></td>${[src, unit, diff, here].map((t) => `<td class="l" style="white-space:normal;vertical-align:top${i === 3 && t === here ? ";color:var(--muted)" : ""}">${esc(t)}</td>`).join("")}</tr>`).join("")}
+  </tbody></table></div>
+  <p class="small muted">Titles and addresses usually exceed occupied dwellings (they also count empty and holiday homes and vacant lots); sections fall short where housing is dense.</p>`; }
+
 V.about = () => `<h1>About</h1>
   <p class="lead">LINZ, Stats NZ and climate data from OpenMeteo compiled in a database for research. The following were also compiled and integrated: residential water charges 2026/27 for each council or water provider; and smart water meter deployment documents.</p>
   <div class="card small" style="border-left:4px solid var(--warn,#c99700)"><b>Vibecoded using Claude Opus 5.5.</b> This tool has been developed with minimal validation and is more a form of guidance than a source of truth. Reference with caution.</div>
@@ -392,6 +419,7 @@ V.about = () => `<h1>About</h1>
   <p class="small muted">(a) The recurring categories are crossed: every season contains every weekday and every time of day; only weekday within day group is nested (Xenochristou et al. 2020). Time-of-day slots (T4) fall into slot groups: ${esc(SLOT_GROUPS_TEXT)}. (b) Calendar periods (dated) are a separate kind of unit from the recurring categories, shown as a flow from the record to one weekday's slots.</p>
   <div class="row" style="gap:12px;align-items:flex-start;flex-wrap:wrap">${panel("about-temporal-a", "nz-temporal-segmentation-a", "a", temporalA())}${panel("about-temporal-b", "nz-temporal-segmentation-b", "b", temporalB())}</div>
   <div style="margin-top:8px">${panel("about-temporal-c", "nz-temporal-segments-chevrons", "compact", temporalChevrons())}</div>${segTable(SEG_ROWS.T, TP.t2[0])}
+  ${householdHTML()}
   ${dataTypesHTML()}
   <h2>How to cite</h2>
   <p class="small">Hammond, R. (2026). <i>Explore NZ Suburb Water: source bibliography for New Zealand suburb-level water-demand variables</i> [Data set]. Zenodo. <a href="https://doi.org/10.5281/zenodo.24856529" target="_blank" rel="noopener">https://doi.org/10.5281/zenodo.24856529</a>. Every source used: <a href="https://water-rha-nz.github.io/explore-nz-suburb-water/citations.bib" target="_blank" rel="noopener">citations.bib</a>.</p>

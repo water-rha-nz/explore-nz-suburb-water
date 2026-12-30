@@ -18,17 +18,26 @@ const C = (y, f) => (s) => { const c = (s.census || {})[y]; return c ? (c[f] == 
 const seasMean = (f) => (s) => { const v = (s.climate_seasonal || []).map((r) => r[f]).filter((x) => x != null && isFinite(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
 const num = (f) => (s) => s[f] == null || s[f] === "" ? null : +s[f];
 const CENSUS_FIELDS = [["hh_size_mean", "Household size", 2, "mean"], ["income_median", "Median household income $", 0, "mean"], ["pct_owner_all", "Owner-occupied %", 1, "share"],
-  ["bedrooms_mean_all", "Mean bedrooms", 2, "mean"], ["pct_separate", "Separate houses %", 1, "share"], ["pct_joined", "Joined dwellings %", 1, "share"]];
-const CENSUS_SRC = { hh_size_mean: "cen_fhh038", income_median: "cen_hou001", pct_owner_all: "cen_hou020", bedrooms_mean_all: "cen_hou020", pct_separate: "cen_hou020", pct_joined: "cen_hou020" };
+  ["bedrooms_mean_all", "Mean bedrooms", 2, "mean"], ["pct_separate", "Separate houses %", 1, "share"], ["pct_joined", "Joined dwellings %", 1, "share"],
+  ["households", "Occupied private dwellings", 0, "count"]];
+const CENSUS_SRC = { hh_size_mean: "cen_fhh038", income_median: "cen_hou001", pct_owner_all: "cen_hou020", bedrooms_mean_all: "cen_hou020", pct_separate: "cen_hou020", pct_joined: "cen_hou020", households: "cen_hou020" };
 const CENSUS_PSEUDO = `for each residential section s in the suburb:
     a = the SA2 that contains s
     take a's census value for the year (Stats NZ table, by SA2)
 suburb value = mean of those values over the suburb's sections
              (a section-weighted mean of SA2 figures; a median income
               becomes a weighted mean of SA2 medians)`;
+// a count is shared out, not averaged: the suburb's part of each SA2's count, by titles (units count for their units)
+const CENSUS_COUNT_PSEUDO = `for each residential section s in the suburb:
+    a = the SA2 that contains s
+    w = max(1, titles on s)
+    share = a's occupied private dwellings * w / (sum of w over a's stored sections)
+suburb value = sum of share over the suburb's sections
+             (suburbs add up to the SA2's count when all its sections are loaded)`;
 const CX_COLS = [
   ...["2013", "2018", "2023"].flatMap((y) => CENSUS_FIELDS.map(([f, l, d, kind]) => ({ id: `c${y}_${f}`, group: "census", sub: y, label: `${l} (${y})`, short: l, d, kind, get: C(y, f), src: [CENSUS_SRC[f], "sa2"],
-    calc: `Census ${y} figure for each SA2 (statistical area 2), shared out to suburbs by residential sections: every section takes the value of the SA2 it lies in, and the suburb gets the mean over its sections.`, pseudo: CENSUS_PSEUDO }))),
+    calc: kind === "count" ? `Census ${y} occupied private dwellings for each SA2 (statistical area 2), shared out to suburbs by titles: each residential section (weight = its titles, at least 1) carries its share of its SA2's count, and the suburb sums its sections. The household count used across the app (titles where a suburb has none).`
+      : `Census ${y} figure for each SA2 (statistical area 2), shared out to suburbs by residential sections: every section takes the value of the SA2 it lies in, and the suburb gets the mean over its sections.`, pseudo: kind === "count" ? CENSUS_COUNT_PSEUDO : CENSUS_PSEUDO }))),
   { id: "rain", group: "climate", sub: "Annual", label: "Annual rain mm (2008–2025)", short: "Annual rain mm", d: 0, kind: "mean", get: (s) => s.climate_annual ? s.climate_annual.rain_mm : null, src: ["openmeteo"],
     calc: "Daily Open-Meteo (ERA5 reanalysis) rain for the suburb's climate grid cell, summed by month, then averaged per calendar year over 2008–2025. Suburbs in the same cell share the value.",
     pseudo: "cell = the climate grid cell nearest the suburb\nmonthly = sum(daily rain) per month\nvalue = sum(monthly, 2008..2025) / number of years" },
@@ -44,8 +53,8 @@ const CX_COLS = [
     calc: "June (winter) rain for the suburb's grid cell, averaged over the stored years.", pseudo: "value = mean(rain(Jun) over stored years)" },
   { id: "sections", group: "linz", sub: "Parcels and titles", label: "Residential sections", short: "Sections", d: 0, kind: "count", get: num("sections"), src: ["linz_parcels", "linz_suburbs"],
     calc: "LINZ primary parcels inside the suburb that hold residential titles (roads, reserves and untitled parcels left out).", pseudo: "value = count(primary parcels in suburb where residential title)" },
-  { id: "titles", group: "linz", sub: "Parcels and titles", label: "Titles (household proxy)", short: "Titles", d: 0, kind: "count", get: num("titles"), src: ["linz_titles"],
-    calc: "LINZ property titles on the suburb's residential parcels; used as the household count (weights) in this view.", pseudo: "value = count(titles on residential parcels in suburb)" },
+  { id: "titles", group: "linz", sub: "Parcels and titles", label: "Titles", short: "Titles", d: 0, kind: "count", get: num("titles"), src: ["linz_titles"],
+    calc: "LINZ property titles on the suburb's residential parcels. The household count falls back to titles where a suburb has no census count of occupied private dwellings.", pseudo: "value = count(titles on residential parcels in suburb)" },
   { id: "density", group: "linz", sub: "Parcels and titles", label: "Titles per km²", short: "Titles per km²", d: 0, kind: "mean", get: num("density_per_km2"), src: ["linz_titles", "linz_suburbs"],
     calc: "Titles divided by the suburb's land area.", pseudo: "value = titles / area_km2" },
   { id: "lot", group: "linz", sub: "Parcels and titles", label: "Median section m²", short: "Median section m²", d: 0, kind: "mean", get: num("LotSize"), src: ["linz_parcels"],
@@ -103,7 +112,7 @@ function cxRows() {
     for (const s of g.suburbs) { if (CX.housing && !resident(s)) continue; out.push({ k, g, s, col }); } }
   return out;
 }
-const cxW = (x) => Math.max(1, +x.s.titles || +x.s.sections || 1);   // household proxy (titles), else sections
+const cxW = (x) => Math.max(1, +x.s.hh_count_proxy || +x.s.titles || +x.s.sections || 1);   // household count (census dwellings, else titles), else sections
 
 // ---- left pane: the hierarchy tree, or About for one column
 function cxTreeHTML() {

@@ -93,10 +93,14 @@ async function loadRegion(r, progress) {
     const ms = rows.map((m) => m.month.slice(0, 7)).sort();   // the months actually averaged (for the map's description)
     return rows.length ? { rain_mm: rows.reduce((t, m) => t + +m.rain_mm, 0) / yrs, et0_mm: rows.reduce((t, m) => t + +m.et0_mm, 0) / yrs, tmean_c: rows.reduce((t, m) => t + +m.tmean_c, 0) / rows.length, from: ms[0], to: ms[ms.length - 1], n_months: ms.length } : null; };
   const censusOf = (rows, keyf) => { const o = {}; for (const c of rows) { const y = String(c.year); o[y] = { ...c }; } return o; };
+  // household count: census occupied private dwellings (latest year with a value, shared out to the suburb by sections); LINZ titles
+  // when the suburb has no census count (docs/SPEC.md section 122)
+  const hhCount = (cen, titles) => { const y = Object.keys(cen).filter((k) => cen[k].households != null).sort().pop();
+    return y ? { hh_count_proxy: Math.round(+cen[y].households), hh_count_src: `census ${y}` } : { hh_count_proxy: titles, hh_count_src: titles != null ? "titles" : null }; };
   const suburbs = outl.map((o) => {
     const m = mets.find((x) => String(x.linz_id) === String(o.id)) || {};
     return { linz_id: +o.id, name: o.name, type: m.type, ta: m.territorial_authority, area_km2: m.area_km2, geom: multi(o.geom),
-      sections: m.sections ?? null, titles: m.titles, hh_count_proxy: m.titles, density_per_km2: m.density_per_km2, urban_rural: m.urban_rural,
+      sections: m.sections ?? null, titles: m.titles, ...hhCount(censusOf(cens.filter((c) => c.linz_id === +o.id)), m.titles), density_per_km2: m.density_per_km2, urban_rural: m.urban_rural,
       PercPool: m.perc_pool, PoolArea: m.pool_area, pools: m.pools, LotSize: m.lot_size, SurveyArea: m.survey_area, Footprint: m.footprint,
       Unbuilt: m.unbuilt, GardSize: m.gard_size, GardPct: m.gard_pct, ImperviousProxy: m.impervious_proxy, UnbuiltPerTitle: m.unbuilt_per_title,
       SharedPct: m.shared_pct, hist_section: m.hist_section || [], hist_bins_section: m.hist_section_bins || [], hist_garden: m.hist_garden || [], hist_bins_garden: m.hist_garden_bins || [],

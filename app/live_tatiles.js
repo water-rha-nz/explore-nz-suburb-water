@@ -67,13 +67,14 @@ MAPV.taScale = store.get("map-tascale", "linear");
 MAPV.fill2 = store.get("map-fill2", "") || null; MAPV.fill3 = store.get("map-fill3", "") || null;
 // Stats NZ census measures per territory (ta_census), for territory values of the census statistics
 const TAC = { rows: null };
-const TAC_COL = { hh_size: "hh_size_mean", income: "income_median", owner: "pct_owner_all", separate: "pct_separate", bedrooms: "bedrooms_mean_all" };
+const TAC_COL = { hh_size: "hh_size_mean", income: "income_median", owner: "pct_owner_all", separate: "pct_separate", bedrooms: "bedrooms_mean_all", dwellings: "households" };
 async function tacLoad() { if (TAC.rows) return; TAC.rows = []; try { TAC.rows = await q(sb.from("ta_census").select("*")); } catch (_) {} if ($("#mv-map")) restyle(true); }
 function censusTA(k, code) { const col = TAC_COL[k]; if (!col || !TAC.rows) return undefined; const rs = TAC.rows.filter((r) => r.ta_code === code); if (!rs.length) return null;
   const y = MAPV.year && rs.some((r) => String(r.year) === String(MAPV.year)) ? String(MAPV.year) : String(Math.max(...rs.map((r) => r.year)));
   const r = rs.find((x) => String(x.year) === y); return r && r[col] != null ? +r[col] : null; }
 // a territory's value of a statistic: water services and census from territory figures, others weighted over its suburbs
 function taValue(f, code, subs) { if (WS_TA[f[0]]) return WS_TA[f[0]](code); const c = censusTA(f[0], code); if (c !== undefined) return c;
+  if (f[0] === "dwellings") { let t = 0, n = 0; for (const { s } of subs) { const v = f[3](s); if (finite(v)) { t += +v; n++; } } return n ? t : null; }   // a count: summed
   let sw = 0, vw = 0; for (const { s } of subs) { const v = f[3] ? f[3](s) : null, w = Math.max(1, +s.sections || 1); if (finite(v)) { sw += w; vw += v * w; } } return sw ? vw / sw : null; }
 // the second statistic (Ctrl+click in the legend) colours boundaries: of suburbs when suburbs are shown, else of territories
 const ORANGE = ["#fdd0a2", "#fdae6b", "#fd8d3c", "#e6550d", "#a63603"];

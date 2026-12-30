@@ -179,18 +179,22 @@ def _apportion(con, region):
         if years:   # only the census years chosen for this region (Configure timeline); all stored years stay shared
             cur.execute("delete from suburb_census where linz_id in (select linz_id from suburbs where region_id=%s) and not (year = any(%s))", (region, years))
         # SA2 -> suburb, weighted by residential sections (same rule as the reference builder)
+        # means and shares: section-weighted means of the SA2 values; households (occupied private dwellings), a count shared by titles:
+        # each section (weight = its titles, at least 1) carries its SA2's count x weight / the SA2's total weight, summed per suburb
+        # (suburbs add up to the SA2 when it is fully loaded)
         cur.execute("""insert into suburb_census (linz_id, year, sa2s, sections, hh_size_mean, income_median, bedrooms_mean_all, pct_owner_all,
-                         pct_separate, pct_joined, bedrooms_mean_separate, bedrooms_mean_joined, pct_owner_separate, pct_owner_joined)
+                         pct_separate, pct_joined, bedrooms_mean_separate, bedrooms_mean_joined, pct_owner_separate, pct_owner_joined, households)
                        select s.suburb_id, m.year, count(distinct m.sa2_code), count(*),
                          sum(m.hh_size_mean)/count(m.hh_size_mean), sum(m.income_median)/count(m.income_median),
                          avg(m.bedrooms_mean_all), avg(m.pct_owner_all), avg(m.pct_separate), avg(m.pct_joined), avg(m.bedrooms_mean_separate),
-                         avg(m.bedrooms_mean_joined), avg(m.pct_owner_separate), avg(m.pct_owner_joined)
+                         avg(m.bedrooms_mean_joined), avg(m.pct_owner_separate), avg(m.pct_owner_joined), sum(m.households * greatest(coalesce(s.n_titles, 0), 1) / t.n)
                        from sections s join census_metrics m on m.sa2_code = s.sa2_code
+                         join (select sa2_code, sum(greatest(coalesce(n_titles, 0), 1))::numeric n from sections where sa2_code is not null group by sa2_code) t on t.sa2_code = s.sa2_code
                        where s.region_id = %s and (%s::int[] is null or m.year = any(%s::int[])) group by s.suburb_id, m.year
                        on conflict (linz_id, year) do update set sa2s=excluded.sa2s, sections=excluded.sections, hh_size_mean=excluded.hh_size_mean,
                          income_median=excluded.income_median, bedrooms_mean_all=excluded.bedrooms_mean_all, pct_owner_all=excluded.pct_owner_all,
                          pct_separate=excluded.pct_separate, pct_joined=excluded.pct_joined, bedrooms_mean_separate=excluded.bedrooms_mean_separate,
-                         bedrooms_mean_joined=excluded.bedrooms_mean_joined, pct_owner_separate=excluded.pct_owner_separate, pct_owner_joined=excluded.pct_owner_joined""",
+                         bedrooms_mean_joined=excluded.bedrooms_mean_joined, pct_owner_separate=excluded.pct_owner_separate, pct_owner_joined=excluded.pct_owner_joined, households=excluded.households""",
                     (region, years, years))
 
 
