@@ -733,10 +733,13 @@ async function loadRegion(r, progress) {
     const ms = rows.map((m) => m.month.slice(0, 7)).sort();   // the months actually averaged (for the map's description)
     return rows.length ? { rain_mm: rows.reduce((t, m) => t + +m.rain_mm, 0) / yrs, et0_mm: rows.reduce((t, m) => t + +m.et0_mm, 0) / yrs, tmean_c: rows.reduce((t, m) => t + +m.tmean_c, 0) / rows.length, from: ms[0], to: ms[ms.length - 1], n_months: ms.length } : null; };
   const censusOf = (rows, keyf) => { const o = {}; for (const c of rows) { const y = String(c.year); o[y] = { ...c }; } return o; };
+  // household count: titles on built residential sections (suburb_metrics.hh_count), the closest to household meter connections;
+  // all titles until the region is published again (docs/SPEC.md section 122)
+  const hhCount = (m) => m.hh_count != null ? { hh_count_proxy: m.hh_count, hh_count_src: "built titles" } : { hh_count_proxy: m.titles, hh_count_src: m.titles != null ? "titles" : null };
   const suburbs = outl.map((o) => {
     const m = mets.find((x) => String(x.linz_id) === String(o.id)) || {};
     return { linz_id: +o.id, name: o.name, type: m.type, ta: m.territorial_authority, area_km2: m.area_km2, geom: multi(o.geom),
-      sections: m.sections ?? null, titles: m.titles, hh_count_proxy: m.titles, density_per_km2: m.density_per_km2, urban_rural: m.urban_rural,
+      sections: m.sections ?? null, titles: m.titles, ...hhCount(m), built_sections: m.built_sections ?? null, density_per_km2: m.density_per_km2, urban_rural: m.urban_rural,
       PercPool: m.perc_pool, PoolArea: m.pool_area, pools: m.pools, LotSize: m.lot_size, SurveyArea: m.survey_area, Footprint: m.footprint,
       Unbuilt: m.unbuilt, GardSize: m.gard_size, GardPct: m.gard_pct, ImperviousProxy: m.impervious_proxy, UnbuiltPerTitle: m.unbuilt_per_title,
       SharedPct: m.shared_pct, hist_section: m.hist_section || [], hist_bins_section: m.hist_section_bins || [], hist_garden: m.hist_garden || [], hist_bins_garden: m.hist_garden_bins || [],
@@ -2601,6 +2604,7 @@ const FILLS = [
   ["owner", "Owner-occupied households (%)", 0, (s) => cenOf(s).pct_owner_all, ["cen_hou020", "sa2"]],
   ["separate", "Separate houses (%)", 0, (s) => cenOf(s).pct_separate, ["cen_hou020", "sa2"]],
   ["bedrooms", "Bedrooms per dwelling (mean)", 1, (s) => cenOf(s).bedrooms_mean_all, ["cen_hou020", "sa2"]],
+  ["dwellings", "Occupied private dwellings (households)", 0, (s) => cenOf(s).households, ["cen_hou020", "sa2"]],
   ["density", "Titles per km²", 0, (s) => s.density_per_km2, ["linz_titles", "linz_suburbs"]],
   ["lot", "Median section (m²)", 0, (s) => s.LotSize, ["linz_parcels"]],
   ["garden", "Median garden per section (m²)", 0, (s) => s.GardSize, ["imagery", "linz_parcels", "linz_buildings"]],
@@ -2618,6 +2622,7 @@ const INFO = {
   owner: "Share of households whose dwelling is owned or partly owned, or held in a family trust, rather than rented. Census tenure by SA2, apportioned to suburbs by sections. Why it matters: owner-occupiers are more likely to invest in gardens, irrigation and pools, and also in water-efficient fittings; tenure also affects who sees the water bill, and so how households respond to volumetric charges.",
   separate: "Share of households living in a separate (stand-alone) house rather than a joined dwelling such as a unit, townhouse or apartment. Census dwelling type by SA2. Why it matters: separate houses usually have their own outdoor space to water, so suburbs with more of them tend to have higher summer (outdoor) demand than suburbs of units and apartments.",
   bedrooms: "Mean number of bedrooms per occupied dwelling. Census dwellings by SA2, apportioned to suburbs by sections. Why it matters: a proxy for dwelling size and how many people a home can hold; larger homes have more bathrooms and fixtures and tend to use more water.",
+  dwellings: "Occupied private dwellings at the census: private homes with people usually living in them, one household each (Stats NZ). The SA2 count is shared out to suburbs by titles (a block of units counts for its units), so suburbs add up to their SA2. Why it matters: it counts homes lived in; the household count (titles on built sections) also keeps empty and holiday homes, which still have a water connection.",
   density: "LINZ property titles per km² of suburb area. Counts units and cross-leases separately, so it tracks dwellings better than sections do. Why it matters: title density shows how intensively the land is subdivided. High density means smaller lots, more units and less garden per dwelling, so lower outdoor use per home but more connections per km of pipe; low density means larger, often irrigated sections and higher peak summer demand per home.",
   lot: "Median area of a residential section (LINZ primary parcel) in the suburb, in m². Roads, reserves and untitled parcels are excluded. Why it matters: section size is one of the strongest drivers of outdoor water use: bigger sections have more lawn and garden to water and more room for a pool, which shows up as higher summer peaks.",
   garden: "Median green (vegetated) area per residential section, in m², detected from near-infrared aerial imagery, excluding building footprints. Why it matters: the green, potentially irrigated area per section; together with rainfall and evapotranspiration it indicates how much water gardens need in dry, warm spells.",
@@ -4350,17 +4355,26 @@ const C = (y, f) => (s) => { const c = (s.census || {})[y]; return c ? (c[f] == 
 const seasMean = (f) => (s) => { const v = (s.climate_seasonal || []).map((r) => r[f]).filter((x) => x != null && isFinite(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
 const num = (f) => (s) => s[f] == null || s[f] === "" ? null : +s[f];
 const CENSUS_FIELDS = [["hh_size_mean", "Household size", 2, "mean"], ["income_median", "Median household income $", 0, "mean"], ["pct_owner_all", "Owner-occupied %", 1, "share"],
-  ["bedrooms_mean_all", "Mean bedrooms", 2, "mean"], ["pct_separate", "Separate houses %", 1, "share"], ["pct_joined", "Joined dwellings %", 1, "share"]];
-const CENSUS_SRC = { hh_size_mean: "cen_fhh038", income_median: "cen_hou001", pct_owner_all: "cen_hou020", bedrooms_mean_all: "cen_hou020", pct_separate: "cen_hou020", pct_joined: "cen_hou020" };
+  ["bedrooms_mean_all", "Mean bedrooms", 2, "mean"], ["pct_separate", "Separate houses %", 1, "share"], ["pct_joined", "Joined dwellings %", 1, "share"],
+  ["households", "Occupied private dwellings", 0, "count"]];
+const CENSUS_SRC = { hh_size_mean: "cen_fhh038", income_median: "cen_hou001", pct_owner_all: "cen_hou020", bedrooms_mean_all: "cen_hou020", pct_separate: "cen_hou020", pct_joined: "cen_hou020", households: "cen_hou020" };
 const CENSUS_PSEUDO = `for each residential section s in the suburb:
     a = the SA2 that contains s
     take a's census value for the year (Stats NZ table, by SA2)
 suburb value = mean of those values over the suburb's sections
              (a section-weighted mean of SA2 figures; a median income
               becomes a weighted mean of SA2 medians)`;
+// a count is shared out, not averaged: the suburb's part of each SA2's count, by titles (units count for their units)
+const CENSUS_COUNT_PSEUDO = `for each residential section s in the suburb:
+    a = the SA2 that contains s
+    w = max(1, titles on s)
+    share = a's occupied private dwellings * w / (sum of w over a's stored sections)
+suburb value = sum of share over the suburb's sections
+             (suburbs add up to the SA2's count when all its sections are loaded)`;
 const CX_COLS = [
   ...["2013", "2018", "2023"].flatMap((y) => CENSUS_FIELDS.map(([f, l, d, kind]) => ({ id: `c${y}_${f}`, group: "census", sub: y, label: `${l} (${y})`, short: l, d, kind, get: C(y, f), src: [CENSUS_SRC[f], "sa2"],
-    calc: `Census ${y} figure for each SA2 (statistical area 2), shared out to suburbs by residential sections: every section takes the value of the SA2 it lies in, and the suburb gets the mean over its sections.`, pseudo: CENSUS_PSEUDO }))),
+    calc: kind === "count" ? `Census ${y} occupied private dwellings for each SA2 (statistical area 2), shared out to suburbs by titles: each residential section (weight = its titles, at least 1) carries its share of its SA2's count, and the suburb sums its sections. Compared with the household count (titles on built sections) on the About page.`
+      : `Census ${y} figure for each SA2 (statistical area 2), shared out to suburbs by residential sections: every section takes the value of the SA2 it lies in, and the suburb gets the mean over its sections.`, pseudo: kind === "count" ? CENSUS_COUNT_PSEUDO : CENSUS_PSEUDO }))),
   { id: "rain", group: "climate", sub: "Annual", label: "Annual rain mm (2008–2025)", short: "Annual rain mm", d: 0, kind: "mean", get: (s) => s.climate_annual ? s.climate_annual.rain_mm : null, src: ["openmeteo"],
     calc: "Daily Open-Meteo (ERA5 reanalysis) rain for the suburb's climate grid cell, summed by month, then averaged per calendar year over 2008–2025. Suburbs in the same cell share the value.",
     pseudo: "cell = the climate grid cell nearest the suburb\nmonthly = sum(daily rain) per month\nvalue = sum(monthly, 2008..2025) / number of years" },
@@ -4376,8 +4390,13 @@ const CX_COLS = [
     calc: "June (winter) rain for the suburb's grid cell, averaged over the stored years.", pseudo: "value = mean(rain(Jun) over stored years)" },
   { id: "sections", group: "linz", sub: "Parcels and titles", label: "Residential sections", short: "Sections", d: 0, kind: "count", get: num("sections"), src: ["linz_parcels", "linz_suburbs"],
     calc: "LINZ primary parcels inside the suburb that hold residential titles (roads, reserves and untitled parcels left out).", pseudo: "value = count(primary parcels in suburb where residential title)" },
-  { id: "titles", group: "linz", sub: "Parcels and titles", label: "Titles (household proxy)", short: "Titles", d: 0, kind: "count", get: num("titles"), src: ["linz_titles"],
-    calc: "LINZ property titles on the suburb's residential parcels; used as the household count (weights) in this view.", pseudo: "value = count(titles on residential parcels in suburb)" },
+  { id: "titles", group: "linz", sub: "Parcels and titles", label: "Titles", short: "Titles", d: 0, kind: "count", get: num("titles"), src: ["linz_titles"],
+    calc: "LINZ property titles on the suburb's residential parcels, built or not.", pseudo: "value = count(titles on residential parcels in suburb)" },
+  { id: "hhcount", group: "linz", sub: "Parcels and titles", label: "Households (titles on built sections)", short: "Households", d: 0, kind: "count", get: num("hh_count_proxy"), src: ["linz_titles", "linz_buildings"],
+    calc: "The household count: titles on residential sections with at least 40 m² of building (each section at least 1), the closest to residential household meter connections. All titles until the region is published again.",
+    pseudo: "for each residential section s in the suburb:\n    if building area on s >= 40 m²: add max(1, titles on s)\nvalue = that sum" },
+  { id: "built", group: "linz", sub: "Parcels and titles", label: "Built sections", short: "Built sections", d: 0, kind: "count", get: num("built_sections"), src: ["linz_parcels", "linz_buildings"],
+    calc: "Residential sections with at least 40 m² of LINZ building outline.", pseudo: "value = count(sections where building area >= 40 m²)" },
   { id: "density", group: "linz", sub: "Parcels and titles", label: "Titles per km²", short: "Titles per km²", d: 0, kind: "mean", get: num("density_per_km2"), src: ["linz_titles", "linz_suburbs"],
     calc: "Titles divided by the suburb's land area.", pseudo: "value = titles / area_km2" },
   { id: "lot", group: "linz", sub: "Parcels and titles", label: "Median section m²", short: "Median section m²", d: 0, kind: "mean", get: num("LotSize"), src: ["linz_parcels"],
@@ -4435,7 +4454,7 @@ function cxRows() {
     for (const s of g.suburbs) { if (CX.housing && !resident(s)) continue; out.push({ k, g, s, col }); } }
   return out;
 }
-const cxW = (x) => Math.max(1, +x.s.titles || +x.s.sections || 1);   // household proxy (titles), else sections
+const cxW = (x) => Math.max(1, +x.s.hh_count_proxy || +x.s.titles || +x.s.sections || 1);   // household count (census dwellings, else titles), else sections
 
 // ---- left pane: the hierarchy tree, or About for one column
 function cxTreeHTML() {
@@ -6269,13 +6288,14 @@ MAPV.taScale = store.get("map-tascale", "linear");
 MAPV.fill2 = store.get("map-fill2", "") || null; MAPV.fill3 = store.get("map-fill3", "") || null;
 // Stats NZ census measures per territory (ta_census), for territory values of the census statistics
 const TAC = { rows: null };
-const TAC_COL = { hh_size: "hh_size_mean", income: "income_median", owner: "pct_owner_all", separate: "pct_separate", bedrooms: "bedrooms_mean_all" };
+const TAC_COL = { hh_size: "hh_size_mean", income: "income_median", owner: "pct_owner_all", separate: "pct_separate", bedrooms: "bedrooms_mean_all", dwellings: "households" };
 async function tacLoad() { if (TAC.rows) return; TAC.rows = []; try { TAC.rows = await q(sb.from("ta_census").select("*")); } catch (_) {} if ($("#mv-map")) restyle(true); }
 function censusTA(k, code) { const col = TAC_COL[k]; if (!col || !TAC.rows) return undefined; const rs = TAC.rows.filter((r) => r.ta_code === code); if (!rs.length) return null;
   const y = MAPV.year && rs.some((r) => String(r.year) === String(MAPV.year)) ? String(MAPV.year) : String(Math.max(...rs.map((r) => r.year)));
   const r = rs.find((x) => String(x.year) === y); return r && r[col] != null ? +r[col] : null; }
 // a territory's value of a statistic: water services and census from territory figures, others weighted over its suburbs
 function taValue(f, code, subs) { if (WS_TA[f[0]]) return WS_TA[f[0]](code); const c = censusTA(f[0], code); if (c !== undefined) return c;
+  if (f[0] === "dwellings") { let t = 0, n = 0; for (const { s } of subs) { const v = f[3](s); if (finite(v)) { t += +v; n++; } } return n ? t : null; }   // a count: summed
   let sw = 0, vw = 0; for (const { s } of subs) { const v = f[3] ? f[3](s) : null, w = Math.max(1, +s.sections || 1); if (finite(v)) { sw += w; vw += v * w; } } return sw ? vw / sw : null; }
 // the second statistic (Ctrl+click in the legend) colours boundaries: of suburbs when suburbs are shown, else of territories
 const ORANGE = ["#fdd0a2", "#fdae6b", "#fd8d3c", "#e6550d", "#a63603"];
@@ -7944,6 +7964,53 @@ function dataTypesHTML() { const gs = dataGroups(), n = gs.reduce((t, g) => t + 
 const chip0 = (code) => { const c = SP["s" + String(code).match(/\d/)] || SP.s3; const dark = lum(c[0]) < lum(c[1]), fill = dark ? c[0] : c[1];
   return `<span style="display:inline-block;padding:0 5px;border-radius:4px;font-size:11px;font-weight:700;background:${fill};color:${onCol(fill)};border:1px solid ${dark ? c[1] : c[0]}">${esc(code)}</span>`; };
 
+// ---- the household count: titles on built residential sections, against the other counts of homes, and a check against the
+// connections providers state in their meter documents (docs/SPEC.md section 122)
+const HHC_MEASURES = [
+  ["Titles on built residential sections", "LINZ NZ Property Titles, Primary Parcels and Building Outlines", "A title on a residential section with at least 40 m² of building (each section counts at least once).",
+    "Closest to household meter connections: keeps empty and holiday homes, leaves out vacant lots. A block of flats on one title counts once; units that share one meter count once each.", "Loaded: the household count (all titles until a region is published again)."],
+  ["Occupied private dwellings", "Stats NZ Census (CEN23_HOU_020), per SA2; 2013, 2018, 2023", "A private home with people usually living in it at the census; each holds one household.",
+    "Leaves out empty homes, holiday homes and other homes nobody usually lives in, and homes built since the census. Counts are randomly rounded (base 3) by Stats NZ.", "Loaded: shared out to suburbs by titles."],
+  ["All residential titles", "LINZ NZ Property Titles", "A legal record of ownership: freehold, unit title or cross-lease, on a residential parcel.",
+    "Also counts vacant sections, which have no home to connect.", "Loaded."],
+  ["Residential sections", "LINZ NZ Primary Parcels", "A surveyed lot with a residential title.",
+    "One per lot: a block of flats or a cross-leased pair is one section, so it undercounts homes where housing is dense.", "Loaded: the weight that shares census means and shares out to suburbs."],
+  ["Addresses", "LINZ NZ Addresses", "An official address point: a house, a unit with its own number, or a non-residential site.",
+    "Counts any addressed site: shops, businesses and empty lots as well as homes; units without their own number are missed.", "Not loaded in this database: described for comparison."]];
+const hhFmt = (v) => Math.round(v).toLocaleString("en-NZ"), hhR2 = (v) => (Math.round(v * 100) / 100).toFixed(2);
+// loaded suburbs' totals, all from the same suburbs (those with the household count from built titles)
+function hhTotals() { const t = { n: 0, hh: 0, cen: 0, ncen: 0, ti: 0, se: 0, bySrc: {} };
+  for (const g of Object.values((typeof D === "object" && D && D.regions) || {})) for (const s of g.suburbs || []) {
+    if (s.hh_count_src !== "built titles") continue; t.n++; t.hh += +s.hh_count_proxy || 0; t.ti += +s.titles || 0; t.se += +s.sections || 0;
+    const c = s.census || {}, y = Object.keys(c).filter((k) => c[k].households != null).sort().pop(); if (y) { t.cen += +c[y].households; t.ncen++; } }
+  return t; }
+// providers' stated connections (smart meter documents) against the loaded household count of their territories
+function hhCheckRows() { const md = (typeof MD === "object" && MD.rows) || [], provs = (typeof BATCH === "object" && BATCH.providers) || [], regs = Object.values((typeof D === "object" && D && D.regions) || {});
+  const norm = (x) => String(x || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(), out = [];
+  for (const p of provs) { const names = [p.name, ...(p.aliases || [])].map(norm).filter(Boolean);
+    const conn = Math.max(0, ...md.filter((r) => names.includes(norm(r.provider)) && +r.connections_total > 0 && !/non.?resid|commercial/i.test(r.segment || "")).map((r) => +r.connections_total)); if (!conn) continue;
+    const mine = regs.filter((g) => g.provider === p.prvdr); if (!mine.length) continue;
+    let hh = 0, ti = 0, built = true; for (const g of mine) for (const s of g.suburbs || []) { hh += +s.hh_count_proxy || 0; ti += +s.titles || 0; if (s.hh_count_src !== "built titles") built = false; }
+    const tas = new Set(mine.map((g) => g.ta)), all = String(p.territories || "").split(";").map((x) => x.trim()).filter(Boolean).length;
+    out.push({ name: p.name, conn, hh, ti, built, cover: `${tas.size} of ${all || "?"}` }); }
+  return out; }
+function householdHTML() { const t = hhTotals(), chk = hhCheckRows();
+  const live = t.n ? `<p class="small">In the ${hhFmt(t.n)} loaded suburbs with the count: <b>${hhFmt(t.hh)}</b> titles on built sections, against ${hhFmt(t.ti)} titles in all (${hhR2(t.hh / t.ti)} of them built on) and ${hhFmt(t.se)} residential sections${t.ncen ? `; ${hhFmt(t.cen)} occupied private dwellings at the latest census (in ${hhFmt(t.ncen)} of these suburbs)` : ""}.</p>`
+    : `<p class="small muted">Totals and the check below show here for regions that are loaded: load regions from the Overview (or Context), then come back.</p>`;
+  const check = chk.length ? `<p class="small" style="margin-bottom:2px"><b>Check against providers' stated connections</b> (smart meter documents; residential where the document separates it):</p>
+    <div style="overflow-x:auto"><table class="small"><thead><tr><th class="l">Provider</th><th>Stated connections</th><th>Household count, loaded</th><th>Ratio</th><th>All titles</th><th class="l">Territories loaded</th></tr></thead><tbody>
+    ${chk.map((r) => `<tr><td class="l">${esc(r.name)}</td><td>${hhFmt(r.conn)}</td><td>${hhFmt(r.hh)}${r.built ? "" : " *"}</td><td>${hhR2(r.hh / r.conn)}</td><td>${hhFmt(r.ti)}</td><td class="l">${esc(r.cover)}</td></tr>`).join("")}
+    </tbody></table></div><p class="small muted">A ratio below 1 is expected where not all of a provider's territories, or not all of a territory, are loaded. * some suburbs still use all titles (region not yet published again).</p>`
+    : (t.n ? `<p class="small muted">No loaded region belongs to a provider whose smart meter documents state its connections.</p>` : "");
+  return `<h2 id="about-households">Household count: titles on built residential sections</h2>
+  <p class="small">The household count is meant to be as close as the loaded sources allow to <b>residential household water meter connections</b>. A connection serves a property with a home on it, whether anyone lives there or not. So the count is the LINZ titles on residential sections that have at least 40 m² of building outline (a lone shed or a sliver of a neighbour's roof is not a home), each section counting at least once. It leaves out vacant lots, which all titles count, and keeps empty and holiday homes, which the census count of occupied dwellings leaves out. Units with their own title count once each. It is <code>M_SUBURB_HH_COUNT</code> in exports and the household weight in Context.</p>
+  <div id="about-hh-live">${live}${check}</div>
+  <div style="overflow-x:auto"><table class="small" style="width:100%;min-width:640px;table-layout:fixed"><colgroup><col style="width:15%"><col style="width:17%"><col style="width:22%"><col style="width:28%"><col style="width:18%"></colgroup>
+  <thead><tr><th class="l">Measure</th><th class="l">Source</th><th class="l">One unit is</th><th class="l">Against meter connections</th><th class="l">In this database</th></tr></thead><tbody>
+  ${HHC_MEASURES.map(([m, src, unit, diff, here], i) => `<tr><td class="l" style="white-space:normal;vertical-align:top">${i === 0 ? "<b>" + esc(m) + "</b>" : esc(m)}</td>${[src, unit, diff, here].map((x) => `<td class="l" style="white-space:normal;vertical-align:top">${esc(x)}</td>`).join("")}</tr>`).join("")}
+  </tbody></table></div>`; }
+const hhRefresh = () => { const el = document.getElementById("about-households"); if (el && stage === "about") { const w = document.createElement("div"); w.innerHTML = householdHTML(); const live = w.querySelector("#about-hh-live"), cur = document.getElementById("about-hh-live"); if (live && cur) cur.innerHTML = live.innerHTML; } };
+
 V.about = () => `<h1>About</h1>
   <p class="lead">LINZ, Stats NZ and climate data from OpenMeteo compiled in a database for research. The following were also compiled and integrated: residential water charges 2026/27 for each council or water provider; and smart water meter deployment documents.</p>
   <div class="card small" style="border-left:4px solid var(--warn,#c99700)"><b>Vibecoded using Claude Opus 5.5.</b> This tool has been developed with minimal validation and is more a form of guidance than a source of truth. Reference with caution.</div>
@@ -7955,6 +8022,7 @@ V.about = () => `<h1>About</h1>
   <p class="small muted">(a) The recurring categories are crossed: every season contains every weekday and every time of day; only weekday within day group is nested (Xenochristou et al. 2020). Time-of-day slots (T4) fall into slot groups: ${esc(SLOT_GROUPS_TEXT)}. (b) Calendar periods (dated) are a separate kind of unit from the recurring categories, shown as a flow from the record to one weekday's slots.</p>
   <div class="row" style="gap:12px;align-items:flex-start;flex-wrap:wrap">${panel("about-temporal-a", "nz-temporal-segmentation-a", "a", temporalA())}${panel("about-temporal-b", "nz-temporal-segmentation-b", "b", temporalB())}</div>
   <div style="margin-top:8px">${panel("about-temporal-c", "nz-temporal-segments-chevrons", "compact", temporalChevrons())}</div>${segTable(SEG_ROWS.T, TP.t2[0])}
+  ${householdHTML()}
   ${dataTypesHTML()}
   <h2>How to cite</h2>
   <p class="small">Hammond, R. (2026). <i>Explore NZ Suburb Water: source bibliography for New Zealand suburb-level water-demand variables</i> [Data set]. Zenodo. <a href="https://doi.org/10.5281/zenodo.24856529" target="_blank" rel="noopener">https://doi.org/10.5281/zenodo.24856529</a>. Every source used: <a href="https://water-rha-nz.github.io/explore-nz-suburb-water/citations.bib" target="_blank" rel="noopener">citations.bib</a>.</p>
@@ -7962,9 +8030,13 @@ V.about = () => `<h1>About</h1>
   <p><button class="btn primary" type="button" data-stage-go="region">Go to the Overview →</button></p>`;
 document.addEventListener("click", (e) => { const b = e.target && e.target.closest && e.target.closest("[data-stage-go]"); if (!b) return; stage = b.dataset.stageGo; store.set("stage", stage); render(); scrollTo(0, 0); });
 // the territory outlines (a real place) and provider names load once, after sign-in; panel (b) redraws with them
-async function aboutTas() { try { if (typeof BATCH === "object" && !BATCH.tas && typeof user !== "undefined" && user) { BATCH.tas = await q(sb.rpc("ta_outlines", { p_tol: 200 }));
-    try { if (!(BATCH.providers || []).length) BATCH.providers = await q(sb.from("providers").select("prvdr,legacy_prvdr,name,aliases,territories").order("prvdr")); } catch (_) {}   // names for the service-area heading
-    const el = $("#about-spatial-b"); if (el && stage === "about") el.innerHTML = spatialB(); } } catch (_) {} }
+async function aboutTas() { if (typeof user === "undefined" || !user || typeof BATCH !== "object") return;
+  let redraw = false;
+  try { if (!BATCH.tas) { BATCH.tas = await q(sb.rpc("ta_outlines", { p_tol: 200 })); redraw = true; } } catch (_) {}
+  try { if (!(BATCH.providers || []).length) { BATCH.providers = await q(sb.from("providers").select("prvdr,legacy_prvdr,name,aliases,territories").order("prvdr")); redraw = true; } } catch (_) {}   // names: service-area heading, household check
+  try { if (typeof MD === "object" && !MD.rows) await mdLoad(); } catch (_) {}   // stated connections, for the household check
+  hhRefresh();
+  const el = $("#about-spatial-b"); if (redraw && el && stage === "about") el.innerHTML = spatialB(); }
 { const f = V.about; V.about = (...a) => { setTimeout(aboutTas, 0); return f(...a); }; }
 
 </script>
